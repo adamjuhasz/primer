@@ -14,7 +14,7 @@ ACTIVITY = PKG+'/.BookActivity'
 APK = ROOT/'android/app/build/outputs/apk'
 PACK = ROOT/'fixtures/packs/demo.primer'
 OUT = LOCAL/'evidence'
-OUT.mkdir(exist_ok=True)
+OUT.mkdir(parents=True, exist_ok=True)
 
 def require(condition, detail):
     if not condition:
