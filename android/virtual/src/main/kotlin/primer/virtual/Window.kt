@@ -124,8 +124,12 @@ private class BookWindow(private val session: Session) : JPanel() {
             SwingUtilities.invokeLater {
                 if (closing) return@invokeLater
                 if (result.isFailure) {
-                    close()
-                    throw result.exceptionOrNull()!!
+                    // Keep the display surface present even if the book session fails.
+                    pending = null
+                    image = fallback()
+                    asleep = false
+                    repaint()
+                    return@invokeLater
                 }
                 val next = result.getOrNull()
                 if (next != null) {

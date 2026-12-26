@@ -26,13 +26,15 @@ for row in (history.read_text().splitlines() if history.exists() else []):
     runs.append(run)
 
 junit={}
-for module in ('core','content'):
+for module in ('core','content','virtual'):
     for file in Path(f'android/{module}/build/test-results/test').glob('TEST-*.xml'):
         suite=ET.parse(file).getroot()
         junit[suite.get('name')]={k:suite.get(k) for k in ('timestamp','tests','skipped','failures','errors')}
 
 artifacts=[Path('fixtures/packs/demo.primer'),Path('android/app/build/outputs/apk/debug/app-debug.apk'),
-           Path('android/app/build/outputs/apk/release/app-release-unsigned.apk')]
+           Path('android/app/build/outputs/apk/release/app-release-unsigned.apk'),
+           Path('android/app/build/outputs/apk/fault/app-fault.apk'),
+           Path('android/probe/build/outputs/apk/androidTest/debug/probe-debug-androidTest.apk')]
 metadata=artifacts[1].with_name('output-metadata.json')
 report=dict(at=datetime.now(timezone.utc).isoformat(),
             head=check_output(['git','rev-parse','HEAD'],text=True).strip(),
@@ -42,7 +44,7 @@ report=dict(at=datetime.now(timezone.utc).isoformat(),
             artifacts=[digest(p) for p in artifacts if p.exists()],
             missing=[str(p) for p in artifacts if not p.exists()],
             junit=junit,runs=runs,
-            captures=[digest(p) for p in sorted(Path('.local/evidence').glob('*')) if p.is_file()])
+            captures=[digest(p) for p in sorted(Path('.local/evidence').rglob('*')) if p.is_file()])
 # Gate decisions come from the reviewed ledger, never from tool exit codes.
 report['reviewedGates'] = dict(re.findall(
     r'^\| ([HER][0-9]{2}) \| ([A-Z_]+) \|', Path('docs/STATUS.md').read_text(), re.M))
