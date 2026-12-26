@@ -1,8 +1,10 @@
 """Report actual recorded command outcomes without inferring release readiness."""
 import hashlib
+import os
+import re
 import json
 from pathlib import Path
-from subprocess import check_output
+from subprocess import check_output, run as execute
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
@@ -41,6 +43,14 @@ report=dict(at=datetime.now(timezone.utc).isoformat(),
             missing=[str(p) for p in artifacts if not p.exists()],
             junit=junit,runs=runs,
             captures=[digest(p) for p in sorted(Path('.local/evidence').glob('*')) if p.is_file()])
+# Gate decisions come from the reviewed ledger, never from tool exit codes.
+report['reviewedGates'] = dict(re.findall(
+    r'^\| ([HER][0-9]{2}) \| ([A-Z_]+) \|', Path('docs/STATUS.md').read_text(), re.M))
+signer=Path(os.environ['ANDROID_HOME'])/'build-tools/35.0.0/apksigner'
+for artifact in report['artifacts']:
+    if artifact['path'].endswith('.apk'):
+        artifact['signatureVerified']=execute([signer,'verify',artifact['path']],capture_output=True,
+                                         timeout=30).returncode==0
 output=Path('bench/results/evidence.json')
 output.write_text(json.dumps(report,indent=2)+'\n')
 print(output,'head',report['head'],'version',report['version'])
@@ -48,6 +58,7 @@ for entry in report['artifacts']:
     print(entry)
 for run in runs:
     print(run['startUtc'],run['commit'],run['command'],'exit',run['exitCode'],run['log'])
+print(report['reviewedGates'])
 print(report['note'])
 if report['missing'] or not junit:
     raise SystemExit('Incomplete evidence, run make build and make test-host')

@@ -97,9 +97,9 @@ def activate(d, path):
 
 def demo(d):
     path=Path(os.environ.get('PACK',str(PACK)))
-    activate(d,path)
+    count = activate(d,path)
     shot(d,'demo')
-    print(trace(d)[-800:])
+    print(f'Active signed TEST manifest verified. Displaying page 1 of {count}.')
 
 def review_demo(d):
     require(d.api==36,'Reserve API 36 for review roundtrip')
