@@ -48,7 +48,7 @@
 | E03 | BLOCKED | 1,000 navigation events retained focus. Recents and attempted Settings launch showed OS dialogs. Full independent probe stopped at index 54. Further escape surfaces unverified. |
 | E04 | PASS_EMULATOR | 200 warm transitions, 30 process starts, queue/idle checks and frame samples. Limited to measured emulator scope in M4–M5. |
 | E05 | PASS_EMULATOR | BitmapFactory tested 43 initial negatives on API 33 and all 45 on API 36, active-slot corruption and rollback. Staged tampering retained index 99. See final API 36 run below. |
-| R01 | PARTIAL | USB descriptor only. No authorized ADB transport observed on stock device. Recovery unverified. |
+| R01 | PARTIAL | USB and fastboot inventory obtained. OS3 unlock setting on, bootloader locked. Stock build and recovery unverified. |
 | R02 | NOT_RUN | Physical latency, charge, sleep and endurance unknown. |
 | R03 | NOT_RUN | No production keys, authenticated transfer, ROM review or verified physical lockdown. |
 | R04 | NOT_RUN | Owner review of all content, physical condition and supervision pending. |
@@ -68,3 +68,4 @@ No prehardware candidate tag. No physical changes or paid requests. No device sh
 ### Physical USB inventory follow-up
 - REAL_R1 · R01 PARTIAL. After the owner reported fastboot, Mac `ioreg -p IOService -r -n Android -l -w0` showed one Android USB device (0e8d:201c), fastboot interface ff/42/03, with Google Chrome holding the interface. Repeated `.local/sdk/platform-tools/fastboot devices -l` checks returned no target. No bootloader query sent. Identity in this mode, lock state, active slot and recovery remain unverified. No physical changes.
 - REAL_R1 · R01 PARTIAL, transport resolved after owner closed Chrome tab. `.local/sdk/platform-tools/fastboot devices -l` listed one target matching the same USB registry instance and private serial. Explicit `fastboot -s <private-serial> getvar <field>` succeeded for product, is-userspace, unlocked, secure, current-slot, slot-count, version-bootloader, battery-voltage, slot-successful and slot-unbootable for a and b, and hw-revision. Locked, active a. Stopped when version-os did not match the expected response format (probe script exit 1). [Redacted results and interpretation](HARDWARE_SESSION.md). Stock recovery remains blocked. No device changes.
+- R01 PARTIAL · Read-only inspection of the linked R1 in Chrome confirmed OS3 Developer mode → Bootloader unlock was already on. No setting changed. Device-side receipt unverified.
