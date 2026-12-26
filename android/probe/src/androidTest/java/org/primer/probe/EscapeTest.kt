@@ -8,10 +8,12 @@ import android.view.InputDevice
 import android.view.InputEvent
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.accessibility.AccessibilityEvent
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 import org.junit.Test
 
@@ -33,6 +35,12 @@ class EscapeTest {
     private var observed: String? = null
     private var deadline = 0L
     private var interruptions = 0
+    private val attempts = mutableMapOf<String, Int>()
+    private val rejected = mutableMapOf<String, Int>()
+    private val windowEvents = AtomicInteger()
+    private var action = ""
+    private var explicit = 0
+    private var seeded = 0
 
     @Test fun lockedBook() {
         check(Build.FINGERPRINT.startsWith("Android/sdk_phone64_arm64/emu64a:14/") && Build.HARDWARE == "ranchu") {
@@ -42,6 +50,13 @@ class EscapeTest {
         check(!capture.exists() || capture.delete())
         Configurator.getInstance().waitForIdleTimeout = 300
         deadline = SystemClock.elapsedRealtime() + 200_000
+        automation.setOnAccessibilityEventListener { event ->
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                event.packageName?.toString() != expected
+            ) {
+                windowEvents.incrementAndGet()
+            }
+        }
         try {
             check(device.currentPackageName == expected)
             verifyFocus()
@@ -49,6 +64,7 @@ class EscapeTest {
                 step = "explicit key $code"
                 key(code)
                 verifyFocus(250)
+                explicit++
             }
             val center = width / 2
             val middle = height / 2
@@ -59,6 +75,7 @@ class EscapeTest {
                 step = "explicit edge $x,$y"
                 gesture(x, y, center, middle)
                 verifyFocus(350)
+                explicit++
             }
             repeat(1000) { index ->
                 step = "seed=481 index=$index"
@@ -73,25 +90,34 @@ class EscapeTest {
                         random.nextInt(width), random.nextInt(height))
                 }
                 verifyFocus()
+                seeded++
             }
             step = "final"
             verifyFocus(500)
             check(device.currentPackageName == expected)
-            instrumentation.sendStatus(2, Bundle().apply {
-                putString("stream", "\nPrimer seed=481 explicit=11 random=1000 systemInterruptions=$interruptions\n")
-            })
-            check(interruptions == 0) { "System dialogs received focus $interruptions times" }
+            check(interruptions == 0 && windowEvents.get() == 0) {
+                "Non-book windows observed during input"
+            }
+            check(rejected.isEmpty()) { "Incomplete injection coverage: $rejected" }
         } catch (failure: Throwable) {
             val saved = runCatching {
                 val bitmap = checkNotNull(automation.takeScreenshot())
                 capture.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }.getOrDefault(false)
             throw AssertionError("step=$step foreground=$observed screenshot=$saved", failure)
+        } finally {
+            automation.setOnAccessibilityEventListener(null)
+            instrumentation.sendStatus(2, Bundle().apply {
+                putString("stream", "\nPrimer seed=481 explicit=$explicit random=$seeded " +
+                    "systemInterruptions=$interruptions nonBookWindowEvents=${windowEvents.get()} " +
+                    "attempts=$attempts rejectedEvents=$rejected\n")
+            })
         }
     }
 
     private fun verifyFocus(settleMs: Long = 35) {
-        SystemClock.sleep(settleMs)
+        val delay = if (action == "KEYCODE_APP_SWITCH") maxOf(250L, settleMs) else settleMs
+        SystemClock.sleep(delay)
         val until = SystemClock.elapsedRealtime() + 300
         do {
             check(SystemClock.elapsedRealtime() < deadline) { "probe timed out" }
@@ -111,43 +137,72 @@ class EscapeTest {
                         bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
                     }
                 }
-                key(KeyEvent.KEYCODE_BACK)
-                SystemClock.sleep(300)
-                observed = automation.rootInActiveWindow?.packageName?.toString()
+                key(KeyEvent.KEYCODE_BACK, recovery = true)
+                val recoveryDeadline = SystemClock.elapsedRealtime() + 1500
+                do {
+                    SystemClock.sleep(40)
+                    observed = automation.rootInActiveWindow?.packageName?.toString()
+                } while (observed != expected && SystemClock.elapsedRealtime() < recoveryDeadline)
             }
         }
         check(observed == expected) { "unexpected active window $observed" }
     }
 
-    private fun inject(event: InputEvent) {
-        check(automation.injectInputEvent(event, true)) { "input rejected" }
+    private fun record(name: String) {
+        action = name
+        attempts[name] = attempts.getOrDefault(name, 0) + 1
     }
 
-    private fun key(code: Int) {
+    private fun inject(event: InputEvent): Boolean {
+        // A false result does not identify the cause or prove an escape.
+        if (automation.injectInputEvent(event, true)) return true
+        val phase = when (event) {
+            is KeyEvent -> if (event.action == KeyEvent.ACTION_DOWN) "ACTION_DOWN" else "ACTION_UP"
+            is MotionEvent -> MotionEvent.actionToString(event.action)
+            else -> error("unexpected input")
+        }
+        val name = "$action/$phase"
+        rejected[name] = rejected.getOrDefault(name, 0) + 1
+        return false
+    }
+
+    private fun key(code: Int, recovery: Boolean = false) {
+        record(if (recovery) "recoveryBack" else KeyEvent.keyCodeToString(code))
         val down = SystemClock.uptimeMillis()
-        inject(KeyEvent(down, down, KeyEvent.ACTION_DOWN, code, 0))
-        inject(KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0))
+        try {
+            inject(KeyEvent(down, down, KeyEvent.ACTION_DOWN, code, 0))
+        } finally {
+            inject(KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0))
+        }
     }
 
     private fun gesture(x: Int, y: Int, endX: Int, endY: Int) {
+        val swipe = x != endX || y != endY
+        record(if (swipe) "swipe" else "tap")
         val down = SystemClock.uptimeMillis()
-        fun send(action: Int, px: Int, py: Int) {
+        fun send(action: Int, px: Int, py: Int): Boolean {
             val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
                 px.toFloat(), py.toFloat(), 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
             try {
-                inject(event)
+                return inject(event)
             } finally {
                 event.recycle()
             }
         }
-        send(MotionEvent.ACTION_DOWN, x, y)
-        if (x != endX || y != endY) {
-            for (i in 1..5) {
-                SystemClock.sleep(8)
-                send(MotionEvent.ACTION_MOVE, x + (endX - x) * i / 5, y + (endY - y) * i / 5)
+        var complete = false
+        try {
+            if (!send(MotionEvent.ACTION_DOWN, x, y)) return
+            if (swipe) {
+                for (i in 1..5) {
+                    SystemClock.sleep(8)
+                    if (!send(MotionEvent.ACTION_MOVE, x + (endX - x) * i / 5,
+                            y + (endY - y) * i / 5)) return
+                }
             }
+            complete = send(MotionEvent.ACTION_UP, endX, endY)
+        } finally {
+            if (!complete) send(MotionEvent.ACTION_CANCEL, endX, endY)
         }
-        send(MotionEvent.ACTION_UP, endX, endY)
     }
 }
