@@ -213,11 +213,26 @@ def verify_kiosk(d):
     print('HOME',home.splitlines()[-1],status,flush=True)
     require(ACTIVITY in home and 'mLockTaskModeState=LOCKED' in state and focused(d),'No verified locked HOME')
 
+def home_task(state):
+    # A preferred HOME intent can resolve correctly while Quickstep still owns
+    # the live HOME task. Only trust the actual visible root after a cold boot.
+    return any('type=home' in line and 'visible=true' in line and
+               re.search(r'(?:A=\d+:|I=)org\.primer\.book(?:/\.BookActivity)?(?:\s|})', line)
+               for line in state.splitlines())
+
+
+def verify_booted_reader(d):
+    verify_kiosk(d)
+    require(home_task(d.shell('dumpsys','activity','activities')), 'Reader is not the live HOME task')
+    require(re.search(r'draw mode=(PAGE|END) page=\d+ count=100\b', trace(d)), 'Missing boot draw')
+
+
 def kiosk(d):
     require(d.serial == 'emulator-5578' or d.serial in FAULT_PROFILES,'Use a dedicated API 34 profile')
     owners = d.shell('dpm','list-owners')
     print('owners:',owners)
-    if PKG not in owners:
+    fresh = PKG not in owners
+    if fresh:
         require(os.getenv('PROVISION')=='yes','PROVISION=yes required for disposable DPC')
         require('no owners' in owners.lower(),'Expected no owners')
         accounts = d.shell('dumpsys','account')
@@ -238,11 +253,21 @@ def kiosk(d):
         reply = d.shell('dpm','set-device-owner',PKG+'/org.primer.policy.PrimerAdmin')
         print(reply,flush=True)
         require('Success' in reply,'Platform rejected provisioning')
-    awake(d)
-    launch(d,expected=None)
-    time.sleep(1)
-    print(trace(d)[-1600:])
-    verify_kiosk(d)
+    if fresh:
+        awake(d)
+        launch(d,expected=None)
+        time.sleep(1)
+        print(trace(d)[-1600:])
+        verify_kiosk(d)
+        print('Provisional owner only. Cold boot into the persistent HOME before validation.', flush=True)
+        d.stop()
+        d.boot()
+        time.sleep(2)
+    try:
+        verify_booted_reader(d)
+    except Exception:
+        shot(d,'unsafe-home')
+        raise
     shot(d,'locked')
     if sys.argv[1] == 'provision-kiosk':
         print('Provisioning verified. Escape testing skipped.')
@@ -287,8 +312,7 @@ def cycles(d):
             boot = d.shell('cat','/proc/sys/kernel/random/boot_id')
             require(bool(re.fullmatch('[0-9a-f-]{36}', boot)) and boot not in seen, 'No distinct reboot')
             seen.add(boot)
-            verify_kiosk(d)
-            require(re.search(r'draw mode=(PAGE|END) page=\d+ count=100\b', trace(d)), 'Missing book on boot')
+            verify_booted_reader(d)
         except Exception:
             shot(d,'boot-failure')
             raise
@@ -297,7 +321,7 @@ def cycles(d):
 def crashes(d):
     require(d.serial in FAULT_PROFILES, 'Use the dedicated fault AVD')
     require('versionName=0.1.0-dev-fault' in d.shell('dumpsys','package',PKG),'Wrong APK')
-    verify_kiosk(d)
+    verify_booted_reader(d)
     for i in range(20):
         pid = d.shell('pidof',PKG)
         require(pid.isdecimal(),'Missing reader')
@@ -311,9 +335,7 @@ def crashes(d):
             require('Primer synthetic fault' in failure,'No exception observed')
             replacement = d.shell('pidof '+PKG+' || true')
             require(replacement.isdecimal() and replacement != pid,'Process did not restart')
-            verify_kiosk(d)
-            log=trace(d)
-            require('draw mode=PAGE' in log or 'draw mode=END' in log,'Missing content')
+            verify_booted_reader(d)
             print('Recovered by host check at',round(time.monotonic()-start,2),'s')
         except Exception:
             shot(d,'crash-failure')
