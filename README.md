@@ -10,6 +10,8 @@ A finite offline picture book for a virtual Rabbit R1. The child-side app uses K
 
 With the project-local toolchain set up, run `make virtual`. Use `make virtual PACK=/absolute/path/to/book.primer` for a different signed TEST book. Click a page to advance, use the wheel or arrow keys to move both ways, and press Space to simulate sleep or wake. Close normally to exit. This 480×640 desktop preview uses the signed TEST pack without installing an APK or connecting to a device. See [platform options and limits](docs/PLATFORM.md).
 
+On Apple Silicon, `make preview-mac` packages a local **PrimerOS Preview.app** with a small runtime, TEST public key and signed demo. It prints the new app path under `.local/preview/` after a decoder restart smoke test. Double-click to launch. Keep the bundle in its generated folder so its adjacent bookmark stays with it. No device or system installation is needed.
+
 ## Run the native demo
 
 Use an Apple Silicon Mac, JDK 17, Node 24.11.1, npm 11 and Python 3.11+. Set `PRIMER_JDK` to the JDK home if outside Homebrew's openjdk@17 location. Project-local SDK/AVDs, Gradle caches and logs live under ignored `.local/`. First setup downloads several GB. Only run bootstrap after approval to install dependencies and accept the applicable Android SDK licenses. It does not fetch firmware or touch an attached R1.
