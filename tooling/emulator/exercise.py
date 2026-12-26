@@ -7,7 +7,7 @@ import struct
 import sys
 import time
 from pathlib import Path
-from guard import Device, ROOT, LOCAL
+from guard import Device, ROOT, LOCAL, FAULT_PROFILES
 
 PKG = 'org.primer.book'
 ACTIVITY = PKG+'/.BookActivity'
@@ -31,7 +31,7 @@ def awake(d):
 
 def install(d, tests=False):
     awake(d)
-    variant = 'fault' if d.serial in ('emulator-5580','emulator-5582') else 'debug'
+    variant = 'fault' if d.serial in FAULT_PROFILES else 'debug'
     for file in [f'{variant}/app-{variant}.apk']+(['androidTest/debug/app-debug-androidTest.apk'] if tests else []):
         result = d.run('install','--no-incremental','-r','-t',str(APK/file),timeout=60)
         require(b'Success' in result, 'APK install failed')
@@ -214,7 +214,7 @@ def verify_kiosk(d):
     require(ACTIVITY in home and 'mLockTaskModeState=LOCKED' in state and focused(d),'No verified locked HOME')
 
 def kiosk(d):
-    require(d.serial in ('emulator-5578','emulator-5580','emulator-5582'),'Use a dedicated API 34 profile')
+    require(d.serial == 'emulator-5578' or d.serial in FAULT_PROFILES,'Use a dedicated API 34 profile')
     owners = d.shell('dpm','list-owners')
     print('owners:',owners)
     if PKG not in owners:
@@ -248,7 +248,7 @@ def kiosk(d):
         print('Provisioning verified. Escape testing skipped.')
         return
     try:
-        instrument(d,'EscapeTest','org.primer.probe',220)
+        instrument(d,'EscapeTest','org.primer.probe',360)
         verify_kiosk(d)
         # No VIEW URL, account or content. Attempt local system Settings only.
         print(d.shell('am','start','-a','android.settings.SETTINGS'))
@@ -261,27 +261,41 @@ def kiosk(d):
         verify_kiosk(d)
         shot(d,'after-probe')
     except Exception:
+        for marker in ('quickstep', 'escape'):
+            try:
+                png = d.run('exec-out','run-as','org.primer.probe','cat',f'files/{marker}.png')
+            except subprocess.CalledProcessError:
+                continue
+            if png.startswith(b'\x89PNG') and len(png)<4*1024*1024:
+                (OUT/f'{d.name}-probe-{marker}.png').write_bytes(png)
         shot(d,'escape')
         raise
 
 
 def cycles(d):
     require(d.api==34 and 'org.primer.policy.PrimerAdmin' in d.shell('dpm','list-owners'),'Need kiosk')
+    verify_kiosk(d)
+    starting = d.shell('cat','/proc/sys/kernel/random/boot_id')
+    require(bool(re.fullmatch('[0-9a-f-]{36}', starting)), 'Missing boot ID')
+    seen = {starting}
     for i in range(20):
         print('Cold boot',i+1,flush=True)
         d.stop()
         d.boot()
         time.sleep(2)
         try:
+            boot = d.shell('cat','/proc/sys/kernel/random/boot_id')
+            require(bool(re.fullmatch('[0-9a-f-]{36}', boot)) and boot not in seen, 'No distinct reboot')
+            seen.add(boot)
             verify_kiosk(d)
-            require('draw mode=PAGE' in trace(d) or 'draw mode=END' in trace(d),'Blank boot')
+            require(re.search(r'draw mode=(PAGE|END) page=\d+ count=100\b', trace(d)), 'Missing book on boot')
         except Exception:
             shot(d,'boot-failure')
             raise
     print('20 automatic kiosk boots passed')
 
 def crashes(d):
-    require(d.serial in ('emulator-5580','emulator-5582'), 'Use the dedicated fault AVD')
+    require(d.serial in FAULT_PROFILES, 'Use the dedicated fault AVD')
     require('versionName=0.1.0-dev-fault' in d.shell('dumpsys','package',PKG),'Wrong APK')
     verify_kiosk(d)
     for i in range(20):

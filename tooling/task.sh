@@ -28,6 +28,7 @@ run_task() {
     build) android/gradlew -p android :app:assembleFault :app:assembleDebug :app:assembleDebugAndroidTest :probe:assembleDebug :probe:assembleDebugAndroidTest :app:assembleRelease; python3 tooling/inspect_apk.py ;;
     emulator) python3 tooling/emulator/guard.py start ;;
     stop) python3 tooling/emulator/guard.py stop ;;
+    test-matrix) python3 tooling/emulator/matrix.py ;;
     test-stress) python3 tooling/emulator/stress.py ;;
     demo|review-demo|provision-kiosk|test-emulator|bench-emulator|test-kiosk|test-boots|test-crashes) python3 tooling/emulator/exercise.py "$1" ;;
     battery-model) python3 bench/power/model.py --output bench/results ;;
@@ -45,7 +46,7 @@ set +e
 rc=${PIPESTATUS[0]}
 selected=''
 case "${SERIAL:-}" in
-  emulator-557[02468]|emulator-558[02]) selected="$SERIAL" ;;
+  emulator-557[02468]|emulator-558[0246]) selected="$SERIAL" ;;
 esac
 printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$stamp" "$commit" "$1" "$rc" "$log" "$selected" >>.local/history.tsv
 exit "$rc"

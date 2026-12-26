@@ -10,7 +10,14 @@ LOCAL = ROOT / '.local'
 SDK = LOCAL / 'sdk'
 AVDS = LOCAL / 'android/avd'
 ADB = SDK / 'platform-tools/adb'
-PROFILES = {'emulator-5570': 33, 'emulator-5572': 34, 'emulator-5574': 36, 'emulator-5576': 34, 'emulator-5578': 34, 'emulator-5580': 34, 'emulator-5582': 34}
+READER_PROFILES = {'emulator-5570': 33, 'emulator-5574': 36}
+KIOSK_SUFFIXES = {
+    'emulator-5572': '', 'emulator-5576': '-kiosk', 'emulator-5578': '-lab',
+    'emulator-5580': '-fault', 'emulator-5582': '-recovery',
+    'emulator-5584': '-validation', 'emulator-5586': '-validation2',
+}
+FAULT_PROFILES = ('emulator-5580', 'emulator-5582', 'emulator-5584', 'emulator-5586')
+PROFILES = {**READER_PROFILES, **dict.fromkeys(KIOSK_SUFFIXES, 34)}
 
 
 def inventory(raw):
@@ -34,10 +41,10 @@ def verify(rows, serial):
 class Device:
     def __init__(self, serial):
         if serial not in PROFILES:
-            raise RuntimeError('Specify SERIAL=emulator-5570, emulator-5572 emulator-5574 emulator-5576 emulator-5578 emulator-5580 or emulator-5582')
+            raise RuntimeError('Specify one Primer SERIAL from ' + ', '.join(PROFILES))
         self.serial = serial
         self.api = PROFILES[serial]
-        self.name = f'primer-r1-api{self.api}' + {'emulator-5576':'-kiosk', 'emulator-5578':'-lab', 'emulator-5580':'-fault', 'emulator-5582':'-recovery'}.get(serial, '')
+        self.name = f'primer-r1-api{self.api}' + KIOSK_SUFFIXES.get(serial, '')
         self.path = AVDS / (self.name + '.avd')
         self.marker = self.path / 'primer-disposable'
         if any(os.getenv(k) for k in ('ADB_SERVER_SOCKET','ANDROID_ADB_SERVER_ADDRESS','ANDROID_ADB_SERVER_PORT','ANDROID_SERIAL')):
