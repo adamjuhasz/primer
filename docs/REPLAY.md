@@ -2,6 +2,10 @@
 
 Run the debug instrumentation through the guarded disposable AVD harness. The test runner needs an unlocked 480 × 640 display, a validated installed 100-page demo and an active reader. Select each method separately. Instrumentation status lines begin with `Primer replay`.
 
+## Virtual wheel
+
+`org.primer.book.ReplayTest#verticalWheel` uses the candidate Android key mapping for app mode. An upward step at the first page stays at index 0. Ten Down pairs and ten Up pairs must produce exactly 20 accepted transitions and return to the beginning. The independent horizontal arrow replay still exercises the arrows mapping. These injected events begin at the activity and cannot establish which events a real wheel delivers through SystemUI.
+
 ## Playback
 
 `org.primer.book.ReplayTest#playback` starts at persisted index 0 and leaves the ending at index 100. It uses a UIAutomator tap, verifies the foreground package, dispatches left and right keys, checks cancellation and multiple pointers, trims the cache and moves the activity through pause and resume. Each page transition requires exactly one accepted action, a new draw and the expected 480 × 640 bitmap or ending.
