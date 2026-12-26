@@ -24,8 +24,8 @@ run_task() {
       python3 -m unittest discover -s bench/power
       npm --prefix parent-tools test
       android/gradlew -p android :core:test :content:test :app:testDebugUnitTest ;;
-    lint) npm --prefix parent-tools run lint; android/gradlew -p android :app:lintDebug :app:lintRelease; git diff --check ;;
-    build) android/gradlew -p android :app:assembleDebug :app:assembleRelease; python3 tooling/inspect_apk.py ;;
+    lint) npm --prefix parent-tools run lint; android/gradlew -p android :app:lintDebug :policy:lintDebug :app:lintRelease; git diff --check ;;
+    build) android/gradlew -p android :app:assembleDebug :app:assembleDebugAndroidTest :probe:assembleDebug :probe:assembleDebugAndroidTest :app:assembleRelease; python3 tooling/inspect_apk.py ;;
     emulator) python3 tooling/emulator/guard.py start ;;
     stop) python3 tooling/emulator/guard.py stop ;;
     demo|test-emulator|bench-emulator|test-kiosk) python3 tooling/emulator/exercise.py "$1" ;;

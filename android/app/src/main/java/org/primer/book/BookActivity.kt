@@ -1,0 +1,241 @@
+package org.primer.book
+
+import android.app.Activity
+import android.graphics.*
+import android.os.*
+import android.util.AtomicFile
+import android.view.*
+import android.window.OnBackInvokedDispatcher
+import primer.Event
+import primer.Mode
+import primer.Reader
+import primer.content.Book
+import java.io.File
+import java.util.concurrent.*
+
+private inline fun <T> section(name: String, block: () -> T): T {
+    Trace.beginSection(name)
+    try { return block() } finally { Trace.endSection() }
+}
+
+internal fun bitmap(data: ByteArray): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+    if (bounds.outWidth != 480 || bounds.outHeight != 640 || bounds.outMimeType != "image/jpeg") return null
+    return BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply {
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+        inScaled = false
+    })?.takeIf { it.width == 480 && it.height == 640 && it.allocationByteCount <= 4 * 1024 * 1024 }
+}
+
+private fun worker(capacity: Int) = ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS,
+    ArrayBlockingQueue(capacity), ThreadPoolExecutor.DiscardOldestPolicy()).apply {
+    allowCoreThreadTimeOut(true)
+}
+
+private object Storage {
+    private val io = worker(2)
+    private var latestSave: Runnable? = null
+    private var latestLoad: Runnable? = null
+
+    // UI-thread submissions only. Preserve the last save before a recreation load.
+    fun open(block: () -> Unit) {
+        latestLoad?.let { io.remove(it) }
+        latestLoad = FutureTask(Runnable(block), Unit).also { io.execute(it) }
+    }
+    fun position(file: AtomicFile, book: Book): Int = runCatching {
+        file.openRead().use {
+            val record = java.io.DataInputStream(it)
+            if (record.readUTF() == book.packId && record.readInt() == book.revision)
+                record.readInt().coerceIn(0, book.pageCount) else 0
+        }
+    }.getOrDefault(0)
+
+    fun save(file: AtomicFile, book: Book, page: Int) {
+        latestSave?.let { io.remove(it) }
+        latestSave = Runnable {
+            try {
+                val stream = file.startWrite()
+                try {
+                    val record = java.io.DataOutputStream(stream)
+                    record.writeUTF(book.packId)
+                    record.writeInt(book.revision)
+                    record.writeInt(page)
+                    file.finishWrite(stream)
+                } catch (e: Exception) {
+                    file.failWrite(stream)
+                    throw e
+                }
+            } catch (e: Exception) { Edition.fault(e) }
+        }.also { io.execute(it) }
+    }
+}
+
+class BookActivity : Activity() {
+    private lateinit var surface: PageView
+    private var book: Book? = null
+    private lateinit var position: AtomicFile
+    private val decode = worker(1)
+    private val cache = mutableMapOf<Int, Bitmap>()
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var generation = 0L
+    private val decodeToken = Any()
+    private var inputAt = 0L
+    private var lastClock = SystemClock.elapsedRealtime()
+    var reader = Reader()
+        private set
+    val cachedBytes get() = cache.values.sumOf { it.allocationByteCount }
+    val queued get() = decode.queue.size
+    internal val displayedDimensions get() = surface.dimensions
+    internal var lastDrawNanos = 0L
+        private set
+    var draws = 0L
+        private set
+
+    override fun onCreate(savedInstanceState: Bundle?) = section("Primer.start") {
+        super.onCreate(savedInstanceState)
+        window.setDecorFitsSystemWindows(false)
+        surface = PageView(this)
+        setContentView(surface)
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {}
+        }
+        Storage.open {
+            val context = applicationContext
+            val pointer = AtomicFile(File(context.filesDir, "position"))
+            val loaded = try { section("Primer.verify") { Edition.open(context) } }
+                catch (e: Exception) { Edition.fault(e); null }
+            val start = loaded?.let { Storage.position(pointer, it) } ?: 0
+            main.post {
+                if (isDestroyed) return@post
+                position = pointer
+                book = loaded
+                reader = reader.reduce(Event.ImportCommitted(loaded?.pageCount ?: 0, start))
+                render()
+            }
+        }
+    }
+
+    // API 30–32 fallback only. API 33+ registers the platform invoked callback above.
+    @android.annotation.SuppressLint("GestureBackNavigation")
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onBackPressed() = Unit
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) window.insetsController?.apply {
+            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsets.Type.systemBars())
+        } else surface.cancel()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Edition.enter(this)
+        reader = reader.reduce(Event.Resume)
+        render()
+    }
+
+    override fun onPause() {
+        section("Primer.pause") {
+            surface.cancel()
+            reader = reader.reduce(Event.SleepRequested)
+            cancelDecode()
+        }
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        cancelDecode()
+        decode.shutdownNow()
+        cache.clear()
+        super.onDestroy()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        reader = reader.reduce(Event.MemoryTrim)
+        cancelDecode()
+        cache.keys.retainAll(setOf(reader.index))
+        if (reader.visible && !reader.ready) render(prefetch = false)
+    }
+
+    private fun cancelDecode() {
+        generation++
+        decode.queue.clear()
+        main.removeCallbacksAndMessages(decodeToken)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val action = Edition.key(keyCode) ?: return super.onKeyUp(keyCode, event)
+        if (!event.isCanceled) act(action)
+        return true
+    }
+
+    internal fun act(event: Event) = section("Primer.input") {
+        val now = SystemClock.elapsedRealtime()
+        val before = reader.index
+        reader = reader.reduce(Event.ClockAdvance(now - lastClock)).reduce(event)
+        lastClock = now
+        if (reader.index != before) {
+            inputAt = SystemClock.elapsedRealtimeNanos()
+            Edition.trace("accepted ns=$inputAt page=${reader.index}")
+            render()
+        }
+    }
+
+    private fun render(prefetch: Boolean = true) {
+        cancelDecode()
+        if (!reader.visible) return
+        val index = reader.index
+        val ticket = generation
+        val current = book
+        if (reader.mode != Mode.PAGE || current == null) {
+            surface.show(null, reader.mode)
+            return
+        }
+        cache.keys.removeAll { kotlin.math.abs(index - it) > 1 }
+        cache[index]?.let { present(index, it) }
+        val order = if (prefetch) listOf(index, index + 1, index - 1) else listOf(index)
+        val missing = order.filter { it in 0 until current.pageCount && it !in cache }
+        if (missing.isEmpty()) return
+        val enqueued = SystemClock.elapsedRealtimeNanos()
+        decode.execute {
+            for (page in missing) {
+                if (ticket != generation) break
+                val start = SystemClock.elapsedRealtimeNanos()
+                val result = try { section("Primer.decode") { bitmap(current.page(page)) } }
+                    catch (e: Exception) { Edition.fault(e); null }
+                Edition.trace("decode page=$page queued=$enqueued start=$start end=${SystemClock.elapsedRealtimeNanos()}")
+                main.postAtTime({
+                    if (ticket != generation || isDestroyed) return@postAtTime
+                    if (result != null) {
+                        cache[page] = result
+                        if (page == index) present(index, result)
+                    } else if (page == index) {
+                        cancelDecode()
+                        cache.clear()
+                        reader = reader.reduce(Event.DecodeFailed(index))
+                        surface.show(null, Mode.FALLBACK)
+                    }
+                }, decodeToken, SystemClock.uptimeMillis())
+            }
+        }
+    }
+
+    private fun present(index: Int, image: Bitmap) {
+        reader = reader.reduce(Event.DecodeSucceeded(index))
+        surface.show(image, Mode.PAGE)
+    }
+
+    internal fun drawn() {
+        if (reader.mode == Mode.PAGE && !reader.ready) return
+        if (inputAt != 0L && (reader.mode == Mode.END || reader.mode == Mode.PAGE)) {
+            Storage.save(position, checkNotNull(book), reader.index)
+        }
+        lastDrawNanos = SystemClock.elapsedRealtimeNanos()
+        draws++
+        Edition.trace("draw mode=${reader.mode} page=${reader.index} count=${reader.count} bytes=$cachedBytes queue=$queued ns=$lastDrawNanos input=$inputAt")
+        inputAt = 0
+    }
+}

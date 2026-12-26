@@ -7,3 +7,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "PrimerOS"
 include(":app", ":core", ":content", ":policy")
+include(":probe")

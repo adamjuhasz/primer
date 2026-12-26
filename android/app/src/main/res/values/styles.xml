@@ -1,0 +1,9 @@
+<resources>
+    <style name="BookTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#182642</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+</resources>
