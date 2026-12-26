@@ -51,13 +51,15 @@ make test-boots SERIAL=emulator-5578 HEADLESS=yes
 make test-kiosk SERIAL=emulator-5578  # known failure, inspect capture before continuing
 make stop SERIAL=emulator-5578
 
-make emulator SERIAL=emulator-5580 HEADLESS=yes
-make provision-kiosk SERIAL=emulator-5580 PROVISION=yes
-make test-crashes SERIAL=emulator-5580
-make stop SERIAL=emulator-5580
+make emulator SERIAL=emulator-5582 HEADLESS=yes
+make provision-kiosk SERIAL=emulator-5582 PROVISION=yes
+make stop SERIAL=emulator-5582
+make emulator SERIAL=emulator-5582 HEADLESS=yes  # test after persistent HOME takes effect
+make test-crashes SERIAL=emulator-5582
+make stop SERIAL=emulator-5582
 ```
 
-The stress suite samples window focus after 1,000 navigation actions. The independent probe attempts additional system keys including Recents and fails if a system dialog interrupts the book. Boot tests verify focus, HOME resolution, lock state and a logged draw after startup. They cannot rule out a transient escape before observation. Crash tests require the test-only fault build, its private one-shot marker and a new reader PID. Profiles 5572 and 5576 preserve earlier failed experiments and are outside the normal run sequence.
+The stress suite samples window focus after 1,000 navigation actions. The independent probe attempts additional system keys including Recents and fails if a system dialog interrupts the book. Boot tests verify focus, HOME resolution, lock state and a logged draw after startup. They cannot rule out a transient escape before observation. Crash tests require the test-only fault build, its private one-shot marker and a new reader PID. Profiles 5572, 5576 and 5580 preserve earlier failed experiments and are outside the normal run sequence.
 
 ## Evidence and handoff
 

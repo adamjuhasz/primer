@@ -31,7 +31,7 @@ def awake(d):
 
 def install(d, tests=False):
     awake(d)
-    variant = 'fault' if d.serial == 'emulator-5580' else 'debug'
+    variant = 'fault' if d.serial in ('emulator-5580','emulator-5582') else 'debug'
     for file in [f'{variant}/app-{variant}.apk']+(['androidTest/debug/app-debug-androidTest.apk'] if tests else []):
         result = d.run('install','--no-incremental','-r','-t',str(APK/file),timeout=60)
         require(b'Success' in result, 'APK install failed')
@@ -63,6 +63,19 @@ def launch(d, expected='PAGE', cold=False):
         time.sleep(.2)
     raise RuntimeError(log[-2400:])
 
+def check_reader_focus(d):
+    if d.api == 36:
+        windows = d.shell('dumpsys','window','displays')
+        if any('mCurrentFocus=' in line and 'ImmersiveModeConfirmation' in line
+               for line in windows.splitlines()):
+            # Record first-use Android UI on the non-kiosk test AVD only.
+            shot(d,'immersive-prompt')
+            require(d.shell('wm','density') == 'Physical density: 240','Inspect first-use prompt manually')
+            print('Observed Android immersive confirmation. Acknowledging on API 36 test profile.')
+            d.shell('input','tap','392','308')
+            time.sleep(.5)
+    require(focused(d),'Reader does not own focus')
+
 def activate(d, path):
     require(path.is_file() and path.stat().st_size <= 60*1024*1024, 'Invalid TEST file')
     subprocess.run(['node','parent-tools/src/cli.ts','verify','--pack',str(path)],check=True,timeout=30)
@@ -79,6 +92,7 @@ def activate(d, path):
     pointer=d.run('exec-out','run-as',PKG,'cat','files/books/state').split(b'\n')[0]
     require(pointer.endswith(('='+digest).encode()),'Selected book differs from requested TEST pack')
     time.sleep(.4)
+    check_reader_focus(d)
     return count
 
 def demo(d):
@@ -122,6 +136,7 @@ def exercise(d):
     stage(d,PACK.read_bytes())
     require(launch(d)[1:] == ('0','100'),'Missing demo')
     time.sleep(.5)
+    check_reader_focus(d)
     shot(d,'start')
     instrument(d,'ReplayTest#playback')
     require(launch(d,'END',True)[1:] == ('100','100'),'Ending was not saved')
@@ -199,7 +214,7 @@ def verify_kiosk(d):
     require(ACTIVITY in home and 'mLockTaskModeState=LOCKED' in state and focused(d),'No verified locked HOME')
 
 def kiosk(d):
-    require(d.serial in ('emulator-5578','emulator-5580'),'Use a dedicated API 34 profile')
+    require(d.serial in ('emulator-5578','emulator-5580','emulator-5582'),'Use a dedicated API 34 profile')
     owners = d.shell('dpm','list-owners')
     print('owners:',owners)
     if PKG not in owners:
@@ -266,7 +281,7 @@ def cycles(d):
     print('20 automatic kiosk boots passed')
 
 def crashes(d):
-    require(d.serial=='emulator-5580', 'Use the dedicated fault AVD')
+    require(d.serial in ('emulator-5580','emulator-5582'), 'Use the dedicated fault AVD')
     require('versionName=0.1.0-dev-fault' in d.shell('dumpsys','package',PKG),'Wrong APK')
     verify_kiosk(d)
     for i in range(20):
@@ -280,7 +295,8 @@ def crashes(d):
         try:
             failure=d.run('logcat','-b','crash','-d','--pid='+pid).decode()
             require('Primer synthetic fault' in failure,'No exception observed')
-            require(d.shell('pidof',PKG)!=pid,'Process did not restart')
+            replacement = d.shell('pidof '+PKG+' || true')
+            require(replacement.isdecimal() and replacement != pid,'Process did not restart')
             verify_kiosk(d)
             log=trace(d)
             require('draw mode=PAGE' in log or 'draw mode=END' in log,'Missing content')

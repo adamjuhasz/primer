@@ -45,7 +45,7 @@ set +e
 rc=${PIPESTATUS[0]}
 selected=''
 case "${SERIAL:-}" in
-  emulator-557[02468]|emulator-5580) selected="$SERIAL" ;;
+  emulator-557[02468]|emulator-558[02]) selected="$SERIAL" ;;
 esac
 printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$stamp" "$commit" "$1" "$rc" "$log" "$selected" >>.local/history.tsv
 exit "$rc"

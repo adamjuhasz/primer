@@ -1,6 +1,6 @@
 # R1 handoff · read-only first
 
-**R01–R04 remain NOT_RUN.** Run `make hardware-plan` on the host to print the proposed probes. The mock guard uses a synthetic model token. It cannot establish real identity.
+**R01 is partial. R02–R04 remain NOT_RUN.** Run `make hardware-plan` on the host to print the proposed probes. The mock guard uses a synthetic model token. It cannot establish real identity.
 
 The authorized read-only Mac `ioreg` observation reported manufacturer `Rabbit`, product `r1`, vendor ID 3725, product ID 8964 and `bcdDevice` 547 (decimal). Before emulator startup, ADB listed no targets. These USB descriptors establish host visibility only. The actual hardware revision, stock build, kernel, developer status, boot state, gauge, input mapping and recovery path remain unknown. Treat the table below as simulation assumptions until individually verified.
 

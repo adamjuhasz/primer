@@ -26,6 +26,9 @@ object Kiosk {
         UserManager.DISALLOW_MOUNT_PHYSICAL_MEDIA,
         UserManager.DISALLOW_USB_FILE_TRANSFER,
         UserManager.DISALLOW_CREATE_WINDOWS,
+        // Prevent App info and Close app from becoming child-visible crash controls.
+        // Recovery is still measured independently by the external fault harness.
+        UserManager.DISALLOW_SYSTEM_ERROR_DIALOGS,
     )
 
     /** Debug AVD only. Retain ADB for the guarded harness and global actions for power-off. */
