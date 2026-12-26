@@ -31,6 +31,7 @@ export async function checkJpeg(data: Buffer) {
   )
     throw Error('JPEG bounds')
   let offset = 2
+  const tables: Huffman[] = []
   const markers = [0xdb, 0xdb, 0xc0, 0xc4, 0xc4, 0xc4, 0xc4, 0xda]
   for (const [index, marker] of markers.entries()) {
     if (data.readUInt16BE(offset) !== 0xff00 + marker) throw Error('JPEG marker')
@@ -67,14 +68,70 @@ export async function checkJpeg(data: Buffer) {
         )
       )
         throw Error('JPEG symbols')
+      tables.push({ counts: segment.subarray(1, 17), symbols })
     }
     if (marker === 0xda && segment.toString('hex') !== '03010002110311003f00')
       throw Error('JPEG scan header')
     offset += 2 + length
   }
-  for (let i = offset; i < data.length - 2; i++) {
-    if (data[i] === 255 && data[++i] !== 0) throw Error('JPEG scan')
-  }
+  checkScan(data, offset, tables)
   const raw = await sharp(data, { limitInputPixels: 307200, failOn: 'warning' }).raw().toBuffer()
   if (raw.length !== 921600) throw Error('JPEG decode')
+}
+
+type Huffman = { counts: Buffer; symbols: Buffer }
+
+// Mirror the Kotlin reader. A tolerant pixel decoder can hide incomplete
+// blocks, extra scan bytes and incorrect padding.
+function checkScan(data: Buffer, offset: number, tables: Huffman[]) {
+  const end = data.length - 2
+  let current = 0
+  let remaining = 0
+  function bit() {
+    if (!remaining) {
+      if (offset >= end) throw Error('Truncated JPEG scan')
+      current = data[offset++]
+      if (current === 255 && (offset >= end || data[offset++] !== 0))
+        throw Error('JPEG byte stuffing')
+      remaining = 8
+    }
+    return (current >> --remaining) & 1
+  }
+
+  function symbol(table: Huffman) {
+    let code = 0
+    let index = 0
+    for (const count of table.counts) {
+      code = code * 2 + bit()
+      if (code < count) return table.symbols[index + code]
+      code -= count
+      index += count
+    }
+    throw Error('JPEG code')
+  }
+
+  function skip(length: number) {
+    for (let i = 0; i < length; i++) bit()
+  }
+  function block(dc: Huffman, ac: Huffman) {
+    skip(symbol(dc))
+    let coefficient = 1
+    while (coefficient < 64) {
+      const code = symbol(ac)
+      if (code === 0) return
+      coefficient += (code >> 4) + 1
+      if (coefficient > 64) throw Error('JPEG coefficient')
+      skip(code & 15)
+    }
+  }
+
+  // Each 16×16 unit has four luma and two chroma blocks in 4:2:0.
+  for (let unit = 0; unit < (480 / 16) * (640 / 16); unit++) {
+    for (let i = 0; i < 4; i++) block(tables[0], tables[1])
+    for (let i = 0; i < 2; i++) block(tables[2], tables[3])
+  }
+  while (remaining > 0) {
+    if (!bit()) throw Error('JPEG scan padding')
+  }
+  if (offset !== end) throw Error('Extra JPEG scan bytes')
 }

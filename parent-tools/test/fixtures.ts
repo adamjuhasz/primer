@@ -85,6 +85,12 @@ for (const [name, media] of Object.entries({
     }),
     media,
   )
+const padding = Buffer.from(one[0])
+padding[padding.length - 3] &= 0xfe
+const extra = Buffer.concat([one[0].subarray(0, -2), Buffer.from([0]), one[0].subarray(-2)])
+for (const [name, media] of Object.entries({ padding, extra })) {
+  bad['scan-' + name] = archive(members([media], manifest([media], id, title, 2)))
+}
 const positive = archive(good)
 bad.truncated = positive.subarray(0, -2)
 bad.trailing = Buffer.concat([positive, Buffer.alloc(1)])
