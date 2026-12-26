@@ -31,7 +31,8 @@ def awake(d):
 
 def install(d, tests=False):
     awake(d)
-    for file in ['debug/app-debug.apk']+(['androidTest/debug/app-debug-androidTest.apk'] if tests else []):
+    variant = 'fault' if d.serial == 'emulator-5580' else 'debug'
+    for file in [f'{variant}/app-{variant}.apk']+(['androidTest/debug/app-debug-androidTest.apk'] if tests else []):
         result = d.run('install','--no-incremental','-r','-t',str(APK/file),timeout=60)
         require(b'Success' in result, 'APK install failed')
 
@@ -54,7 +55,7 @@ def launch(d, expected='PAGE', cold=False):
     for _ in range(70):
         log = trace(d)
         states = re.findall(r'draw mode=(\w+) page=(\d+) count=(\d+)',log)
-        if states and states[-1][0] == expected:
+        if states and (states[-1][0] == expected or (expected is None and states[-1][0] in ('PAGE','END'))):
             print(d.name,states[-1],'host elapsed',round(time.monotonic()-start,3),flush=True)
             return states[-1]
         if states and states[-1][0] in ('FALLBACK','END') and states[-1][0] != expected:
@@ -198,7 +199,7 @@ def verify_kiosk(d):
     require(ACTIVITY in home and 'mLockTaskModeState=LOCKED' in state and focused(d),'No verified locked HOME')
 
 def kiosk(d):
-    require(d.api==34,'Dedicated API 34 disposable profile only')
+    require(d.serial in ('emulator-5578','emulator-5580'),'Use a dedicated API 34 profile')
     owners = d.shell('dpm','list-owners')
     print('owners:',owners)
     if PKG not in owners:
@@ -223,7 +224,7 @@ def kiosk(d):
         print(reply,flush=True)
         require('Success' in reply,'Platform rejected provisioning')
     awake(d)
-    launch(d)
+    launch(d,expected=None)
     time.sleep(1)
     print(trace(d)[-1600:])
     verify_kiosk(d)
@@ -249,21 +250,11 @@ def kiosk(d):
         raise
 
 
-def stop(d):
-    d.shell('sync')
-    d.guard()
-    require(b'OK' in d.raw('-s',d.serial,'emu','kill'),'Emulator stop failed')
-    for _ in range(30):
-        time.sleep(1)
-        if not d.devices() and not (d.path/'hardware-qemu.ini.lock').exists():
-            return
-    raise TimeoutError('Emulator did not release its AVD')
-
 def cycles(d):
     require(d.api==34 and 'org.primer.policy.PrimerAdmin' in d.shell('dpm','list-owners'),'Need kiosk')
     for i in range(20):
         print('Cold boot',i+1,flush=True)
-        stop(d)
+        d.stop()
         d.boot()
         time.sleep(2)
         try:
@@ -275,24 +266,36 @@ def cycles(d):
     print('20 automatic kiosk boots passed')
 
 def crashes(d):
+    require(d.serial=='emulator-5580', 'Use the dedicated fault AVD')
+    require('versionName=0.1.0-dev-fault' in d.shell('dumpsys','package',PKG),'Wrong APK')
     verify_kiosk(d)
     for i in range(20):
         pid = d.shell('pidof',PKG)
         require(pid.isdecimal(),'Missing reader')
         print('Crash injection',i+1,flush=True)
+        d.shell('run-as',PKG,'mkdir','files/test-crash-once')
         start = time.monotonic()
-        d.shell('am','crash',PKG)
+        d.shell('am','start','-n',ACTIVITY)
         time.sleep(2)
         try:
+            failure=d.run('logcat','-b','crash','-d','--pid='+pid).decode()
+            require('Primer synthetic fault' in failure,'No exception observed')
             require(d.shell('pidof',PKG)!=pid,'Process did not restart')
             verify_kiosk(d)
-            require('draw mode=PAGE' in trace(d) or 'draw mode=END' in trace(d),'Missing content')
-            print('recovered after fault by',round(time.monotonic()-start,2))
+            log=trace(d)
+            require('draw mode=PAGE' in log or 'draw mode=END' in log,'Missing content')
+            print('Recovered by host check at',round(time.monotonic()-start,2),'s')
         except Exception:
             shot(d,'crash-failure')
             raise
 
-
 if __name__=='__main__':
     target=Device(os.getenv('SERIAL'))
-    {'demo':demo,'review-demo':review_demo,'provision-kiosk':kiosk,'test-emulator':exercise,'bench-emulator':bench,'test-kiosk':kiosk,'test-boots':cycles,'test-crashes':crashes}[sys.argv[1]](target)
+    commands = {
+        'demo': demo, 'review-demo': review_demo, 'provision-kiosk': kiosk,
+        'test-emulator': exercise, 'bench-emulator': bench, 'test-kiosk': kiosk,
+        'test-boots': cycles, 'test-crashes': crashes,
+    }
+    if sys.argv[1] in ('demo', 'review-demo', 'test-emulator', 'bench-emulator'):
+        require(target.api in (33,36), 'Use a non-kiosk AVD for reader tests')
+    commands[sys.argv[1]](target)

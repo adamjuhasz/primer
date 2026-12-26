@@ -1,0 +1,67 @@
+# PrimerOS
+
+A finite offline picture book for a virtual Rabbit R1. The child-side app uses Kotlin, one Activity and a native Canvas. The adult-side tools run separately on the Mac. This is a **development build with synthetic TEST art**. Device-owner lockdown has known failures. No child use or physical installation.
+
+| The little rabbit and the moon | Last picture | Finite ending |
+|---|---|---|
+| ![Opening](docs/evidence/primer-r1-api33-start.png) | ![Night](docs/evidence/primer-r1-api33-page99.png) | ![Ending](docs/evidence/primer-r1-api33-end.png) |
+
+## Run the native demo
+
+Use an Apple Silicon Mac, JDK 17, Node 24.11.1, npm 11 and Python 3.11+. Set `PRIMER_JDK` to the JDK home if outside Homebrew's openjdk@17 location. Project-local SDK/AVDs, Gradle caches and logs live under ignored `.local/`. First setup downloads several GB. Only run bootstrap after approval to install dependencies and accept the applicable Android SDK licenses. It does not fetch firmware or touch an attached R1.
+
+```sh
+make bootstrap APPROVE_SETUP=yes  # first setup only
+make doctor
+make test-host
+make lint
+make build
+make emulator SERIAL=emulator-5570
+make demo SERIAL=emulator-5570
+```
+
+The demo opens the 100-page TEST book and resets its bookmark. Click once to advance. Left and Right arrows simulate previous and next detents. Leave 100 ms between gestures. At the ending a tap does nothing. Press Left to revisit the last picture. Rerun the demo for an adult restart. No autoplay or background work is required.
+
+The installable debug APK lives in `android/app/build/outputs/apk/debug/app-debug.apk`. The separately inspected `release/app-release-unsigned.apk` has no trust key or ingress and only renders a neutral placeholder. The isolated fault APK deliberately crashes when armed by its dedicated test harness. Never use it as the demo. Only use the guarded commands on these disposable emulators.
+
+```sh
+make test-emulator SERIAL=emulator-5570
+make bench-emulator SERIAL=emulator-5570
+make stop SERIAL=emulator-5570
+make emulator SERIAL=emulator-5574 HEADLESS=yes
+make review-demo SERIAL=emulator-5574
+make stop SERIAL=emulator-5574
+```
+
+Only one visible ADB target is accepted. A physical USB entry, another emulator, an unknown identity or a remote server override blocks execution. Start with no ADB targets. Startup waits for the specified local AVD to become online. Stop uses a guarded emulator console shutdown after sync. No snapshots or automated resets. Keep the project at the same path while using generated AVD descriptors. Never use broad connected Gradle tasks.
+
+## Adult studio
+
+See [generation and review](docs/PARENT.md). The mock is local. TEST signatures give no production approval. After individual review and publication, use `make demo SERIAL=emulator-5574 PACK=/absolute/path/to/book.primer` on the non-kiosk API 36 AVD. The request must be a valid TEST pack. A stale revision cannot replace a different active collection. Reserve API 33 for the standard demo. `make fixtures` regenerates signed vectors and may change signature bytes. Checked-in fixtures are ready to use.
+
+## Lockdown lab
+
+Only provision a **fresh, disposable, project-created** API 34 AVD. Provisioning persists and restricts subsequent installs. Keep normal reader tests on another profile. These examples are separate sessions, run one at a time. The harness expects standard test provisioning to permit a single user and no accounts. No user or policy workarounds.
+
+```sh
+make emulator SERIAL=emulator-5578 HEADLESS=yes
+make provision-kiosk SERIAL=emulator-5578 PROVISION=yes
+make test-stress SERIAL=emulator-5578
+make test-boots SERIAL=emulator-5578 HEADLESS=yes
+make test-kiosk SERIAL=emulator-5578  # known failure, inspect capture before continuing
+make stop SERIAL=emulator-5578
+
+make emulator SERIAL=emulator-5580 HEADLESS=yes
+make provision-kiosk SERIAL=emulator-5580 PROVISION=yes
+make test-crashes SERIAL=emulator-5580
+make stop SERIAL=emulator-5580
+```
+
+The stress suite samples window focus after 1,000 navigation actions. The independent probe attempts additional system keys including Recents and fails if a system dialog interrupts the book. Boot tests verify focus, HOME resolution, lock state and a logged draw after startup. They cannot rule out a transient escape before observation. Crash tests require the test-only fault build, its private one-shot marker and a new reader PID. Profiles 5572 and 5576 preserve earlier failed experiments and are outside the normal run sequence.
+
+## Evidence and handoff
+
+- [Status, command history and gate decisions](docs/STATUS.md) · [Architecture](docs/DECISIONS.md) · [Threat model](docs/THREAT_MODEL.md)
+- [Pack contract](docs/PACK_FORMAT.md) · [Importer](docs/IMPORT.md) · [Replay](docs/REPLAY.md) · [Measurements](docs/BENCHMARK_PROTOCOL.md)
+- [Physical checklist](docs/HARDWARE_SESSION.md) · [Recovery prerequisites](docs/RECOVERY.md) · [Firmware inventory](firmware/source-manifest.json)
+- `make battery-model` writes hypothetical CSV and JSON. `make hardware-plan` only prints proposed read-only diagnostics. `make evidence` writes a local run and artifact index to `bench/results/evidence.json`. Raw test captures remain local. See `make help` for the command list.

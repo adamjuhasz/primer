@@ -10,7 +10,7 @@ LOCAL = ROOT / '.local'
 SDK = LOCAL / 'sdk'
 AVDS = LOCAL / 'android/avd'
 ADB = SDK / 'platform-tools/adb'
-PROFILES = {'emulator-5570': 33, 'emulator-5572': 34, 'emulator-5574': 36, 'emulator-5576': 34, 'emulator-5578': 34}
+PROFILES = {'emulator-5570': 33, 'emulator-5572': 34, 'emulator-5574': 36, 'emulator-5576': 34, 'emulator-5578': 34, 'emulator-5580': 34}
 
 
 def inventory(raw):
@@ -34,10 +34,10 @@ def verify(rows, serial):
 class Device:
     def __init__(self, serial):
         if serial not in PROFILES:
-            raise RuntimeError('Specify SERIAL=emulator-5570, emulator-5572 emulator-5574 emulator-5576 or emulator-5578')
+            raise RuntimeError('Specify SERIAL=emulator-5570, emulator-5572 emulator-5574 emulator-5576 emulator-5578 or emulator-5580')
         self.serial = serial
         self.api = PROFILES[serial]
-        self.name = f'primer-r1-api{self.api}' + {'emulator-5576':'-kiosk', 'emulator-5578':'-lab'}.get(serial, '')
+        self.name = f'primer-r1-api{self.api}' + {'emulator-5576':'-kiosk', 'emulator-5578':'-lab', 'emulator-5580':'-fault'}.get(serial, '')
         self.path = AVDS / (self.name + '.avd')
         self.marker = self.path / 'primer-disposable'
         if any(os.getenv(k) for k in ('ADB_SERVER_SOCKET','ANDROID_ADB_SERVER_ADDRESS','ANDROID_ADB_SERVER_PORT','ANDROID_SERIAL')):
@@ -77,6 +77,17 @@ class Device:
 
     def shell(self, *args, **kw):
         return self.run('shell', *args, **kw).decode().strip()
+
+    def stop(self):
+        self.shell('sync')
+        self.guard()
+        if b'OK' not in self.raw('-s',self.serial,'emu','kill'):
+            raise RuntimeError('Emulator stop failed')
+        for _ in range(30):
+            time.sleep(1)
+            if not self.devices() and not (self.path/'hardware-qemu.ini.lock').exists():
+                return
+        raise TimeoutError('Emulator did not release its AVD')
 
     def boot(self):
         if self.devices():
@@ -126,7 +137,6 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['start']:
         device.boot()
     elif sys.argv[1:] == ['stop']:
-        device.guard()
-        print(device.raw('-s',device.serial,'emu','kill'))
+        device.stop()
     else:
         sys.exit('Choose start or stop')

@@ -18,6 +18,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildTypes {
+        create("fault") {
+            initWith(getByName("debug"))
+            matchingFallbacks += "debug"
+            versionNameSuffix = "-fault"
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
@@ -29,6 +34,7 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":content"))
     debugImplementation(project(":policy"))
+    add("faultImplementation", project(":policy"))
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
@@ -38,5 +44,7 @@ val testKey by tasks.registering(Copy::class) {
     into(layout.buildDirectory.dir("test-key"))
 }
 android.sourceSets["debug"].assets.srcDir(layout.buildDirectory.dir("test-key"))
-tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(testKey) }
+android.sourceSets["fault"].java.srcDir("src/debug/java")
+android.sourceSets["fault"].assets.srcDir(layout.buildDirectory.dir("test-key"))
+tasks.matching { it.name == "preDebugBuild" || it.name == "preFaultBuild" }.configureEach { dependsOn(testKey) }
 android.sourceSets["androidTest"].assets.srcDirs("../../contracts/vectors", "../../fixtures/packs")

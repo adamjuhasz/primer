@@ -25,7 +25,7 @@ run_task() {
       npm --prefix parent-tools test
       android/gradlew -p android :core:test :content:test :app:testDebugUnitTest ;;
     lint) npm --prefix parent-tools run lint; android/gradlew -p android :app:lintDebug :policy:lintDebug :app:lintRelease; git diff --check ;;
-    build) android/gradlew -p android :app:assembleDebug :app:assembleDebugAndroidTest :probe:assembleDebug :probe:assembleDebugAndroidTest :app:assembleRelease; python3 tooling/inspect_apk.py ;;
+    build) android/gradlew -p android :app:assembleFault :app:assembleDebug :app:assembleDebugAndroidTest :probe:assembleDebug :probe:assembleDebugAndroidTest :app:assembleRelease; python3 tooling/inspect_apk.py ;;
     emulator) python3 tooling/emulator/guard.py start ;;
     stop) python3 tooling/emulator/guard.py stop ;;
     test-stress) python3 tooling/emulator/stress.py ;;
@@ -36,11 +36,16 @@ run_task() {
     *) exit 2 ;;
   esac
 }
+commit=$(git rev-parse --short HEAD)
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 log=".local/logs/$stamp-$1.log"
 echo "Log $log"
 set +e
 ( set -e; run_task "$1" ) 2>&1 | tee "$log"
 rc=${PIPESTATUS[0]}
-printf '%s\t%s\t%s\t%s\t%s\n' "$stamp" "$(git rev-parse --short HEAD)" "$1" "$rc" "$log" >>.local/history.tsv
+selected=''
+case "${SERIAL:-}" in
+  emulator-557[02468]|emulator-5580) selected="$SERIAL" ;;
+esac
+printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$stamp" "$commit" "$1" "$rc" "$log" "$selected" >>.local/history.tsv
 exit "$rc"

@@ -18,6 +18,8 @@ for variant,apk in [('debug','debug/app-debug.apk'),('release','release/app-rele
         or 'org.primer.book.BookActivity' not in manifest or not re.search('android:allowBackup.*0x0$',manifest,re.M)):
         raise ValueError(manifest)
     with ZipFile(path) as z:
+        if any(b'FaultApplication' in z.read(name) or b'test-crash-once' in z.read(name) for name in z.namelist()):
+            raise ValueError('Unexpected fault harness')
         if variant=='debug':
             if z.read('assets/TEST.der')!=key or 'PrimerAdmin' not in manifest:
                 raise ValueError('Debug fixture setup failed')

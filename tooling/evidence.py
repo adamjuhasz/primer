@@ -1,0 +1,53 @@
+"""Report actual recorded command outcomes without inferring release readiness."""
+import hashlib
+import json
+from pathlib import Path
+from subprocess import check_output
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+
+def digest(path):
+    with path.open('rb') as stream:
+        return dict(path=str(path),bytes=path.stat().st_size,
+                    sha256=hashlib.file_digest(stream,'sha256').hexdigest())
+
+runs=[]
+history=Path('.local/history.tsv')
+for row in (history.read_text().splitlines() if history.exists() else []):
+    stamp,commit,target,code,log,*extra=row.split('\t')
+    if target=='evidence':
+        continue
+    run=dict(startUtc=stamp,commit=commit,command='make '+target,exitCode=int(code),
+             log=log,logPresent=Path(log).is_file())
+    if extra and extra[0]:
+        run['avd']=extra[0]
+    runs.append(run)
+
+junit={}
+for module in ('core','content'):
+    for file in Path(f'android/{module}/build/test-results/test').glob('TEST-*.xml'):
+        suite=ET.parse(file).getroot()
+        junit[suite.get('name')]={k:suite.get(k) for k in ('timestamp','tests','skipped','failures','errors')}
+
+artifacts=[Path('fixtures/packs/demo.primer'),Path('android/app/build/outputs/apk/debug/app-debug.apk'),
+           Path('android/app/build/outputs/apk/release/app-release-unsigned.apk')]
+metadata=artifacts[1].with_name('output-metadata.json')
+report=dict(at=datetime.now(timezone.utc).isoformat(),
+            head=check_output(['git','rev-parse','HEAD'],text=True).strip(),
+            dirty=bool(check_output(['git','status','--porcelain'])),
+            version=json.loads(metadata.read_text())['elements'][0]['versionName'] if metadata.exists() else None,
+            note='Command exit codes only. Review docs/STATUS.md for gate decisions and build logs for signature checks.',
+            artifacts=[digest(p) for p in artifacts if p.exists()],
+            missing=[str(p) for p in artifacts if not p.exists()],
+            junit=junit,runs=runs,
+            captures=[digest(p) for p in sorted(Path('.local/evidence').glob('*')) if p.is_file()])
+output=Path('bench/results/evidence.json')
+output.write_text(json.dumps(report,indent=2)+'\n')
+print(output,'head',report['head'],'version',report['version'])
+for entry in report['artifacts']:
+    print(entry)
+for run in runs:
+    print(run['startUtc'],run['commit'],run['command'],'exit',run['exitCode'],run['log'])
+print(report['note'])
+if report['missing'] or not junit:
+    raise SystemExit('Incomplete evidence, run make build and make test-host')
