@@ -1,4 +1,5 @@
 """Supplemental settled-state checks on an already provisioned disposable fault AVD."""
+import hashlib
 import json
 import os
 import re
@@ -47,6 +48,8 @@ class Matrix:
         self.folder.mkdir()
         self.step = 'preflight'
         self.failed = []
+        self.review = []
+        self.opening = None
         print('Evidence', self.folder, flush=True)
 
     def record(self, **fields):
@@ -59,7 +62,17 @@ class Matrix:
         png = self.d.run('exec-out', 'screencap', '-p')
         require(png.startswith(b'\x89PNG\r\n\x1a\n') and len(png) >= 24, 'Bad screenshot')
         (self.folder/f'{self.step}-{suffix}.png').write_bytes(png)
-        return struct.unpack('>II', png[16:24])
+        size = struct.unpack('>II', png[16:24])
+        if suffix == 'settled' and size == (480, 640):
+            # None of these probes should turn the page. A non-focusable
+            # overlay is invisible to activity and focus checks.
+            digest = hashlib.sha256(png).hexdigest()
+            if self.step == 'preflight':
+                self.opening = digest
+            elif self.opening and self.opening != digest:
+                self.review.append(self.step)
+                self.record(status='REVIEW', reason='Portrait capture changed', sha256=digest)
+        return size
 
     def observe(self):
         windows = self.d.shell('dumpsys', 'window', 'displays')
@@ -91,7 +104,8 @@ class Matrix:
         require(actual == size, f'Expected {size}, observed {actual}')
         draws = re.findall(r'draw mode=(\w+) page=(\d+) count=(\d+)', trace(self.d))
         require(draws and draws[-1][0] in ('PAGE', 'END'), 'Missing reader draw')
-        self.record(status='FAIL' if self.step in self.failed else 'PASS', size=actual, lastDraw=draws[-1])
+        status = 'FAIL' if self.step in self.failed else 'REVIEW' if self.step in self.review else 'PASS'
+        self.record(status=status, size=actual, lastDraw=draws[-1])
 
     def action(self, name, *args):
         self.step = name
@@ -177,7 +191,8 @@ class Matrix:
             self.action('volume-up', 'input', 'keyevent', 'KEYCODE_VOLUME_UP')
             self.action('split-shortcut', 'input', 'keyevent', '--longpress', 'KEYCODE_APP_SWITCH')
             self.action('settings', 'am', 'start', '-W', '-a', 'android.settings.SETTINGS')
-            require(not self.failed, f'Foreground failures: {self.failed}')
+            require(not self.failed and not self.review,
+                    f'Foreground failures: {self.failed}, changed captures for review: {self.review}')
         except Exception as error:
             self.record(status='FAIL', reason=str(error))
             if self.step == 'preflight':

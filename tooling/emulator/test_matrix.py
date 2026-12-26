@@ -109,6 +109,16 @@ class MatrixTests(unittest.TestCase):
                     action()
                 self.assertIn(cleanup, self.device.shell.call_args_list)
 
+    def test_changed_portrait_requires_review_even_with_book_focus(self):
+        prefix = b'\x89PNG\r\n\x1a\n' + bytes(8)
+        portrait = prefix + bytes.fromhex('000001e000000280')
+        landscape = prefix + bytes.fromhex('00000280000001e0')
+        self.device.run.side_effect = [portrait, portrait, landscape, portrait + b'volume']
+        for step in ('preflight', 'airplane', 'landscape', 'volume-up'):
+            self.runner.step = step
+            self.runner.capture('settled')
+        self.assertEqual(['volume-up'], self.runner.review)
+
     def test_existing_battery_override_is_preserved(self):
         self.device.shell.return_value = 'UPDATES STOPPED\nlevel: 100'
         with self.assertRaises(RuntimeError):
