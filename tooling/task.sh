@@ -26,6 +26,7 @@ run_task() {
       android/gradlew -p android :core:test :content:test :virtual:test :app:testDebugUnitTest ;;
     lint) npm --prefix parent-tools run lint; android/gradlew -p android :app:lintDebug :policy:lintDebug :app:lintRelease; git diff --check ;;
     build) android/gradlew -p android :app:assembleFault :app:assembleDebug :app:assembleDebugAndroidTest :probe:assembleDebug :probe:assembleDebugAndroidTest :app:assembleRelease; python3 tooling/inspect_apk.py ;;
+    preview-mac) bash tooling/preview-mac.sh ;;
     virtual) android/gradlew -p android --offline :virtual:run ;;
     emulator) python3 tooling/emulator/guard.py start ;;
     stop) python3 tooling/emulator/guard.py stop ;;

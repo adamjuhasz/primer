@@ -81,13 +81,26 @@ class Session internal constructor(
     override fun close() = worker.close()
 }
 
-fun main() {
+fun main(args: Array<String>) {
     val root = File(System.getProperty("primer.root"))
     val selected = System.getenv("PACK")?.takeIf { it.isNotBlank() } ?: "fixtures/packs/demo.primer"
     val pack = root.resolve(selected)
     require(java.nio.file.Files.isRegularFile(pack.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
         "Choose a local TEST book file"
     }
-    openWindow(Session(pack, root.resolve("contracts/TEST.der"),
-        Bookmark(root.resolve(".local/virtual/position"))))
+    val key = root.resolve("contracts/TEST.der")
+    if (args.contentEquals(arrayOf("--smoke"))) {
+        Session(pack, key).use {
+            check(it.reader.ready && it.reader.count == 100)
+            val opening = it.frame()
+            it.worker.killForTest()
+            check(it.frame() === opening && it.dispatch(Event.Tap))
+            check(it.reader.ready && it.reader.index == 1 && it.frame() !== opening)
+            println("Verified 100 TEST pages, opening frame and decoder restart")
+        }
+        return
+    }
+    val position = System.getProperty("primer.bookmark")?.let(::File)
+        ?: root.resolve(".local/virtual/position")
+    openWindow(Session(pack, key, Bookmark(position)))
 }
