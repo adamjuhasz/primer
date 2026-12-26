@@ -1,0 +1,24 @@
+{
+  "name": "primer-studio",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.11.1"
+  },
+  "scripts": {
+    "primer": "node src/cli.ts",
+    "fixtures": "node test/fixtures.ts",
+    "lint": "tsc --noEmit",
+    "test": "node --test --test-timeout=60000 test/*.test.ts"
+  },
+  "dependencies": {
+    "@types/node": "24.10.1",
+    "ajv": "8.17.1",
+    "fflate": "0.8.2",
+    "sharp": "0.34.5",
+    "typescript": "5.9.3"
+  },
+  "devDependencies": {
+    "prettier": "3.6.2"
+  }
+}
