@@ -3,24 +3,33 @@ import argparse
 import csv
 import json
 import math
+import sys
 from pathlib import Path
 
 
 def model(capacity=1000, usable=0.8, idle_ma=8, active_h=0.25, active_ma=250,
           sync_h=0, sync_ma=0, wake_h=0, wake_ma=0, charging_only=False):
     values = (capacity, usable, idle_ma, active_h, active_ma, sync_h, sync_ma, wake_h, wake_ma)
-    if any(type(x) not in (float, int) or not math.isfinite(x) or x < 0 for x in values):
+    if any(type(x) not in (float, int) or x < 0 or x > sys.float_info.max or not math.isfinite(x)
+           for x in values):
         raise ValueError("expected finite nonnegative numbers")
     if capacity <= 0 or not 0 < usable <= 1 or type(charging_only) is not bool:
         raise ValueError("invalid capacity, usable fraction or sync mode")
     unplugged_sync = 0 if charging_only else sync_h
-    idle_h = 24 - math.fsum((active_h, unplugged_sync, wake_h))
-    if idle_h < 0:
+    hours = (active_h, unplugged_sync, wake_h)
+    if any(h > 24 for h in hours) or math.fsum(hours) > 24:
         raise ValueError("unplugged hours exceed 24")
-    fixed = active_h * active_ma + unplugged_sync * sync_ma + wake_h * wake_ma
+    idle_h = 24 - math.fsum(hours)
+    modes = ((active_h, active_ma), (unplugged_sync, sync_ma), (wake_h, wake_ma))
+    for duration, current in (*modes, (idle_h, idle_ma)):
+        if duration and current and duration * current == 0:
+            raise ValueError("model underflow")
+    fixed = sum(duration * current for duration, current in modes)
     daily = fixed + idle_h * idle_ma
     available = capacity * usable
     days = available / daily if daily else None
+    if available == 0 or days == 0:
+        raise ValueError("model underflow")
     if not math.isfinite(daily) or days is not None and not math.isfinite(days):
         raise ValueError("model overflow")
     result = dict(kind="HOST_HYPOTHETICAL", capacity_mah=capacity, usable_fraction=usable,
@@ -30,7 +39,10 @@ def model(capacity=1000, usable=0.8, idle_ma=8, active_h=0.25, active_ma=250,
                   zero_draw=daily == 0)
     for target in (3, 5, 7):
         remaining = available / target - fixed
-        result[f"max_idle_ma_{target}d"] = remaining / idle_h if idle_h and remaining >= 0 else None
+        ceiling = remaining / idle_h if idle_h and remaining >= 0 else None
+        if ceiling is not None and not math.isfinite(ceiling):
+            raise ValueError("model overflow")
+        result[f"max_idle_ma_{target}d"] = ceiling
     return result
 
 

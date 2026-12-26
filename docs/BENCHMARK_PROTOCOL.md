@@ -8,9 +8,11 @@ Run `python3 bench/replay/workload.py` for a synthetic sequence of 30 starts, 10
 
 `python3 bench/power/traces.py fixtures/traces/synthetic.txt` parses selected, redacted excerpts. Use the fixture syntax. For charge and current annotate units and polarity only after independent confirmation. Require all four power-source flags false for current. Unknown units, duplicate scalars and charging readings fail. BatteryStats estimates, wakefulness and suspend log counts remain separate observations. Percentiles use nearest rank on nonnegative millisecond samples.
 
+The parser accepts ASCII excerpts up to 1 MiB. Use decimal values with at most 19 integer digits and 12 fractional digits. Charge and current require integral `uAh` and `uA` values. The explicit `negative=discharge` annotation is mandatory for current. Zero is a valid reading and may reflect gauge resolution. Treat every excerpt as unverified until its source, units and unplugged state are documented. Keep capture provenance and raw output private.
+
 ## Emulator
 
-Record named AVD, API, density, build, pack, host load and trace clock. Capture accepted input, state commit, queue, decode, draw, first frame and lifecycle markers. Inspect thread counts, cache bytes and memory over repeated navigation. Check post-settle redraws, timers, alarms, jobs, wake locks and UI-thread disk, crypto or network work. Preserve warnings and failed runs. Use relative timings only. [Android benchmark guidance](https://developer.android.com/topic/performance/benchmarking/benchmarking-in-ci)
+Record named AVD, API, density, build, pack, host load and trace clock. Capture accepted input, state commit, queue, decode, draw, first frame and lifecycle markers. Inspect thread counts, cache bytes and memory over repeated navigation. Record decoded bitmap allocation separately from whole-process PSS. Compare the same book and lifecycle state after settling. One memory snapshot cannot establish a trend. Check post-settle redraws, timers, alarms, jobs, wake locks and UI-thread disk, crypto or network work. Preserve warnings and failed runs. Use relative timings only. [Android benchmark guidance](https://developer.android.com/topic/performance/benchmarking/benchmarking-in-ci)
 
 ## R1 · separate authorization
 
