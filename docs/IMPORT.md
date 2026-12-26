@@ -4,7 +4,7 @@ The Kotlin JVM module in `android/content` accepts a single private input stream
 
 ## Verification
 
-The importer accepts the v1 STORE-only ZIP dialect. Reading each fixed-size local header checks name, compression, flags, declared size and CRC before accepting the member. The central directory and footer must match the local records exactly. The verifier bounds the entire archive at 60 MiB, the manifest at 256 KiB and each image at 512 KiB. There is no extraction step.
+The importer accepts the v1 STORE-only ZIP dialect. Reading each fixed-size local header checks name, compression, flags, declared size and CRC before accepting the member. The central directory and footer must match the local records exactly. The verifier bounds the entire archive at 60 MiB, the manifest at 256 KiB and each image at 512 KiB. For an unknown-length stream, the importer reads at most one byte beyond the cap to detect overflow. There is no extraction step.
 
 The key selector is bounded ASCII. JCA verifies the original manifest bytes with SHA256withECDSA after checking the SPKI and DER encodings. The signed grammar fixes the field order, page sequence, dimensions, MIME type and path. Only 1–100 pages are valid. Each page must match its signed SHA-256 and byte count.
 
@@ -20,6 +20,6 @@ The caller must authorize an explicit rollback. The previous book must still ver
 
 ## Tests
 
-`cd android && ./gradlew :content:test` exercises shared fixtures, full host decode, random reads, rejected imports, simulated storage exhaustion, six interruption points, signed slot substitution and rollback. The simulated interruptions exercise recovery logic on a host filesystem. Actual power-loss durability depends on device filesystem behavior.
+`cd android && ./gradlew :content:test` exercises shared fixtures, title and revision limits, full host decode, random reads, oversized streams, simulated storage exhaustion, six interruption points, missing pointers, signed slot substitution and rollback. The simulated interruptions exercise recovery logic on a host filesystem. Actual power-loss durability depends on device filesystem behavior.
 
 The debug instrumentation class `org.primer.book.ImportTest` uses Android BitmapFactory and a separate temporary private directory. It checks both positive packs, all shared negatives, interrupted input, active-slot truncation, rollback and empty trust. Execution requires a guarded disposable emulator.

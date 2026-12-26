@@ -39,6 +39,56 @@ class PackTest {
         }
     }
 
+    @Test fun titleEscapesAndRevisionBounds() {
+        fun header(title: String, revision: String = "2147483647"): ManifestHeader {
+            val json = """{"schemaVersion":1,"packId":"09294dff-289c-4deb-b367-d97bac33da32","revision":$revision,"keyId":"test-v1","title":"$title","pages":["""
+            return parseHeader(json)
+        }
+        val title = "\\\"".repeat(40)
+        val encoded = title.replace("\\", "\\\\").replace("\"", "\\\"")
+        val parsed = header(encoded)
+        assertEquals(title, parsed.title)
+        assertEquals(Int.MAX_VALUE, parsed.revision)
+        assertEquals("!", header("!", "1").title)
+        for (value in listOf("", " leading", "trailing ", "a".repeat(81), "\\u0041", "\\/", "\"")) {
+            rejected { header(value) }
+        }
+        for (revision in listOf("0", "01", "-1", "2147483648", "10000000000")) {
+            rejected { header("Title", revision) }
+        }
+    }
+
+    @Test fun inputStopsAtArchiveLimitEvenWithUnknownLength() {
+        val dir = temp.newFolder()
+        val store = store(dir)
+        val previous = store.install(initial)
+        store.available = { Long.MAX_VALUE }
+        val stream = object : InputStream() {
+            var remaining = ARCHIVE_LIMIT + 100
+            override fun read(): Int = error("Expected bounded bulk reads")
+            override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+                if (remaining == 0) error("Read past the size limit")
+                val count = minOf(length, remaining)
+                remaining -= count
+                return count
+            }
+        }
+        rejected { store.install(stream) }
+        assertEquals(99, stream.remaining)
+        assertFalse(File(dir, "pack.tmp").exists())
+        assertArrayEquals(previous.page(0), store.load()!!.page(0))
+    }
+
+    @Test fun missingPointerCannotResetRevisionHistory() {
+        val dir = temp.newFolder()
+        val store = store(dir)
+        store.install(positive)
+        assertTrue(File(dir, "state").delete())
+        assertNull(store.load())
+        rejected { store.install(initial) }
+        rejected { store.rollback() }
+    }
+
     @Test fun allPagesAndRandomAccess() {
         val book = PackVerifier(keys, ::decode).verify(demo)
         assertEquals(100, book.pageCount)

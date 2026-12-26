@@ -56,6 +56,16 @@ private val entry = Regex(
     """,?\{"id":"(page-[0-9]{3})","path":"pages/\1\.jpg","sha256":"([0-9a-f]{64})","bytes":([1-9][0-9]{0,5}),"width":480,"height":640,"mime":"image/jpeg"\}"""
 )
 
+internal class ManifestHeader(val packId: String, val revision: Int, val title: String, val pagesOffset: Int)
+
+internal fun parseHeader(json: String): ManifestHeader {
+    val head = header.matchAt(json, 0) ?: throw IOException("Invalid manifest")
+    val revision = head.groupValues[2].toIntOrNull() ?: throw IOException("Invalid revision")
+    val title = head.groupValues[3].replace("\\\"", "\"").replace("\\\\", "\\")
+    checkPack(title == title.trim())
+    return ManifestHeader(head.groupValues[1], revision, title, head.range.last + 1)
+}
+
 class PackVerifier(keys: Map<String, ByteArray>, private val decode: (ByteArray) -> Boolean) {
     private val trusted = keys.mapValues { it.value.copyOf() }
 
@@ -74,12 +84,9 @@ class PackVerifier(keys: Map<String, ByteArray>, private val decode: (ByteArray)
             val json = String(manifest, Charsets.US_ASCII)
             val keyId = selector.matchAt(json, 0)?.groupValues?.get(1) ?: throw IOException("Invalid key ID")
             verifySignature(manifest, signature, keyId)
-            val head = header.matchAt(json, 0) ?: throw IOException("Invalid manifest")
-            val revision = head.groupValues[2].toIntOrNull() ?: throw IOException("Invalid revision")
-            val title = head.groupValues[3].replace("\\\"", "\"").replace("\\\\", "\\")
-            checkPack(title == title.trim())
+            val head = parseHeader(json)
             val pages = mutableListOf<Page>()
-            var cursor = head.range.last + 1
+            var cursor = head.pagesOffset
             while (!json.startsWith("]}", cursor)) {
                 checkPack(pages.size < 100 && (json.getOrNull(cursor) == ',') == pages.isNotEmpty())
                 val match = entry.matchAt(json, cursor) ?: throw IOException("Invalid page")
@@ -95,7 +102,7 @@ class PackVerifier(keys: Map<String, ByteArray>, private val decode: (ByteArray)
             }
             checkPack(cursor + 2 == json.length && pages.isNotEmpty())
             archive.finish()
-            Book(file, head.groupValues[1], revision, title, pages, sha256(manifest).hex())
+            Book(file, head.packId, head.revision, head.title, pages, sha256(manifest).hex())
         }
     } catch (e: GeneralSecurityException) {
         throw IOException("Invalid pack signature", e)

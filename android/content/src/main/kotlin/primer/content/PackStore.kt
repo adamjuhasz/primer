@@ -96,9 +96,11 @@ class PackStore(
         var total = 0
         FileOutputStream(staging).use { output ->
             while (true) {
-                val count = input.read(buffer)
+                // One extra byte distinguishes a full archive from an oversized stream.
+                val limit = minOf(buffer.size, ARCHIVE_LIMIT - total + 1)
+                val count = input.read(buffer, 0, limit)
                 if (count == -1) break
-                checkPack(count in 1..buffer.size && total <= ARCHIVE_LIMIT - count)
+                checkPack(count in 1..limit && total <= ARCHIVE_LIMIT - count)
                 checkPack(available() >= count + MAX_STATE)
                 output.write(buffer, 0, count)
                 total += count
