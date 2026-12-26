@@ -9,10 +9,12 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.UserManager
+import android.util.Log
 
 class PrimerAdmin : DeviceAdminReceiver()
 
 object Kiosk {
+    private var homeConfigured = false
     private val restrictions = listOf(
         UserManager.DISALLOW_ADD_USER,
         UserManager.DISALLOW_CONFIG_WIFI,
@@ -41,13 +43,15 @@ object Kiosk {
         }
 
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        if (home.resolveActivity(activity.packageManager) != activity.componentName) {
+        // A matching default launcher alone does not establish persistent HOME.
+        if (!homeConfigured || home.resolveActivity(activity.packageManager) != activity.componentName) {
             val filter = IntentFilter(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_HOME)
                 addCategory(Intent.CATEGORY_DEFAULT)
             }
             policy.addPersistentPreferredActivity(admin, filter, activity.componentName)
             check(home.resolveActivity(activity.packageManager) == activity.componentName)
+            homeConfigured = true
         }
         val features = DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or
             DevicePolicyManager.LOCK_TASK_FEATURE_BLOCK_ACTIVITY_START_IN_TASK
@@ -60,8 +64,19 @@ object Kiosk {
         check(policy.isLockTaskPermitted(app))
 
         val manager = activity.getSystemService(ActivityManager::class.java)
-        if (manager.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) activity.startLockTask()
-        check(manager.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_LOCKED)
-        return true
+        when (manager.lockTaskModeState) {
+            ActivityManager.LOCK_TASK_MODE_LOCKED -> return true
+            ActivityManager.LOCK_TASK_MODE_NONE -> activity.startLockTask()
+            else -> error("Screen pinning is not device-owner lockdown")
+        }
+        // Android 13 posts the transition to a system handler. Check once after the
+        // request, without polling or treating the request itself as proof.
+        activity.window.decorView.postDelayed({
+            if (!activity.isDestroyed) {
+                val locked = manager.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_LOCKED
+                Log.i("Primer", "lock task verification locked=$locked")
+            }
+        }, 250L)
+        return manager.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_LOCKED
     }
 }
