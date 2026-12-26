@@ -14,6 +14,12 @@ The [official flash page](https://rabbit-hmi-oss.github.io/flashing/) requires d
 
 The [official release list](https://github.com/rabbit-hmi-oss/firmware/releases) showed v0.8.293 (2025-05-27) as latest. The public API returned null asset digests for all three stock ZIPs. The latest ZIP predates the date embedded in the observed bootloader string. That date alone cannot establish the running rabbitOS version or downgrade compatibility. No verified stock image, rollback indices or safe recovery route for this unit were established. See [source hashes](../firmware/source-manifest.json) and [hardware observations](HARDWARE_SESSION.md).
 
+## Rebirth recovery evidence · 2026-12-26
+
+The public firmware repository had one branch and no newer published release or tag matching Rebirth. The vendor [community wiki](https://github.com/rabbit-hmi-oss/community-wiki/blob/4a646d18caabdbf554e8aeace6f12a2e4e3ca983/docs/flashing.md) covers mods and custom recovery. It provides no verified matching stock restore for this bootloader. No public mapping from the observed LK build to a signed stock image was found.
+
+[Rabbit's OTA procedure](https://www.rabbit.tech/support/article/rabbit-r1-software-updates) assumes a working stock OS and can automatically install updates over Wi-Fi above 50% charge. It cannot establish recovery after a failed flash. Preserve the current installation. Require publisher confirmation of the matching signed build and rollback compatibility for ca00 plus a route that preserves preloader and LK and avoids automatic relocking. No such route has been verified.
+
 ## Required checks before reconsidering recovery
 
 1. Match hardware revision, stock build, partition map, rollback constraints and recovery route. Keep identifiers private. Confirm account access, activation requirements and backup limitations with the owner.

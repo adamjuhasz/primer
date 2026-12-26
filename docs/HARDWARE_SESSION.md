@@ -26,6 +26,19 @@ The bootloader rejected both OS version probes as unknown variables. No stock im
 - Targeted `getvar` results, recorded verbatim without assuming a numeric base, were `has-slot:boot = yes`, `partition-size:boot_a = 2000000`, `partition-size:boot_b = 2000000`, `partition-size:super = 20c0c4000`. The variant was empty. The device reported `GetVar Variable Not found` for `version-os`, `os-version`, `has-slot:recovery` and `partition-size:recovery` even with host exit 0. A missing variable does not establish the absence of recovery. The partition map is partial.
 - [Stock recovery assessment](RECOVERY.md) remains BLOCKED. No firmware downloaded, device data read back from partitions, or recovery rehearsal performed.
 
+### Installed build investigation · 2026-12-26
+
+The linked OS3 settings showed Journal and an up-to-date status without a numeric build. Rabbit's [settings guide](https://www.rabbit.tech/support/article/rabbit-r1-settings) associates Journal with Rebirth. This supports a software generation only. The [Rebirth announcement](https://www.rabbit.tech/updates) and the date in the LK string cannot identify the installed system.
+
+On the same verified Mac USB session, targeted `fastboot -s <private-serial> getvar <field>` returned remote variable-not-found for all 14 additional fields below. These are unsupported on the current transport.
+
+- `build-fingerprint`, `fingerprint`, `build-id`, `build-number`, `version-system`, `version-vendor`, `security-patch-level`
+- `ro.build.fingerprint`, `ro.build.version.incremental`, `ro.build.display.id`, `system-fingerprint`, `vendor-fingerprint`, `version-os-patch-level`, `version-os-security-patch`
+
+A serial-bound read-only `getvar all` scan inspected key names in memory only. Of 167 response rows, the version-related keys identified product, fastboot protocol, baseband, bootloader and preloader. No OS build field was identified. Targeted `version` returned protocol 0.5 and `version-preloader` was blank. The device remained locked on A. No boot mode change.
+
+Next evidence when stock is already running, or after a separately authorized normal boot, is **Settings → Device → Device info**. Transcribe Version and r1OS version exactly plus a build number if present. Keep IMEI and serial private. Avoid starting an update. A marketing version alone may still require publisher confirmation to map it to a build.
+
 ## A · Inventory
 
 Obtain explicit approval for this session and its precise read-only probes. Inspect the enclosure, battery condition, cable and USB port. Stop for damage, swelling or excessive heat. Record stock software version and developer status privately from existing screens. Keep IMEI, serial, account details and raw captures outside Git. Use stable Mac power, a direct data cable and preferably over 60% charge before any later firmware work.
