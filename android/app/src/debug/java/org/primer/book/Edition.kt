@@ -37,6 +37,12 @@ object Edition {
             probe?.recycle() // Validation only. Never shared with Canvas.
             probe != null
         }
+        if (File(context.filesDir, "rollback-test-book").delete()) {
+            return try { store.rollback() } catch (e: Exception) {
+                fault(e)
+                store.load()
+            }
+        }
         val incoming = File(context.filesDir, "incoming.primer")
         if (incoming.isFile) {
             try {

@@ -28,6 +28,6 @@ for variant,apk in [('debug','debug/app-debug.apk'),('release','release/app-rele
                 data=z.read(entry)
                 if entry.startswith(('assets/', 'lib/')) or any(k in data for k in
                     [key,b'test-v1',b'TEST.der',b'incoming.primer',b'PrimerAdmin',b'org/primer/policy',
-                     b'simulate-missing-key',b'restart-test-book',b'OPENROUTER']):
+                     b'simulate-missing-key',b'restart-test-book',b'rollback-test-book',b'OPENROUTER']):
                     raise ValueError('Unexpected release payload: '+entry)
             print(manifest)

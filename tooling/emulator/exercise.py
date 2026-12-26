@@ -1,3 +1,6 @@
+import hashlib
+import json
+import subprocess
 import os
 import re
 import struct
@@ -29,7 +32,7 @@ def awake(d):
 def install(d, tests=False):
     awake(d)
     for file in ['debug/app-debug.apk']+(['androidTest/debug/app-debug-androidTest.apk'] if tests else []):
-        result = d.run('install','-r','-t',str(APK/file),timeout=60)
+        result = d.run('install','--no-incremental','-r','-t',str(APK/file),timeout=60)
         require(b'Success' in result, 'APK install failed')
 
 def stage(d, data):
@@ -59,15 +62,46 @@ def launch(d, expected='PAGE', cold=False):
         time.sleep(.2)
     raise RuntimeError(log[-2400:])
 
-def demo(d):
+def activate(d, path):
+    require(path.is_file() and path.stat().st_size <= 60*1024*1024, 'Invalid TEST file')
+    subprocess.run(['node','parent-tools/src/cli.ts','verify','--pack',str(path)],check=True,timeout=30)
+    data=path.read_bytes()
+    # Verified STORE profile has the manifest first, with no extra header fields.
+    length=int.from_bytes(data[18:22],'little')
+    manifest=data[43:43+length]
+    digest=hashlib.sha256(manifest).hexdigest()
+    count=len(json.loads(manifest)['pages'])
     install(d)
     restart(d)
-    stage(d,PACK.read_bytes())
-    mode, index, count = launch(d)
-    require(count=='100', 'Wrong collection')
+    stage(d,data)
+    require(launch(d)[1:]==('0',str(count)),'Wrong page or collection')
+    pointer=d.run('exec-out','run-as',PKG,'cat','files/books/state').split(b'\n')[0]
+    require(pointer.endswith(('='+digest).encode()),'Selected book differs from requested TEST pack')
     time.sleep(.4)
+    return count
+
+def demo(d):
+    path=Path(os.environ.get('PACK',str(PACK)))
+    activate(d,path)
     shot(d,'demo')
     print(trace(d)[-800:])
+
+def review_demo(d):
+    require(d.api==36,'Reserve API 36 for review roundtrip')
+    activate(d,PACK)
+    subprocess.run(['node','parent-tools/test/export-review.ts'],check=True,timeout=30)
+    require(activate(d,LOCAL/'reviewed-test.primer')==3,'Missing mock review output')
+    shot(d,'review0')
+    for page in range(1,4):
+        d.shell('input','tap','240','320')
+        time.sleep(.4)
+        mode='PAGE' if page<3 else 'END'
+        require(f'draw mode={mode} page={page} count=3' in trace(d),'Unexpected page')
+        shot(d,'review'+str(page))
+    # Explicitly restore only the retained verified demo after this test.
+    restart(d)
+    d.shell('run-as',PKG,'mkdir','files/rollback-test-book')
+    require(launch(d)[1:]==('0','100'),'Could not restore the retained demo')
 
 def restart(d):
     d.shell('am','force-stop',PKG)
@@ -122,7 +156,6 @@ def exercise(d):
 
 
 def bench(d):
-    import json
     sys.path.insert(0,str(ROOT))
     from bench.power.traces import percentiles
     install(d,True)
@@ -152,6 +185,114 @@ def bench(d):
         print(service, 'package mentions',len(relevant),relevant[:4])
 
 
+def focused(d):
+    current = d.shell('dumpsys','window','displays')
+    return any('mCurrentFocus=' in s and PKG+'/' in s for s in current.splitlines())
+
+def verify_kiosk(d):
+    state = d.shell('dumpsys','activity','activities')
+    home = d.shell('cmd','package','resolve-activity','--brief','-a','android.intent.action.MAIN',
+                   '-c','android.intent.category.HOME')
+    status = [s.strip() for s in state.splitlines() if 'mLockTaskModeState' in s or 'ResumedActivity:' in s]
+    print('HOME',home.splitlines()[-1],status,flush=True)
+    require(ACTIVITY in home and 'mLockTaskModeState=LOCKED' in state and focused(d),'No verified locked HOME')
+
+def kiosk(d):
+    require(d.api==34,'Dedicated API 34 disposable profile only')
+    owners = d.shell('dpm','list-owners')
+    print('owners:',owners)
+    if PKG not in owners:
+        require(os.getenv('PROVISION')=='yes','PROVISION=yes required for disposable DPC')
+        require('no owners' in owners.lower(),'Expected no owners')
+        accounts = d.shell('dumpsys','account')
+        users = d.shell('pm','list','users')
+        setup = d.shell('settings','get','secure','user_setup_complete')
+        print('Setup flag',setup,'single user',users.count('UserInfo{')==1)
+        require(re.findall(r'Accounts:\s*(\d+)',accounts)==['0'] and
+                users.count('UserInfo{')==1 and 'UserInfo{0:' in users and setup in ('0','1'),
+                'Require fresh AOSP with only user 0 and no accounts')
+        packages = d.shell('pm','list','packages','-3')
+        require(all(s in ('package:'+PKG,'package:org.primer.probe','package:org.primer.probe.test')
+                    for s in packages.splitlines()),'Unexpected user packages')
+        install(d)
+        for apk in ('debug/probe-debug.apk','androidTest/debug/probe-debug-androidTest.apk'):
+            path = ROOT/'android/probe/build/outputs/apk'/apk
+            require(b'Success' in d.run('install','--no-incremental','-r','-t',str(path),timeout=60),'Probe install failed')
+        stage(d,PACK.read_bytes())
+        reply = d.shell('dpm','set-device-owner',PKG+'/org.primer.policy.PrimerAdmin')
+        print(reply,flush=True)
+        require('Success' in reply,'Platform rejected provisioning')
+    awake(d)
+    launch(d)
+    time.sleep(1)
+    print(trace(d)[-1600:])
+    verify_kiosk(d)
+    shot(d,'locked')
+    if sys.argv[1] == 'provision-kiosk':
+        print('Provisioning verified. Escape testing skipped.')
+        return
+    try:
+        instrument(d,'EscapeTest','org.primer.probe',220)
+        verify_kiosk(d)
+        # No VIEW URL, account or content. Attempt local system Settings only.
+        print(d.shell('am','start','-a','android.settings.SETTINGS'))
+        time.sleep(.7)
+        verify_kiosk(d)
+        d.shell('input','keyevent','KEYCODE_SLEEP')
+        time.sleep(1)
+        d.shell('input','keyevent','KEYCODE_WAKEUP')
+        time.sleep(1)
+        verify_kiosk(d)
+        shot(d,'after-probe')
+    except Exception:
+        shot(d,'escape')
+        raise
+
+
+def stop(d):
+    d.shell('sync')
+    d.guard()
+    require(b'OK' in d.raw('-s',d.serial,'emu','kill'),'Emulator stop failed')
+    for _ in range(30):
+        time.sleep(1)
+        if not d.devices() and not (d.path/'hardware-qemu.ini.lock').exists():
+            return
+    raise TimeoutError('Emulator did not release its AVD')
+
+def cycles(d):
+    require(d.api==34 and 'org.primer.policy.PrimerAdmin' in d.shell('dpm','list-owners'),'Need kiosk')
+    for i in range(20):
+        print('Cold boot',i+1,flush=True)
+        stop(d)
+        d.boot()
+        time.sleep(2)
+        try:
+            verify_kiosk(d)
+            require('draw mode=PAGE' in trace(d) or 'draw mode=END' in trace(d),'Blank boot')
+        except Exception:
+            shot(d,'boot-failure')
+            raise
+    print('20 automatic kiosk boots passed')
+
+def crashes(d):
+    verify_kiosk(d)
+    for i in range(20):
+        pid = d.shell('pidof',PKG)
+        require(pid.isdecimal(),'Missing reader')
+        print('Crash injection',i+1,flush=True)
+        start = time.monotonic()
+        d.shell('am','crash',PKG)
+        time.sleep(2)
+        try:
+            require(d.shell('pidof',PKG)!=pid,'Process did not restart')
+            verify_kiosk(d)
+            require('draw mode=PAGE' in trace(d) or 'draw mode=END' in trace(d),'Missing content')
+            print('recovered after fault by',round(time.monotonic()-start,2))
+        except Exception:
+            shot(d,'crash-failure')
+            raise
+
+
 if __name__=='__main__':
     target=Device(os.getenv('SERIAL'))
-    {'demo':demo,'test-emulator':exercise,'bench-emulator':bench}[sys.argv[1]](target)
+    {'demo':demo,'review-demo':review_demo,'provision-kiosk':kiosk,'test-emulator':exercise,'bench-emulator':bench,'test-kiosk':kiosk,'test-boots':cycles,'test-crashes':crashes}[sys.argv[1]](target)

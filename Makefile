@@ -1,10 +1,10 @@
 SHELL := /bin/bash
-.PHONY: help doctor bootstrap fixtures test-host lint build emulator stop demo test-emulator test-kiosk bench-emulator battery-model hardware-plan evidence
+.PHONY: help doctor bootstrap fixtures test-host lint build emulator stop demo review-demo provision-kiosk test-stress test-emulator test-kiosk test-boots test-crashes bench-emulator battery-model hardware-plan evidence
 help:
 	@echo 'Apple Silicon, JDK17, Node 24.11.1, Python 3.11+. make bootstrap APPROVE_SETUP=yes after SDK license approval.'
 	@echo 'doctor | fixtures (regenerates TEST signatures) | test-host | lint | build | battery-model | hardware-plan | evidence'
-	@echo 'emulator [HEADLESS=yes] | demo | test-emulator | test-kiosk | bench-emulator | stop'
-	@echo 'All emulator actions require SERIAL=emulator-5570 (33), emulator-5572 (34), emulator-5574 (36). One disposable AVD only.'
-	@echo 'test-kiosk requires PROVISION=yes for device owner setup. No reset command.'
-doctor bootstrap fixtures test-host lint build emulator stop demo test-emulator test-kiosk bench-emulator battery-model hardware-plan evidence:
+	@echo 'emulator [HEADLESS=yes] | demo [PACK=...] | review-demo | provision-kiosk | test-stress | test-emulator | test-kiosk | test-boots | test-crashes | bench-emulator | stop'
+	@echo 'All emulator actions require SERIAL=emulator-5570 (33), emulator-5574 (36), emulator-5578 (34 kiosk). One disposable AVD only.'
+	@echo 'provision-kiosk requires PROVISION=yes for device owner setup. No reset command.'
+doctor bootstrap fixtures test-host lint build emulator stop demo review-demo provision-kiosk test-stress test-emulator test-kiosk test-boots test-crashes bench-emulator battery-model hardware-plan evidence:
 	@bash tooling/task.sh $@

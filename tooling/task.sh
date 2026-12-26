@@ -28,7 +28,8 @@ run_task() {
     build) android/gradlew -p android :app:assembleDebug :app:assembleDebugAndroidTest :probe:assembleDebug :probe:assembleDebugAndroidTest :app:assembleRelease; python3 tooling/inspect_apk.py ;;
     emulator) python3 tooling/emulator/guard.py start ;;
     stop) python3 tooling/emulator/guard.py stop ;;
-    demo|test-emulator|bench-emulator|test-kiosk) python3 tooling/emulator/exercise.py "$1" ;;
+    test-stress) python3 tooling/emulator/stress.py ;;
+    demo|review-demo|provision-kiosk|test-emulator|bench-emulator|test-kiosk|test-boots|test-crashes) python3 tooling/emulator/exercise.py "$1" ;;
     battery-model) python3 bench/power/model.py --output bench/results ;;
     hardware-plan) python3 tooling/device/plan.py ;;
     evidence) python3 tooling/evidence.py ;;

@@ -10,7 +10,7 @@ LOCAL = ROOT / '.local'
 SDK = LOCAL / 'sdk'
 AVDS = LOCAL / 'android/avd'
 ADB = SDK / 'platform-tools/adb'
-PROFILES = {'emulator-5570': 33, 'emulator-5572': 34, 'emulator-5574': 36}
+PROFILES = {'emulator-5570': 33, 'emulator-5572': 34, 'emulator-5574': 36, 'emulator-5576': 34, 'emulator-5578': 34}
 
 
 def inventory(raw):
@@ -34,10 +34,10 @@ def verify(rows, serial):
 class Device:
     def __init__(self, serial):
         if serial not in PROFILES:
-            raise RuntimeError('Specify SERIAL=emulator-5570, emulator-5572 or emulator-5574')
+            raise RuntimeError('Specify SERIAL=emulator-5570, emulator-5572 emulator-5574 emulator-5576 or emulator-5578')
         self.serial = serial
         self.api = PROFILES[serial]
-        self.name = f'primer-r1-api{self.api}'
+        self.name = f'primer-r1-api{self.api}' + {'emulator-5576':'-kiosk', 'emulator-5578':'-lab'}.get(serial, '')
         self.path = AVDS / (self.name + '.avd')
         self.marker = self.path / 'primer-disposable'
         if any(os.getenv(k) for k in ('ADB_SERVER_SOCKET','ANDROID_ADB_SERVER_ADDRESS','ANDROID_ADB_SERVER_PORT','ANDROID_SERIAL')):
@@ -50,9 +50,18 @@ class Device:
     def devices(self):
         return inventory(self.raw('devices', '-l').decode())
 
-    def guard(self):
-        if self.path.is_symlink() or self.marker.read_text() != self.serial:
+    def local_profile(self):
+        descriptor = AVDS / (self.name + '.ini')
+        for entry in (self.path, self.marker, self.path / 'config.ini', descriptor):
+            if entry.resolve(strict=True) != entry:
+                raise RuntimeError('Symlinks are not allowed in disposable AVD identity')
+        paths = [s.split('=',1)[1].strip() for s in descriptor.read_text().splitlines()
+                 if s.partition('=')[0].strip() == 'path' and '=' in s]
+        if paths != [str(self.path)] or self.marker.read_text() != self.serial:
             raise RuntimeError('Not a marked local disposable AVD')
+
+    def guard(self):
+        self.local_profile()
         transport = verify(self.devices(), self.serial)
         if self.raw('-s', self.serial, 'emu', 'avd', 'name').decode().splitlines() != [self.name, 'OK']:
             raise RuntimeError('Wrong emulator name')
@@ -90,9 +99,7 @@ class Device:
                           'disk.dataPartition.size':'2G','hw.gpu.enabled':'yes'})
             cfg.write_text(''.join(f'{k}={v}\n' for k,v in clean.items()))
             self.marker.write_text(self.serial)
-        if self.marker.read_text() != self.serial or self.path.is_symlink() or not any(
-                s == 'path='+str(self.path) for s in (AVDS/(self.name+'.ini')).read_text().splitlines()):
-            raise RuntimeError('Unrecognized disposable AVD')
+        self.local_profile()
         args = ['emulator','-avd',self.name,'-port',self.serial.split('-')[1],
                 '-no-snapshot','-no-boot-anim','-no-audio','-gpu','auto','-no-metrics']
         if os.getenv('HEADLESS') == 'yes':

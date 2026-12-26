@@ -23,10 +23,37 @@ class GuardTests(unittest.TestCase):
         for names, qemu, changed in [(b'other\nOK',b'1',False),(b'primer-r1-api33\nOK',b'0',False),
                                       (b'primer-r1-api33\nOK',b'1',True)]:
             d=Device(SERIAL)
-            d.marker=Mock()
-            d.marker.read_text.return_value=SERIAL
+            d.local_profile=Mock()
             d.devices=Mock(side_effect=[[GOOD], [GOOD[:-1]+['transport_id:4']] if changed else [GOOD]])
             d.raw=Mock(side_effect=[names,qemu])
             with self.assertRaises(RuntimeError):
                 d.run('install','test.apk')
             self.assertNotIn('install',str(d.raw.call_args_list))
+
+    def test_success_uses_exact_transport(self):
+        d=Device(SERIAL)
+        d.local_profile=Mock()
+        d.devices=Mock(return_value=[GOOD])
+        d.raw=Mock(side_effect=[b'primer-r1-api33\nOK',b'1',b'success'])
+        self.assertEqual(d.run('install','test.apk'),b'success')
+        d.raw.assert_called_with('-t','3','install','test.apk')
+
+    def test_local_marker(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from unittest.mock import patch
+        with TemporaryDirectory() as tmp, patch('guard.AVDS',Path(tmp).resolve()):
+            d=Device(SERIAL)
+            d.path.mkdir()
+            (d.path/'config.ini').touch()
+            d.marker.write_text(SERIAL)
+            descriptor=d.path.with_suffix('.ini')
+            descriptor.write_text('path='+str(d.path)+'\n')
+            d.local_profile()
+            descriptor.write_text(descriptor.read_text()+'path=/other\n')
+            with self.assertRaises(RuntimeError):
+                d.local_profile()
+            d.marker.unlink()
+            d.marker.symlink_to(descriptor)
+            with self.assertRaises(RuntimeError):
+                d.local_profile()

@@ -32,15 +32,16 @@ class EscapeTest {
     private var step = "preflight"
     private var observed: String? = null
     private var deadline = 0L
+    private var interruptions = 0
 
     @Test fun lockedBook() {
-        check(Build.FINGERPRINT.contains("generic") || Build.FINGERPRINT.contains("sdk_gphone")) {
+        check(Build.FINGERPRINT.startsWith("Android/sdk_phone64_arm64/emu64a:14/") && Build.HARDWARE == "ranchu") {
             "Expected disposable emulator image"
         }
         val capture = File(instrumentation.targetContext.filesDir, "escape.png")
         check(!capture.exists() || capture.delete())
         Configurator.getInstance().waitForIdleTimeout = 300
-        deadline = SystemClock.elapsedRealtime() + 150_000
+        deadline = SystemClock.elapsedRealtime() + 200_000
         try {
             check(device.currentPackageName == expected)
             verifyFocus()
@@ -76,9 +77,10 @@ class EscapeTest {
             step = "final"
             verifyFocus(500)
             check(device.currentPackageName == expected)
-            instrumentation.sendStatus(0, Bundle().apply {
-                putString("stream", "\nPrimer seed=481 explicit=11 random=1000 focus checks passed\n")
+            instrumentation.sendStatus(2, Bundle().apply {
+                putString("stream", "\nPrimer seed=481 explicit=11 random=1000 systemInterruptions=$interruptions\n")
             })
+            check(interruptions == 0) { "System dialogs received focus $interruptions times" }
         } catch (failure: Throwable) {
             val saved = runCatching {
                 val bitmap = checkNotNull(automation.takeScreenshot())
@@ -97,6 +99,23 @@ class EscapeTest {
             if (observed != null) break
             SystemClock.sleep(15)
         } while (SystemClock.elapsedRealtime() < until)
+        // Count, preserve and dismiss the known blocked-app dialog to continue
+        // coverage. Every such interruption fails the test even after recovery.
+        if (observed == "android") {
+            SystemClock.sleep(250)
+            val root = automation.rootInActiveWindow
+            if (root?.findAccessibilityNodeInfosByText("Quickstep is not available")?.isNotEmpty() == true) {
+                if (interruptions++ == 0) {
+                    val bitmap = checkNotNull(automation.takeScreenshot())
+                    File(instrumentation.targetContext.filesDir, "quickstep.png").outputStream().use {
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                }
+                key(KeyEvent.KEYCODE_BACK)
+                SystemClock.sleep(300)
+                observed = automation.rootInActiveWindow?.packageName?.toString()
+            }
+        }
         check(observed == expected) { "unexpected active window $observed" }
     }
 
