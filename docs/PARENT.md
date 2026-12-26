@@ -36,3 +36,9 @@ npm run primer -- generate --theme forest --count 2 --provider openrouter --live
 For an independently authorized paid job, replace `--dry-run` with `--approve --price "$PRICE"` using the exact quoted unit price. Supply `OPENROUTER_API_KEY` through the process environment only. The adapter checks the catalog again and accepts a single unambiguous positive per-image rate. It pins the provider, disables fallback and requests inline base64. URL responses and redirects are refused.
 
 The local budget is a reservation estimate. Provider billing may differ. The studio serializes requests, uses one attempt with a 45-second timeout and records uncertainty before sending. Inspect `ledger.json` and reconcile any uncertain or incomplete charges with the provider before considering another job. Never blindly retry. The review decisions record which completed images were rejected.
+
+## Local browser regression
+
+If Puppeteer 25.4.0 and desktop Chrome are already installed, run `NODE_PATH=$(npm root -g) node parent-tools/test/browser.mjs` from the repository root. The optional check uses a fresh profile, synthetic pages and a private temporary job. It verifies Chrome's actual form submissions, the filtered preview, desktop dimensions and a narrow viewport. No paid provider is selected. See `.local/evidence/studio.png` and `.local/evidence/preview.png`.
+
+Use `make review-demo SERIAL=emulator-5574` with the API 36 AVD running for a separate loopback simulation that signs three mock approvals, checks the rejected hash was excluded, imports the result, navigates to the ending and requests rollback to the previous demo. Neither check confers production approval.

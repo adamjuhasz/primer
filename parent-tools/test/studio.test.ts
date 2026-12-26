@@ -56,6 +56,9 @@ test('Mock review, CSRF, individual decisions, publish and tampering', async (t)
   assert.equal((await fetch(origin)).status, 403)
   const auth = await fetch(origin + '/start/' + token, { redirect: 'manual' })
   const cookie = auth.headers.get('set-cookie')!.split(';')[0]
+  assert.equal(auth.headers.get('referrer-policy'), 'no-referrer')
+  const page = await fetch(origin, { headers: { cookie } })
+  assert.equal(page.headers.get('referrer-policy'), 'same-origin')
   const list = pages(dir)
   const vote = (i: number, action: string, site = origin) =>
     fetch(origin + '/' + list[i].digest, {
@@ -65,6 +68,7 @@ test('Mock review, CSRF, individual decisions, publish and tampering', async (t)
       body: new URLSearchParams({ action }),
     })
   assert.equal((await vote(0, 'approve', 'https://example.org')).status, 403)
+  assert.equal((await vote(0, 'approve', 'null')).status, 403)
   assert.equal((await vote(1, 'reject')).status, 303)
   assert.equal((await vote(2, 'approve')).status, 303)
   assert.equal((await vote(0, 'approve')).status, 303)

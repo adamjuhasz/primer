@@ -74,6 +74,9 @@ export function review(dir: string) {
           })
           res.writeHead(303, { Location: '/#item-' + page.index }).end()
         } else if (req.method === 'GET' && ['/', '/preview'].includes(req.url ?? '')) {
+          // Chrome sends Origin: null for form POSTs from no-referrer pages.
+          // Keep the session bootstrap URL private and require the real loopback origin.
+          res.setHeader('Referrer-Policy', 'same-origin')
           const preview = req.url === '/preview'
           const cards = list.map(({ digest, index }) => {
             const status = decision(dir, digest)
