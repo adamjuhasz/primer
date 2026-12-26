@@ -40,9 +40,12 @@ class WindowSmokeTest {
             clock.addAndGet(120)
         }
         check(session.reader.count == 100 && session.reader.ready)
-        val decoder = ProcessHandle.current().children().filter {
-            it.info().arguments().orElse(emptyArray()).lastOrNull() == Decoder::class.java.name
-        }.findFirst().orElseThrow()
+        fun decoder() = ProcessHandle.current().children().use { children ->
+            children.filter {
+                it.info().arguments().orElse(emptyArray()).lastOrNull() == Decoder::class.java.name
+            }.findFirst().orElse(null)
+        }
+        val original = checkNotNull(decoder())
         openWindow(session)
         val window = onUi { Window.getWindows().filterIsInstance<JFrame>().single() }
         val panel = window.contentPane
@@ -74,8 +77,11 @@ class WindowSmokeTest {
             }
             await("tap") { !paint().contentEquals(first) }
             val second = paint()
+            session.worker.killForTest()
+            check(!original.isAlive && paint().contentEquals(second))
             scroll(-1)
             await("previous page") { paint().contentEquals(first) }
+            check(checkNotNull(decoder()).pid() != original.pid())
             scroll(1)
             await("next page") { paint().contentEquals(second) }
             space()
@@ -85,7 +91,7 @@ class WindowSmokeTest {
         } finally {
             onUi { window.dispatchEvent(WindowEvent(window, WindowEvent.WINDOW_CLOSING)) }
             await("window disposal") { onUi { !window.isDisplayable } }
-            await("decoder shutdown") { !decoder.isAlive }
+            await("decoder shutdown") { decoder() == null }
         }
     }
 }

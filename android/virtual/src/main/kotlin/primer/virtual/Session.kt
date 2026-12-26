@@ -83,6 +83,11 @@ class Session internal constructor(
 
 fun main() {
     val root = File(System.getProperty("primer.root"))
-    openWindow(Session(root.resolve("fixtures/packs/demo.primer"), root.resolve("contracts/TEST.der"),
+    val selected = System.getenv("PACK")?.takeIf { it.isNotBlank() } ?: "fixtures/packs/demo.primer"
+    val pack = root.resolve(selected)
+    require(java.nio.file.Files.isRegularFile(pack.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        "Choose a local TEST book file"
+    }
+    openWindow(Session(pack, root.resolve("contracts/TEST.der"),
         Bookmark(root.resolve(".local/virtual/position"))))
 }

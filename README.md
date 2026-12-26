@@ -8,7 +8,7 @@ A finite offline picture book for a virtual Rabbit R1. The child-side app uses K
 
 ## Try the book on the Mac
 
-With the project-local toolchain set up, run `make virtual`. Click a page to advance, use the wheel or arrow keys to move both ways, and press Space to simulate sleep or wake. Close normally to exit. This 480×640 desktop preview uses the signed TEST pack without installing an APK or connecting to a device. See [platform options and limits](docs/PLATFORM.md).
+With the project-local toolchain set up, run `make virtual`. Use `make virtual PACK=/absolute/path/to/book.primer` for a different signed TEST book. Click a page to advance, use the wheel or arrow keys to move both ways, and press Space to simulate sleep or wake. Close normally to exit. This 480×640 desktop preview uses the signed TEST pack without installing an APK or connecting to a device. See [platform options and limits](docs/PLATFORM.md).
 
 ## Run the native demo
 
