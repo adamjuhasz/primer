@@ -1,0 +1,14 @@
+# HOST SYNTHETIC ONLY. Unit annotations supplied by fixture.
+AC powered: false
+USB powered: false
+Wireless powered: false
+Dock powered: false
+level: 75
+Charge counter: 750000 uAh
+Current: -8000 uA (negative=discharge)
+mWakefulness=Asleep
+Estimated power use (mAh): 23.5
+PM: suspend entry (deep)
+PM: suspend exit
+transition_ms: 25
+transition_ms: 48

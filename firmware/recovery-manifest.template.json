@@ -1,0 +1,17 @@
+{
+  "status": "BLOCKED",
+  "hardwareRevision": null,
+  "stockBuild": null,
+  "kernelVersion": null,
+  "bootState": null,
+  "rollbackIndex": null,
+  "partitionMapVerified": false,
+  "recoveryTransportVerified": false,
+  "stockSource": null,
+  "publisherDigestOrSignature": null,
+  "localSha256": null,
+  "provenanceVerified": false,
+  "backupLimitations": null,
+  "activationRequirements": null,
+  "restoreRehearsal": null
+}
