@@ -17,7 +17,14 @@ After Chrome released the USB interface, the Mac saw one fastboot target. The or
 | slot-successful / slot-unbootable | yes / no for both a and b |
 | battery-voltage | 4336 mV over USB |
 
-The OS version response could not be parsed. No stock image match established. Slot metadata alone cannot prove either image is restorable. Voltage alone cannot establish charge percentage or health. Chrome showed a linked R1 with Developer mode → Bootloader unlock switched on in OS3. This is the account setting. Fastboot reported the device itself locked. Receipt of the setting on the device is unverified. Identify the running stock build before selecting recovery artifacts. No reboot, unlock, slot switch or flash was issued.
+The bootloader rejected both OS version probes as unknown variables. No stock image match established. Slot metadata alone cannot prove either image is restorable. Voltage alone cannot establish charge percentage or health. Chrome showed a linked R1 with Developer mode → Bootloader unlock switched on in OS3. This is the account setting. Fastboot reported the device itself locked. A follow-up query below suggests receipt, with a nonstandard value. Identify the running stock build before selecting recovery artifacts. No reboot, unlock, slot switch or flash was issued.
+
+### Unlock eligibility and recovery checks · 2026-12-26
+
+- The same USB registry device and interface matched a single fastboot serial before each request. Product, hardware revision, secure state, lock state and slot matched the earlier inventory. The read-only `fastboot -s <private-serial> flashing get_unlock_ability` query reported `unlock_ability = 16777216`. The lock check returned `unlocked: no` before and after. The query was repeated while narrowing redaction and validating the nonbinary response. No unlock request was made.
+- **Likely enabled, unconfirmed.** This is 0x01000000, which would represent 1 if byte-reversed. [Android documents 0 and 1](https://source.android.com/docs/core/architecture/bootloader/locking_unlocking). [An independent report for a different MediaTek model](https://www.rigacci.org/wiki/doku.php/doc/appunti/hardware/oukitel_wp12) observed 16777216 enabled and 0 disabled. No R1-specific mapping found. Never treat this as authorization or try unlocking as a test.
+- Targeted `getvar` results, recorded verbatim without assuming a numeric base, were `has-slot:boot = yes`, `partition-size:boot_a = 2000000`, `partition-size:boot_b = 2000000`, `partition-size:super = 20c0c4000`. The variant was empty. The device reported `GetVar Variable Not found` for `version-os`, `os-version`, `has-slot:recovery` and `partition-size:recovery` even with host exit 0. A missing variable does not establish the absence of recovery. The partition map is partial.
+- [Stock recovery assessment](RECOVERY.md) remains BLOCKED. No firmware downloaded, device data read back from partitions, or recovery rehearsal performed.
 
 ## A · Inventory
 

@@ -1,18 +1,21 @@
 {
   "reviewedUtc": "2026-12-26",
   "scope": "Public metadata and source text only. Independent repository heads, no compatibility assertion.",
-  "developerInstructions": "https://dlam.rabbit.tech/support/article/unlock-bootloader-rabbit-r1",
+  "developerInstructions": "https://www.rabbit.tech/support/article/unlock-bootloader-rabbit-r1",
   "stock": {
     "repo": "https://github.com/rabbit-hmi-oss/firmware",
     "revision": "31837a44044b7fe56f7c3e11847a8ca8a0e6277a",
     "README.md.sha256": "4d5853f5369926169221400e2c2e94b8ca2958dacd018157b30437beeb6135c8",
     "releaseTags": ["v0.8.293", "v0.8.280", "v0.8.82"],
+    "latestPublicArchive": {"name": "rabbit_OS_v0.8.293.zip", "bytes": 967477397, "releasedUtc": "2025-05-27"},
     "publisherAssetDigests": null,
     "localArtifactDigests": null,
     "redistributionLicense": null
   },
   "flashTool": {
     "url": "https://rabbit-hmi-oss.github.io/flashing/",
+    "js/main.js.sha256": "7a7e86f30681e8c8d718e73820e747ffc853e3a13dd9783978da18bc065479dc",
+    "js/stock-flash.js.sha256": "df89dd87bef2cd76a1283deace0a1669f32554ad19842b3d38e9fe6be35b449e",
     "htmlSha256": "6f1065f03bc1b83d72564ab958cc0bcff40b624b3ef77336e65f2f5e217fda4b",
     "revision": null,
     "license": null,
