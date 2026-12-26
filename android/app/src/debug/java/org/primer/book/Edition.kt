@@ -20,8 +20,10 @@ object Edition {
     }
 
     fun key(code: Int) = when (code) {
-        KeyEvent.KEYCODE_DPAD_LEFT -> Event.WheelPrevious
-        KeyEvent.KEYCODE_DPAD_RIGHT -> Event.WheelNext
+        // Virtual wheel pairs for app mode (vertical) and arrows mode (horizontal).
+        // No generic volume, power or navigation-key interception.
+        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP -> Event.WheelPrevious
+        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN -> Event.WheelNext
         else -> null
     }
 

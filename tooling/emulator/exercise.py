@@ -138,6 +138,7 @@ def exercise(d):
     time.sleep(.5)
     check_reader_focus(d)
     shot(d,'start')
+    instrument(d,'ReplayTest#verticalWheel')
     instrument(d,'ReplayTest#playback')
     require(launch(d,'END',True)[1:] == ('100','100'),'Ending was not saved')
     time.sleep(.3)

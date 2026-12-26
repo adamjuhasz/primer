@@ -75,10 +75,19 @@ class Matrix:
         if not locked(state):
             self.failed.append(self.step)
             self.record(status='FAIL', reason='Reader lost focus, resumed state or lock')
-            # Only continue if the system returns to the locked reader unassisted.
             time.sleep(2)
             self.capture('recheck')
-            require(locked(self.observe()), 'Unsafe foreground persists')
+            again = self.observe()
+            if (not locked(again) and self.step in ('split-shortcut', 'settings') and
+                    again['lock'] == ['LOCKED'] and len(again['focus']) == 1 and
+                    'android/com.android.internal.app.BlockedAppActivity' in again['focus'][0]):
+                # Retain the failure even when the documented denial can be dismissed.
+                self.record(recovery='Back from persistent Android blocked-app dialog')
+                self.d.shell('input', 'keyevent', 'KEYCODE_BACK')
+                time.sleep(.8)
+                self.capture('after-back')
+                again = self.observe()
+            require(locked(again), 'Unsafe foreground persists')
         require(actual == size, f'Expected {size}, observed {actual}')
         draws = re.findall(r'draw mode=(\w+) page=(\d+) count=(\d+)', trace(self.d))
         require(draws and draws[-1][0] in ('PAGE', 'END'), 'Missing reader draw')

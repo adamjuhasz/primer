@@ -132,6 +132,27 @@ class ReplayTest {
         }
     }
 
+    @Test fun verticalWheel() {
+        ActivityScenario.launch(BookActivity::class.java).use { scenario ->
+            scenario.ready()
+            scenario.onActivity {
+                assertEquals(0, it.reader.index)
+                it.key(KeyEvent.KEYCODE_DPAD_UP)
+                assertEquals(0, it.reader.index)
+                assertEquals(null, Edition.key(KeyEvent.KEYCODE_POWER))
+                assertEquals(null, Edition.key(KeyEvent.KEYCODE_VOLUME_UP))
+                assertEquals(null, Edition.key(KeyEvent.KEYCODE_APP_SWITCH))
+            }
+            for (i in 1..10) scenario.step(i) { it.key(KeyEvent.KEYCODE_DPAD_DOWN) }
+            for (i in 9 downTo 0) scenario.step(i) { it.key(KeyEvent.KEYCODE_DPAD_UP) }
+            scenario.onActivity {
+                assertEquals(20L, it.reader.accepted)
+                assertEquals(0, it.reader.index)
+            }
+            report("simulated vertical wheel down=10 up=10 index=0")
+        }
+    }
+
     @Suppress("DEPRECATION")
     @Test fun playback() {
         ActivityScenario.launch(BookActivity::class.java).use { scenario ->
