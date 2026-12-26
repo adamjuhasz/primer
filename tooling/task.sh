@@ -1,0 +1,45 @@
+#!/bin/bash
+set -eo pipefail
+source tooling/env.sh
+mkdir -p .local/logs bench/results
+run_task() {
+  case "$1" in
+    doctor)
+      uname -m; sw_vers; java -version; node -v; npm -v; python3 -V
+      test "$(node -v)" = v24.11.1
+      java -version 2>&1 | grep 'version "17\.'
+      for tool in sdkmanager avdmanager emulator adb; do command -v "$tool"; done
+      shasum -a256 -c <<< '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  android/gradle/wrapper/gradle-wrapper.jar'
+      for part in platforms/android-36 build-tools/35.0.0 platform-tools emulator system-images/android-{33,34,36}/default/arm64-v8a; do
+        echo "$part"; grep Pkg.Revision "$ANDROID_HOME/$part/source.properties"
+      done
+      emulator -accel-check
+      python3 -c 'import os; from tooling.emulator.guard import PROFILES; print("Selected AVD API", PROFILES.get(os.getenv("SERIAL"),"none"))'
+      ;;
+    bootstrap) bash tooling/bootstrap.sh ;;
+    fixtures) npm --prefix parent-tools run fixtures ;;
+    test-host)
+      python3 -m unittest discover -s tooling/emulator
+      python3 -m unittest discover -s tooling/device
+      python3 -m unittest discover -s bench/power
+      npm --prefix parent-tools test
+      android/gradlew -p android :core:test :content:test :app:testDebugUnitTest ;;
+    lint) npm --prefix parent-tools run lint; android/gradlew -p android :app:lintDebug :app:lintRelease; git diff --check ;;
+    build) android/gradlew -p android :app:assembleDebug :app:assembleRelease; python3 tooling/inspect_apk.py ;;
+    emulator) python3 tooling/emulator/guard.py start ;;
+    stop) python3 tooling/emulator/guard.py stop ;;
+    demo|test-emulator|bench-emulator|test-kiosk) python3 tooling/emulator/exercise.py "$1" ;;
+    battery-model) python3 bench/power/model.py --output bench/results ;;
+    hardware-plan) python3 tooling/device/plan.py ;;
+    evidence) python3 tooling/evidence.py ;;
+    *) exit 2 ;;
+  esac
+}
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+log=".local/logs/$stamp-$1.log"
+echo "Log $log"
+set +e
+( set -e; run_task "$1" ) 2>&1 | tee "$log"
+rc=${PIPESTATUS[0]}
+printf '%s\t%s\t%s\t%s\t%s\n' "$stamp" "$(git rev-parse --short HEAD)" "$1" "$rc" "$log" >>.local/history.tsv
+exit "$rc"

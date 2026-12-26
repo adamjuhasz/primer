@@ -1,0 +1,3 @@
+# Architecture decisions
+- 2026-12-26 · SDK 36 / min 30, AGP 8.13.2 with Gradle 8.13 + JDK 17 per [compatibility table](https://developer.android.com/build/releases/gradle-plugin). Centralize plugin pins in root build script. Local .local SDK, AVD and Gradle paths avoid system installation. Use disposable AOSP default ARM64 images. Repository is local only.
+- Require fixed serial, sole device, local disposable marker, AVD console name and QEMU property. Bind shell and install to the verified transport ID to avoid reconnect substitution. No generic CLI passthrough. Stop before remote ADB, USB transport, multiple/offline or unknown targets. Config sets native resolution so no size reset required.

@@ -1,0 +1,125 @@
+"""Only private, disposable Primer AVDs. No arbitrary command-line passthrough."""
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+LOCAL = ROOT / '.local'
+SDK = LOCAL / 'sdk'
+AVDS = LOCAL / 'android/avd'
+ADB = SDK / 'platform-tools/adb'
+PROFILES = {'emulator-5570': 33, 'emulator-5572': 34, 'emulator-5574': 36}
+
+
+def inventory(raw):
+    rows = [s.split() for s in raw.splitlines() if s.strip()]
+    if not rows or rows[0] != 'List of devices attached'.split():
+        raise RuntimeError('Unexpected adb inventory')
+    return rows[1:]
+
+
+def verify(rows, serial):
+    if serial not in PROFILES or len(rows) != 1 or rows[0][:2] != [serial, 'device']:
+        raise RuntimeError('Need exactly the explicitly selected online Primer emulator')
+    if any(p.startswith('usb:') for p in rows[0]):
+        raise RuntimeError('USB target rejected')
+    transports = [p[13:] for p in rows[0] if p.startswith('transport_id:')]
+    if len(transports) != 1 or not transports[0].isdecimal():
+        raise RuntimeError('Missing unique transport')
+    return transports[0]
+
+
+class Device:
+    def __init__(self, serial):
+        if serial not in PROFILES:
+            raise RuntimeError('Specify SERIAL=emulator-5570, emulator-5572 or emulator-5574')
+        self.serial = serial
+        self.api = PROFILES[serial]
+        self.name = f'primer-r1-api{self.api}'
+        self.path = AVDS / (self.name + '.avd')
+        self.marker = self.path / 'primer-disposable'
+        if any(os.getenv(k) for k in ('ADB_SERVER_SOCKET','ANDROID_ADB_SERVER_ADDRESS','ANDROID_ADB_SERVER_PORT','ANDROID_SERIAL')):
+            raise RuntimeError('Remove adb endpoint/target overrides first')
+
+    def raw(self, *args, timeout=20, data=None):
+        return subprocess.run([ADB, *args], check=True, stdout=subprocess.PIPE,
+                              timeout=timeout, input=data).stdout
+
+    def devices(self):
+        return inventory(self.raw('devices', '-l').decode())
+
+    def guard(self):
+        if self.path.is_symlink() or self.marker.read_text() != self.serial:
+            raise RuntimeError('Not a marked local disposable AVD')
+        transport = verify(self.devices(), self.serial)
+        if self.raw('-s', self.serial, 'emu', 'avd', 'name').decode().splitlines() != [self.name, 'OK']:
+            raise RuntimeError('Wrong emulator name')
+        if self.raw('-t', transport, 'shell', 'getprop', 'ro.kernel.qemu').strip() != b'1':
+            raise RuntimeError('No QEMU identity')
+        if verify(self.devices(), self.serial) != transport:
+            raise RuntimeError('Transport changed')
+        return transport
+
+    def run(self, *args, **kw):
+        # Pin the verified connection, including across USB hotplug.
+        return self.raw('-t', self.guard(), *args, **kw)
+
+    def shell(self, *args, **kw):
+        return self.run('shell', *args, **kw).decode().strip()
+
+    def boot(self):
+        if self.devices():
+            raise RuntimeError('Boot requires an empty adb inventory')
+        if os.environ.get('ANDROID_AVD_HOME') != str(AVDS):
+            raise RuntimeError('Source project environment')
+        if not self.path.exists():
+            if (AVDS / (self.name+'.ini')).exists():
+                raise RuntimeError('Unrecognized AVD descriptor')
+            subprocess.run(['avdmanager','create','avd','-n',self.name,'-k',
+                            f'system-images;android-{self.api};default;arm64-v8a'],
+                           input=b'no\n', check=True,timeout=90)
+            cfg = self.path / 'config.ini'
+            settings = dict(line.split('=',1) for line in cfg.read_text().splitlines() if '=' in line)
+            clean = {k.strip():v.strip() for k,v in settings.items()}
+            clean.update({'hw.lcd.width':'480','hw.lcd.height':'640','hw.lcd.density':'240',
+                          'hw.keyboard':'yes','hw.ramSize':'2048','hw.initialOrientation':'portrait',
+                          'hw.camera.back':'none','hw.camera.front':'none','skin.dynamic':'yes',
+                          'skin.name':'480x640','skin.path':'480x640','showDeviceFrame':'no',
+                          'disk.dataPartition.size':'2G','hw.gpu.enabled':'yes'})
+            cfg.write_text(''.join(f'{k}={v}\n' for k,v in clean.items()))
+            self.marker.write_text(self.serial)
+        if self.marker.read_text() != self.serial or self.path.is_symlink() or not any(
+                s == 'path='+str(self.path) for s in (AVDS/(self.name+'.ini')).read_text().splitlines()):
+            raise RuntimeError('Unrecognized disposable AVD')
+        args = ['emulator','-avd',self.name,'-port',self.serial.split('-')[1],
+                '-no-snapshot','-no-boot-anim','-no-audio','-gpu','auto','-no-metrics']
+        if os.getenv('HEADLESS') == 'yes':
+            args.append('-no-window')
+        with (LOCAL/'logs'/self.name).open('ab') as out:
+            proc = subprocess.Popen(args, stdout=out, stderr=out, stdin=subprocess.DEVNULL,
+                                    start_new_session=True)
+        for _ in range(150):
+            time.sleep(1)
+            if proc.poll() is not None:
+                raise RuntimeError('Emulator quit, inspect .local/logs/'+self.name)
+            rows = self.devices()
+            if not rows or (len(rows)==1 and rows[0][:2] == [self.serial,'offline']):
+                continue  # no commands until fully online
+            verify(rows,self.serial)
+            if self.shell('getprop','sys.boot_completed') == '1':
+                print(self.name,self.serial,self.shell('wm','size'),self.shell('wm','density'))
+                return
+        raise TimeoutError('Boot timeout')
+
+
+if __name__ == '__main__':
+    device = Device(os.getenv('SERIAL'))
+    if sys.argv[1:] == ['start']:
+        device.boot()
+    elif sys.argv[1:] == ['stop']:
+        device.guard()
+        print(device.raw('-s',device.serial,'emu','kill'))
+    else:
+        sys.exit('Choose start or stop')
