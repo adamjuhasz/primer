@@ -2,7 +2,22 @@
 
 **R01 is partial. R02–R04 remain NOT_RUN.** Run `make hardware-plan` on the host to print the proposed probes. The mock guard uses a synthetic model token. It cannot establish real identity.
 
-The authorized read-only Mac `ioreg` observation reported manufacturer `Rabbit`, product `r1`, vendor ID 3725, product ID 8964 and `bcdDevice` 547 (decimal). Before emulator startup, ADB listed no targets. These USB descriptors establish host visibility only. The actual hardware revision, stock build, kernel, developer status, boot state, gauge, input mapping and recovery path remain unknown. Treat the table below as simulation assumptions until individually verified.
+The authorized read-only Mac `ioreg` observation reported manufacturer `Rabbit`, product `r1`, vendor ID 3725, product ID 8964 and `bcdDevice` 547 (decimal). Before emulator startup, ADB listed no targets. These USB descriptors establish host visibility only. The stock build, kernel, developer activation, gauge details, input mapping and recovery path remain unknown. Treat the table below as simulation assumptions until individually verified.
+
+## Fastboot inventory · REAL_R1
+
+After Chrome released the USB interface, the Mac saw one fastboot target. The original Android USB registry device and interface remained present. The private serial matched the target. Every query used an explicit serial and rechecked identity. The bootloader reported the following values.
+
+| Read-only field | Value |
+|---|---|
+| product / hw-revision | `k65v1_64_bsp` / `ca00` |
+| version-bootloader | `k65v1_64_bsp-9c652f154-20261223215440-20261223215454` |
+| is-userspace / unlocked / secure | no / no / yes |
+| current-slot / slot-count | a / 2 |
+| slot-successful / slot-unbootable | yes / no for both a and b |
+| battery-voltage | 4336 mV over USB |
+
+The OS version response could not be parsed. No stock image match established. Slot metadata alone cannot prove either image is restorable. Voltage alone cannot establish charge percentage or health. The locked state leaves OS3 unlock eligibility unknown. Check the existing OS3 settings without toggling anything and record the running stock build when available. No reboot, unlock, slot switch or flash was issued.
 
 ## A · Inventory
 
