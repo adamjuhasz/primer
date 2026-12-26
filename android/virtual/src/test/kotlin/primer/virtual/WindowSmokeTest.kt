@@ -34,7 +34,12 @@ class WindowSmokeTest {
     @Test fun preview() {
         check(!GraphicsEnvironment.isHeadless())
         val root = File(System.getProperty("primer.root"))
-        val session = Session(root.resolve("fixtures/packs/demo.primer"), root.resolve("contracts/TEST.der"))
+        // Controlled detents beyond the reader debounce interval, independent of host speed.
+        val clock = java.util.concurrent.atomic.AtomicLong()
+        val session = Session(root.resolve("fixtures/packs/demo.primer"), root.resolve("contracts/TEST.der")) {
+            clock.addAndGet(120)
+        }
+        check(session.reader.count == 100 && session.reader.ready)
         val decoder = ProcessHandle.current().children().filter {
             it.info().arguments().orElse(emptyArray()).lastOrNull() == Decoder::class.java.name
         }.findFirst().orElseThrow()

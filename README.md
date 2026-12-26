@@ -6,6 +6,10 @@ A finite offline picture book for a virtual Rabbit R1. The child-side app uses K
 |---|---|---|
 | ![Opening](docs/evidence/primer-r1-api33-start.png) | ![Night](docs/evidence/primer-r1-api33-page99.png) | ![Ending](docs/evidence/primer-r1-api33-end.png) |
 
+## Try the book on the Mac
+
+With the project-local toolchain set up, run `make virtual`. Click a page to advance, use the wheel or arrow keys to move both ways, and press Space to simulate sleep or wake. Close normally to exit. This 480×640 desktop preview uses the signed TEST pack without installing an APK or connecting to a device. See [platform options and limits](docs/PLATFORM.md).
+
 ## Run the native demo
 
 Use an Apple Silicon Mac, JDK 17, Node 24.11.1, npm 11 and Python 3.11+. Set `PRIMER_JDK` to the JDK home if outside Homebrew's openjdk@17 location. Project-local SDK/AVDs, Gradle caches and logs live under ignored `.local/`. First setup downloads several GB. Only run bootstrap after approval to install dependencies and accept the applicable Android SDK licenses. It does not fetch firmware or touch an attached R1.
@@ -58,6 +62,8 @@ make emulator SERIAL=emulator-5582 HEADLESS=yes  # test after persistent HOME ta
 make test-crashes SERIAL=emulator-5582
 make stop SERIAL=emulator-5582
 ```
+
+For the combined API 34 run, use a fresh `emulator-5584` or spare `emulator-5586`. Run `make emulator`, `make provision-kiosk PROVISION=yes`, `make test-crashes`, `make test-boots`, `make test-matrix`, `make test-kiosk` and `make stop` with the same explicit SERIAL and HEADLESS=yes on each command. Fresh provisioning includes a cold boot to replace the previous live launcher. Inspect any failure before continuing. These AVDs run the isolated fault build. Older AVDs retain previously installed APKs.
 
 The stress suite samples window focus after 1,000 navigation actions. The independent probe attempts additional system keys including Recents and fails if a system dialog interrupts the book. Boot tests verify focus, HOME resolution, lock state and a logged draw after startup. They cannot rule out a transient escape before observation. Crash tests require the test-only fault build, its private one-shot marker and a new reader PID. Profiles 5572, 5576 and 5580 preserve earlier failed experiments and are outside the normal run sequence.
 
