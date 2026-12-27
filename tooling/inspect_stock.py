@@ -99,14 +99,6 @@ def inspect(apk, fault=False, connected=False):
         require("classes.dex" in names, "Missing reader code")
         require(not any(name.startswith("lib/") for name in names), "Unexpected native library")
         assets = {"assets/TEST.der", "assets/demo.primer"}
-        if connected and any(name.startswith("assets/flash-v2/") for name in names):
-            pins = dict(line.split("  ")[::-1] for line in Path("contracts/pip-flash-v2.sha256").read_text().splitlines())
-            require(set(pins) == {f"F02-{i}.webp" for i in range(1, 7)}, "Incomplete Flash V2 manifest")
-            for page, digest in pins.items():
-                path = "assets/flash-v2/" + page
-                require(path in names and hashlib.sha256(archive.read(path)).hexdigest() == digest,
-                        "Wrong Flash V2 page")
-                assets.add(path)
         require({name for name in names if name.startswith("assets/")} == assets, "Unexpected assets")
         require(archive.read("assets/TEST.der") == Path("contracts/TEST.der").read_bytes() and
                 archive.read("assets/demo.primer") == Path("fixtures/packs/demo.primer").read_bytes(),
@@ -130,8 +122,13 @@ def inspect(apk, fault=False, connected=False):
         if connected:
             dex = archive.read("classes.dex")
             require(all(marker in dex for marker in
-                        (b"org.primer.book.setup", b"https://openrouter.ai/api/v1/images",
-                         b"AndroidKeyStore", b"AES/GCM/NoPadding", b"recraft/recraft-v4.1-flash-v2")), "Missing connected features")
+                        (b"org.primer.book.setup", b"AndroidKeyStore", b"AES/GCM/NoPadding")),
+                    "Missing connected features")
+            # Each short ASCII DEX string has a one-byte length and a NUL terminator.
+            for literal in (b"https://openrouter.ai/api/v1", b"black-forest-labs/flux-3-image-klein",
+                            b"deepseek/deepseek-v4.1-flash-1214"):
+                require(bytes([len(literal)]) + literal + b"\0" in dex,
+                        f"Missing connected literal {literal.decode()}")
     return cert[0]
 
 

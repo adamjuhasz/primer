@@ -39,7 +39,7 @@ data class Receipt(val image: ByteArray, val cost: String?)
 
 /** Input comes from normalize(), which fully decodes and re-encodes the original.
  * Check baseline JPEG framing and dimensions again before storing or serving it. */
-private fun validate(data: ByteArray) {
+internal fun validate(data: ByteArray) {
     require(data.size in 32..Book.MAX_PAGE)
     fun byte(i: Int) = data[i].toInt() and 255
     fun word(i: Int) = byte(i) * 256 + byte(i + 1)
@@ -105,7 +105,7 @@ class Book(private val root: File, private val convert: (ByteArray) -> ByteArray
         return "pages=$pages/${story.size} pending=${entries.any { it.pending }} spendMicros=${entries.sumOf { it.micros }}"
     }
 
-    private fun syncDirectory() {
+    internal fun syncDirectory() {
         if (System.getProperty("java.vm.name") == "Dalvik") {
             val fd = android.system.Os.open(root.path, android.system.OsConstants.O_RDONLY, 0)
             try { android.system.Os.fsync(fd) } finally { android.system.Os.close(fd) }
@@ -188,6 +188,7 @@ class Book(private val root: File, private val convert: (ByteArray) -> ByteArray
     }
 
     companion object {
+        fun kleinDirectory(parent: File): File = directory(parent, "pip-klein-vision-1214-v1")
         fun flashDirectory(parent: File): File = directory(parent, "pip-recraft-v41-flash-v2-v1")
         fun museDirectory(parent: File): File = directory(parent, "pip-muse-image-2-v1")
 

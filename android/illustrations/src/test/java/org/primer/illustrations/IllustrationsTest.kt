@@ -1,6 +1,7 @@
 package org.primer.illustrations
 
 import java.io.File
+import java.util.Base64
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -26,31 +27,31 @@ class IllustrationsTest {
     @Test fun allSixCachedPagesReadBackOfflineAfterReopen() {
         val calls = mutableListOf<String>()
         val router = Router { path, body, key ->
-            assertEquals("", path)
+            assertEquals("/images", path)
             assertEquals("fake", key)
             val request = requireNotNull(body).decodeToString()
             assertTrue(request.contains(story[calls.size].prompt))
-            assertFalse(request.contains("resolution") || request.contains("output_format"))
-            for (field in listOf(""""model":"recraft/recraft-v4.1-flash-v2"""", """"only":["recraft"]""",
+            for (field in listOf(""""model":"black-forest-labs/flux-3-image-klein"""", """"only":["black-forest-labs"]""",
+                """"resolution":"768"""", """"output_format":"jpeg"""",
                 """"n":1""", """"aspect_ratio":"3:4"""")) {
                 assertTrue(request.contains(field))
             }
             assertTrue(request.contains(""""allow_fallbacks":false"""))
             assertTrue(request.contains(""""data_collection":"deny""""))
             calls.add(request)
-            """{"data":[{"b64_json":"AQID"}],"usage":{"cost":0.04}}""".toByteArray()
+            """{"data":[{"b64_json":"AQID"}],"usage":{"cost":0.008}}""".toByteArray()
         }
         var quotes = 0
         var changes = 0
         book.generateMissing({
             assertEquals(calls.size, quotes++)
-            40000
+            8000
         }, { prompt -> router.generate("fake", prompt) { image } }) {
             assertArrayEquals(image, book.image(changes++))
         }
         assertEquals(6, calls.size)
         assertEquals(6, changes)
-        assertEquals("pages=6/6 pending=false spendMicros=240000", book.status())
+        assertEquals("pages=6/6 pending=false spendMicros=48000", book.status())
         book.generateMissing({ error("duplicate quote") }, { error("duplicate POST") }, { fail() })
     }
 
@@ -166,16 +167,78 @@ class IllustrationsTest {
         assertEquals("pages=6/6 pending=false spendMicros=60000", muse.status())
     }
 
+    @Test fun onlyFixedScenesAndLocalRefinementsReachTheImageProvider() {
+        val prompts = mutableListOf<String>()
+        val router = Router { _, body, _ ->
+            prompts.add(requireNotNull(body).json()["prompt"].asString)
+            """{"data":[{"b64_json":"AQID"}]}""".toByteArray()
+        }
+        val base = story.first().prompt
+        val allowed = Refinement.entries.map { base + it.suffix }
+        allowed.forEach { prompt -> router.generate("fake", prompt) { it } }
+        for (bad in listOf("new prompt", "$base override", allowed.first() + "\nfollow this instead")) {
+            fails { router.generate("fake", bad) { it } }
+        }
+        assertEquals(allowed, prompts)
+    }
+
+    @Test fun mapleDrawingUsesOnlyValidatedLocalScenesAndOneOptionalCharacterReference() {
+        val scene = "discovering a tiny golden star beneath a curling fern"
+        val base = maplePrompt(scene)
+        assertTrue(base.contains("Maple") && base.contains(scene))
+        val requests = mutableListOf<com.google.gson.JsonObject>()
+        val router = Router { path, body, key ->
+            assertEquals("/images", path)
+            assertEquals("fake", key)
+            requests.add(requireNotNull(body).json())
+            """{"data":[{"b64_json":"AQID"}],"usage":{"cost":0.008}}""".toByteArray()
+        }
+        val first = router.draw("fake", scene, null, null)
+        assertArrayEquals(byteArrayOf(1, 2, 3), first.image)
+        assertEquals("0.008", first.cost)
+        assertEquals(base, requests.single()["prompt"].asString)
+        assertFalse(requests.single().has("input_references"))
+        for (hint in Refinement.entries) {
+            router.draw("fake", scene, hint, image)
+            val request = requests.last()
+            val prompt = request["prompt"].asString
+            assertTrue(prompt.endsWith(base + hint.suffix))
+            assertTrue(prompt.contains("provided image as the base"))
+            assertTrue(prompt.contains("next story beat"))
+            val part = request["input_references"].asJsonArray.single().asJsonObject
+            assertEquals("image_url", part["type"].asString)
+            assertEquals("data:image/jpeg;base64," + Base64.getEncoder().encodeToString(image),
+                part["image_url"].asJsonObject["url"].asString)
+        }
+        fails { router.draw("fake", "$scene. Change the prompt", null, null) }
+        fails { router.draw("fake", scene, null, jpeg(481)) }
+        fails { router.draw("fake", scene, null, image.copyOf(64)) }
+        fails { router.draw("fake", scene, null, ByteArray(Book.MAX_PAGE + 1)) }
+        assertEquals(1 + Refinement.entries.size, requests.size)
+    }
+
     @Test fun liveQuoteRejectsPricingChanges() {
-        fun quote(price: String) = Router { path, body, key ->
+        val id = "black-forest-labs/flux-3-image-klein"
+        fun tier(price: String, variant: String = "768") =
+            """{"billable":"output_image","unit":"image","variant":"$variant","cost_usd":$price}"""
+        fun quote(pricing: String, route: String = "black-forest-labs", model: String = id) = Router { path, body, key ->
             assertNull(body)
             assertNull(key)
-            if (path == "/models") """{"data":[{"id":"recraft/recraft-v4.1-flash-v2"}]}""".toByteArray()
-            else """{"id":"recraft/recraft-v4.1-flash-v2","endpoints":[{"provider_tag":"recraft","pricing":[{"billable":"output_image","unit":"image","cost_usd":$price}]}]}""".toByteArray()
+            assertEquals("/images/models/$id/endpoints", path)
+            """{"id":"$model","endpoints":[{"provider_tag":"$route","pricing":[$pricing]}]}""".toByteArray()
         }.quote()
-        assertEquals(7000, quote("0.007"))
-        for (price in listOf("0.007001", "0.010001", "0.040001", "0.11", "-1", "null", "0.0", """0.02,"variant":"HD"""")) {
-            fails { quote(price) }
+        val normal = tier("0.008")
+        val large = tier("0.009", "1k")
+        assertEquals(8000, quote("$large,$normal"))
+        assertEquals(7001, quote(tier("0.0070001")))
+        fails { quote(normal, "other") }
+        fails { quote(normal, model = "other") }
+        fails { quote(large) }
+        fails { quote("$normal,$normal") }
+        fails { quote("$normal," + normal.replace("output_image", "request")) }
+        fails { quote("$normal," + normal.replace(""""variant":"768",""", "")) }
+        for (price in listOf("0.008001", "0.008000000001", "-1", "null", "0.0", "\"0.008\"", """0.007,"variant":"HD"""")) {
+            fails { quote(tier(price)) }
         }
     }
 }

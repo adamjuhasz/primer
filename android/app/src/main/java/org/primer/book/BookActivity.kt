@@ -75,7 +75,53 @@ private object Storage {
     }
 }
 
+/** Optional extension. Offline editions continue to use the original reducer unchanged. */
+internal interface GrowingStory : PageSource {
+    val limit: Int
+    fun label(page: Int, x: Float, y: Float): String?
+    fun requestNext(expected: Int, done: (Boolean) -> Unit): Boolean
+}
+
 class BookActivity : Activity() {
+    private var waiting = false
+    private var nextTapAt = 0L
+    private var turn = 0L
+
+    internal fun pageTap(x: Float, y: Float) {
+        val source = book as? GrowingStory ?: return act(Event.Tap)
+        val now = SystemClock.elapsedRealtime()
+        if (!canRead || waiting || !reader.ready || reader.mode != Mode.PAGE ||
+            !hasWindowFocus() || now < nextTapAt) return
+        nextTapAt = now + 2000L
+        val page = reader.index
+        val token = ++turn
+        val label = source.label(page, x, y)
+        if (page + 1 == source.pageCount && source.pageCount < source.limit) {
+            waiting = true
+            if (source.requestNext(page + 1) { success ->
+                if (!isDestroyed && book === source) {
+                    waiting = false
+                    surface.setWaiting(false)
+                    if (token == turn && reader.visible && canRead && reader.index == page && hasWindowFocus()) {
+                        if (success) act(Event.Tap)
+                        else surface.showLabel("Paused", 240f, 320f)
+                    }
+                }
+            }) {
+                surface.setWaiting(true)
+                if (label != null) surface.showLabel(label, x, y)
+            } else waiting = false
+            return
+        }
+        if (label == null) act(Event.Tap)
+        else {
+            surface.showLabel(label, x, y)
+            main.postDelayed({
+                if (token == turn && reader.index == page && !isDestroyed && hasWindowFocus()) act(Event.Tap)
+            }, 950L)
+        }
+    }
+
     private lateinit var surface: PageView
     private var book: PageSource? = null
     private var waitingForUnlock = false
@@ -129,6 +175,7 @@ class BookActivity : Activity() {
         if (isDestroyed || book == null) return
         cancelDecode()
         cache.clear()
+        book?.let { reader = reader.copy(count = it.pageCount) }
         render()
     }
 
@@ -187,6 +234,7 @@ class BookActivity : Activity() {
     override fun onPause() {
         section("Primer.pause") {
             policyAttempt++
+            turn++
             surface.cancel()
             if (Edition.requiresLock) {
                 canRead = false
@@ -228,11 +276,17 @@ class BookActivity : Activity() {
 
     internal fun act(event: Event) = section("Primer.input") {
         if (!canRead) return@section
+        val source = book as? GrowingStory
+        if (source != null) {
+            if (reader.count < source.pageCount) reader = reader.copy(count = source.pageCount)
+            if (event == Event.WheelNext && reader.index == reader.count - 1 && reader.count < source.limit) return@section
+        }
         val now = SystemClock.elapsedRealtime()
         val before = reader.index
         reader = reader.reduce(Event.ClockAdvance(now - lastClock)).reduce(event)
         lastClock = now
         if (reader.index != before) {
+            turn++
             inputAt = SystemClock.elapsedRealtimeNanos()
             Edition.trace("accepted ns=$inputAt page=${reader.index}")
             render()

@@ -24,7 +24,7 @@ class SeedProvider : ContentProvider() {
     }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        checkCaller(uri, "pip-six-recraft-flash-v2")
+        checkCaller(uri, "maple-credential")
         check(mode == "w" && !app.noBackupFilesDir.resolve("router.bin").exists())
         check(receiving.compareAndSet(false, true))
         val (read, write) = ParcelFileDescriptor.createPipe()
@@ -58,12 +58,16 @@ class SeedProvider : ContentProvider() {
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
                        selectionArgs: Array<out String>?, sortOrder: String?): MatrixCursor {
+        if (uri.lastPathSegment == "screening") {
+            checkCaller(uri, "screening")
+            return MatrixCursor(arrayOf("checks")).apply { addRow(arrayOf(app.details())) }
+        }
         checkCaller(uri, "status")
         return MatrixCursor(arrayOf("summary")).apply { addRow(arrayOf(app.status())) }
     }
     override fun insert(uri: Uri, values: ContentValues?): Uri {
-        checkCaller(uri, "generate-recraft-flash-v2")
-        check(values != null && values.size() == 1 && values.getAsString("book") == "pip-six-v1")
+        checkCaller(uri, "start-maple")
+        check(values != null && values.size() == 1 && values.getAsString("book") == "maple-star-v1")
         app.generate()
         return uri
     }
