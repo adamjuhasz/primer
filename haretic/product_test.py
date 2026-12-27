@@ -30,6 +30,10 @@ all:
 
 
 class Product(unittest.TestCase):
+    def test_lunch_choice(self):
+        self.assertEqual((DEVICE / 'AndroidProducts.mk').read_text().splitlines()[-1],
+                         'COMMON_LUNCH_CHOICES := haretic_r1-cp2a-user')
+
     def evaluate(self, variant='user', product='haretic_r1', health='haretic_r1', soc='y', option=''):
         # Stand-in selectors exist only in a separate test include path. Never ship them.
         with tempfile.TemporaryDirectory() as temp:

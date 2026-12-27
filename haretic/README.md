@@ -33,7 +33,30 @@ The unsigned appliance input has only a HOME activity and a permission-protected
 
 ## Integrate on a Linux builder
 
-Use a clean, authorized Android checkout with the manifest commit in `sources.json`. Put `primer.xml` in the checkout's `.repo/local_manifests/` before a separately authorized sync. The manifest is a partial source lock. Resolve remaining upstream branches to immutable revisions and retain the entire resolved manifest before comparison. The firmware project is deliberately excluded. The bundle has no network installer.
+Use a clean, authorized Android checkout with the manifest commit in `sources.json`. Put `primer.xml` in the checkout's `.repo/local_manifests/` before a separately authorized sync. The manifest is a partial source lock. Resolve remaining upstream branches to immutable revisions and retain the entire resolved manifest before comparison. The firmware project is deliberately outside the default manifest. An authorized private Linux build also needs a separate local manifest with the exact project below. The bundle includes no network installer.
+
+```xml
+<manifest>
+  <project name="LineageOS/android_external_linux-firmware-mainline" path="external/linux-firmware-mainline" revision="dbcbcf3f199516846bb6a7f18771e4bef28f06ce" upstream="refs/heads/lineage-24.0" />
+</manifest>
+```
+
+### Reuse the matching hardware stack
+
+For private engineering only, use the non-root, Google-free [Haretic nightly](https://github.com/haretic/release/releases/tag/haretic-20261222-1654-nightly) identified by asset name and SHA-256 in `sources.json`. Keep the archive and outputs outside source control. A checksum establishes file identity only. Distribution rights, device compatibility and a stock rollback route remain unverified.
+
+On x86-64 Linux use an unprivileged account, a fresh scratch directory name, Python 3.10+, GNU tar, xz, simg2img and fsck.erofs. Run from the Android checkout before the integration below, with BUNDLE and ARCHIVE set to absolute paths and WORK set to a new, private path **outside** Android.
+
+```sh
+(cd "$BUNDLE" && sha256sum -c SHA256SUMS)
+bash "$BUNDLE/linux/prepare_release.sh" "$ARCHIVE" "$WORK" "$PWD"
+```
+
+The helper verifies the archive before extracting only the release manifest, boot, DTBO and super. It checks the LP metadata and backup, reads only vendor_a from the raw super file, and unpacks EROFS without mounting it. It keeps the matching kernel, DT table, DTBO and 13 modules. The embedded config supplies Health flags. It never adopts the release ramdisk, bootloader, vbmeta or applications. The PowerVR build rules are reconstructed from the verified vendor files and HAL declarations. They still require link, graphics and suspend tests. The 114-entry inventory covers generated rules and imported material. Any mismatch stops integration. Treat an interrupted staging directory as incomplete and retry in a fresh checkout.
+
+The independent kernel cross-compile is diagnostic only. Its raw tree disables non-removable MMC at 0x11230000 while the release enables it. Its GCC 11 config also lacks the GCC 13 release build's automatic zero initialization of stack variables. Keep that experiment separate from the release modules and selected build inputs.
+
+### Apply PrimerOS
 
 From a clean tree with all dependencies present, set `BUNDLE` to the absolute path of the unpacked source bundle. Confirm its trusted digest and verify the checksums. Review changes and use only a dedicated disposable source checkout.
 
@@ -66,6 +89,6 @@ The framework patches preserve denied launches as denials, suppress the first-us
 
 ## Remaining gates
 
-The build needs verified device-specific kernel, modules, DTB table and DTBO, generated Health inputs, matching PowerVR, radio, amplifier and MediaTek codec inputs and reviewed firmware. The stand-alone ARM64 experiment produced a raw device tree, without the Android DTB table or DTBO. The stock restore route for the observed R1 remains unverified. No permission to change hardware follows from a passing build. No hardware action is part of these steps.
+Matching hardware inputs can now be staged privately. The build still needs runtime validation, a reviewed update path, independent release signing, authorized content and safe provisioning. The stock restore route for the observed R1 remains unverified. No permission to change hardware follows from a passing build. No hardware action is part of these steps.
 
 Run `python3 audit_image.py TARGET_FILES.zip --allow-apps REVIEWED_PATHS.txt` with independently approved, exact APK and APEX paths, one per line. Do not derive the allowlist by blindly accepting the image. The tool checks names, properties, certificate metadata and AVB headers. It cannot inspect nested module contents, verify signatures or establish boot safety. Separately inspect actual signing chains, loaded policy, HOME resolution, SELinux enforcement, provisioning and rollback. The repository's STATUS, RECOVERY and HARDWARE_SESSION documents govern physical work.

@@ -145,6 +145,10 @@ def overlays(device, output):
 def package(output):
     files = {name: (HERE/name).read_bytes() for name in
              ['sources.json','primer.xml','audit_image.py','preflight.py','README.md'] + sum(PATCHES.values(), [])}
+    files['linux/prepare_release.sh'] = (HERE/'linux/prepare_release.sh').read_bytes()
+    files['release-inputs.sha256'] = (HERE/'release-inputs.sha256').read_bytes()
+    for item in sorted((HERE/'linux').glob('*.py')):
+        files['linux/'+item.name] = item.read_bytes()
     for name in WATCHDOG:
         files['watchdog/'+name] = (HERE/'watchdog'/name).read_bytes()
     files['PrimerBook.apk'] = APK.read_bytes()

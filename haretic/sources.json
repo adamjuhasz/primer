@@ -28,6 +28,14 @@
       "repository": "haretic/android_hardware_mainline_common",
       "revision": "e3b1b0f14fb0ed03eaf5765df58d80b6280ea070"
     },
+    "hardware/mediatek": {
+      "repository": "LineageOS/android_hardware_mediatek",
+      "revision": "e8bc72c3c011a408fdb7be28dbf8c783e3cc1b62"
+    },
+    "hardware/linaro/libpm": {
+      "repository": "LineageOS/android_hardware_linaro_libpm",
+      "revision": "d062161c81d3d2b61b27425c2e39c728eab7f9f0"
+    },
     "external/mesa": {
       "repository": "haretic/android_external_mesa",
       "revision": "5d09a5775b715839349ccd34fa209694fb2bf8cf"
@@ -51,6 +59,14 @@
     "external/alsa-ucm-conf": {
       "repository": "LineageOS/android_external_alsa-ucm-conf",
       "revision": "b695e87520201d31a9207a1108648c3f83f71e11"
+    },
+    "system/core": {
+      "repository": "haretic/android_system_core",
+      "revision": "122fddc5d205799cd46202f735eaaea692b7a100"
+    },
+    "hardware/interfaces": {
+      "repository": "haretic/android_hardware_interfaces",
+      "revision": "e638e85de8481ccdc783d034a017cdeea0816c81"
     }
   },
   "frameworkFiles": {
@@ -72,13 +88,17 @@
     }
   },
   "unresolved": [
-    "Device prebuilt kernel, DTB, DTBO and modules",
-    "Vendor binaries and firmware for selected hardware features",
-    "Remaining inherited platform projects follow upstream manifest refs. This is a partial source lock."
+    "Remaining inherited platform projects follow upstream manifest refs. This is a partial source lock.",
+    "Device validation and redistribution rights for the private release inputs"
   ],
   "kernelExperiment": {
     "repository": "haretic/android-kernel-mt6765-rabbitr1",
     "revision": "e42080cd962bd07dab4475663e35740c281505d6",
     "archiveSha256": "4a4129cb894aed56e71de5c5fb0a8e0ca98716e7487ef05fdfab4da91c3855c1"
+  },
+  "privateRelease": {
+    "asset": "haretic-20261222-1654-nightly-r1_bvN.tar.xz",
+    "sha256": "4b45e42a83d2e534eff1d27bb004bf392ef88c1e56768c0f7f6189c57e86b545",
+    "source": "https://github.com/haretic/release/releases/tag/haretic-20261222-1654-nightly"
   }
 }

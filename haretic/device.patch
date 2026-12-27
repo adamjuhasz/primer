@@ -8,7 +8,7 @@ index a523a8400f4af2c97e18ea7c3182360be178ab08..2f31a6d14ac2dc51a02632f1cf2414e4
  /apps/Magisk/*.apk
 +/primer/PrimerBook.apk
 diff --git a/AndroidProducts.mk b/AndroidProducts.mk
-index 3eaa82c44257804fa8ccbc0596f28378132a0819..bdc59928508bc720f50f9cd71dd02314ccfd8cbc 100644
+index 3eaa82c44257804fa8ccbc0596f28378132a0819..1361e98ce66ea903cafde54a3fd25979f397d4ce 100644
 --- a/AndroidProducts.mk
 +++ b/AndroidProducts.mk
 @@ -1,6 +1,3 @@
@@ -19,7 +19,7 @@ index 3eaa82c44257804fa8ccbc0596f28378132a0819..bdc59928508bc720f50f9cd71dd02314
 -
 -COMMON_LUNCH_CHOICES := lineage_r1-userdebug haretic_r1-userdebug
 +PRODUCT_MAKEFILES := $(LOCAL_DIR)/haretic_r1.mk
-+COMMON_LUNCH_CHOICES := haretic_r1-user
++COMMON_LUNCH_CHOICES := haretic_r1-cp2a-user
 diff --git a/BoardConfig.mk b/BoardConfig.mk
 index eb7722b53ed6d6fbf968580d4592728d903ae506..0fbf7ee6dfd8fa9df669b54a4017d6625d261840 100644
 --- a/BoardConfig.mk

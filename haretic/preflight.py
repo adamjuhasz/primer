@@ -1,4 +1,5 @@
 """Read-only checks on an authorized Linux source tree. Never sync or provision."""
+import hashlib
 import json
 from pathlib import Path
 import platform
@@ -124,6 +125,30 @@ def git(path, *args):
                           capture_output=True, text=True)
 
 
+def inspect_release(root, inventory=BUNDLE/'release-inputs.sha256'):
+    # Device prebuilts are ignored by git. Check their contents independently.
+    seen = set()
+    for line in inventory.read_text().splitlines():
+        digest, _, name = line.partition('  ')
+        path = root/name
+        if (not name.startswith(('vendor/rabbit/', DEVICE+'/prebuilt/'))
+                or '..' in Path(name).parts or name in seen):
+            yield 'Invalid release input inventory'
+            return
+        seen.add(name)
+        if (not path.is_file() or path.resolve() != path or not 0 < path.stat().st_size <= 96 << 20):
+            yield f'Invalid release input {name}'
+            continue
+        sha = hashlib.sha256()
+        with path.open('rb') as source:
+            for block in iter(lambda: source.read(1 << 20), b''):
+                sha.update(block)
+        if sha.hexdigest() != digest:
+            yield f'Unexpected release input {name}'
+    if len(seen) != 114:
+        yield 'Incomplete release input inventory'
+
+
 def inspect(root):
     sources = json.loads((BUNDLE/'sources.json').read_text())
     if (platform.system(), platform.machine()) != ('Linux','x86_64'):
@@ -148,6 +173,7 @@ def inspect(root):
         if path.exists() or path.is_symlink():
             yield f'Refusing to overwrite existing framework source {name}'
     yield from inspect_inputs(root)
+    yield from inspect_release(root)
     if (root/'device/rabbit/r1/primer/PrimerBook.apk').exists():
         yield 'Refusing to overwrite existing book'
 
