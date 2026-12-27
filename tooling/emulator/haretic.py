@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 from PIL import Image, ImageChops, ImageStat
 from exercise import ACTIVITY, APK, OUT, PACK, PKG, awake, focused, home_task, require, verify_kiosk
-from guard import Device, HARETIC_LAB
+from guard import Device, HARETIC_LABS
 
 ADMIN = PKG + '/org.primer.policy.PrimerAdmin'
 LAB = APK / 'lab/app-lab.apk'
@@ -71,7 +71,7 @@ def live_home(d):
 
 
 def setup(d):
-    require(d.serial == HARETIC_LAB and d.api == 36, 'Use dedicated Haretic lab AVD')
+    require(d.serial in HARETIC_LABS and d.api == 36, 'Use dedicated Haretic lab AVD')
     require(d.shell('getprop', 'ro.build.fingerprint').startswith('Android/sdk_phone64_arm64/emu64a:16/')
             and d.shell('wm','size') == 'Physical size: 480x640'
             and d.shell('wm','density') == 'Physical density: 186', 'Unexpected AVD')
@@ -93,6 +93,18 @@ def setup(d):
         require('Success' in reply, 'Owner refused')
         require('Status: ok' in d.shell('am','start','-W','-n',ACTIVITY), 'Initial start failed')
         time.sleep(3)
+        # The explicit admin launch establishes persistent HOME. Android can still
+        # classify this as a standard task. Keep it inside supervised enrollment.
+        acknowledge_tutorial(d)
+        verify_kiosk(d)
+        state = d.shell('dumpsys','activity','activities')
+        resumed = [line for line in state.splitlines() if 'ResumedActivity:' in line]
+        require(len(resumed) == 1 and ACTIVITY in resumed[0], 'Unexpected enrollment foreground')
+        print('Supervised enrollment only. Live HOME before boot:', home_task(state), flush=True)
+        d.stop()
+        d.boot()
+        time.sleep(4)
+        check_apk(d)
     else:
         require(ADMIN in owners and 'DeviceOwner' in owners and apps == ['package:' + PKG],
                 'Unexpected lab owner or applications')
@@ -146,7 +158,7 @@ if __name__ == '__main__':
     try:
         test(device)
     except Exception:
-        if device.serial == HARETIC_LAB:
+        if device.serial in HARETIC_LABS:
             try:
                 capture(device, 'failure')
             except Exception as error:

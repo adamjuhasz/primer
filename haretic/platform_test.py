@@ -11,7 +11,7 @@ SOURCE = HERE.parent / ".local/haretic/build-make/base_system.mk"
 REVISION = "90d006387398ae6899145e6531a304500cfa0f70"
 DIGEST = "b06fc13b0948afec30d76a47eeaa12e1762254d50c5a223c86d71e56819ab980"
 REMOVED = {
-    "Shell", "com.android.adbd", "wifi.rc", "wificond_compat_symlink_module",
+    "Shell", "com.android.adbd",
     "com.android.webview.bootstrap", "com.android.webapp", "CrossDeviceSync",
     "com.android.bettertogether", "DynamicSystemInstallationService",
     "bugreport", "bugreportz", "evemu-record", "uiautomator", "schedtest",
@@ -74,7 +74,8 @@ def main():
                 expected["PRODUCT_SYSTEM_PROPERTIES"] = [
                     p for p in expected["PRODUCT_SYSTEM_PROPERTIES"] if p != VSOCK]
                 require({"shell_and_utilities_system", "init.usb.rc", "init.usb.configfs.rc",
-                         "com.android.tethering", "NetworkStack", "adbd_system_api"}
+                         "com.android.tethering", "NetworkStack", "wifi.rc", "audioserver",
+                         "com.android.wifi", "com.android.bt", "libaaudio", "wificond_compat_symlink_module", "adbd_system_api"}
                         <= set(expected["PRODUCT_PACKAGES"]), "Missing boot dependencies")
             require(evaluate(root, *case) == expected, f"Unexpected direct selections: {case}")
     print("PASS_HOST: six isolated base_system.mk product configurations")

@@ -7,6 +7,8 @@ import struct
 import sys
 import zipfile
 
+from preflight import MODULES as REQUIRED_MODULES
+
 PRIMER = "PRODUCT/app/PrimerBook/PrimerBook.apk"
 PARTITIONS = ("SYSTEM", "SYSTEM_EXT", "PRODUCT", "VENDOR")
 BLOCKED = re.compile(
@@ -16,10 +18,16 @@ BLOCKED = re.compile(
     r"^bugreport|^shell$|^terminal$|^developer|^adb|^debug|^test|^factory", re.I)
 TOOLS = {"su", "sud", "sudo", "adbd", "adb", "adb_keys", "adbkey", "adbkey.pub",
          "debug_ramdisk", "debugfs", "gdbserver", "lldb-server", "tcpdump",
-         "cameraserver", "wpa_supplicant", "hostapd", "r1-expdb", "r1-usbemu-io",
+         "r1-expdb", "r1-usbemu-io",
          "strace", "simpleperf", "frida-server", "busybox", "sshd", "dropbear",
          "telnetd", "r1-wheeld", "r1-tunneld", "r1-selftest.sh", "r1-ktweaks.sh",
          "r1-usbemu.sh", "r1-bootperf.sh", "rooted", "userdebug_plat_sepolicy.cil"}
+# Names from the pinned kernel build. Exclude its diagnostic modem probe.
+MODULES = set("""
+pvrsrvkm.ko snd-soc-aw87390.ko snd-soc-aw88395-lib.ko mtk_btif_drv.ko
+wmt_drv.ko wmt_chrdev_wifi.ko wlan_drv_gen4m.ko btmtk_wmt.ko gps_drv.ko
+mtk-ccci.ko pstore_zone.ko pstore_blk.ko crc8.ko
+""".split())
 PROPS = {"ro.build.type": "user", "ro.build.tags": "release-keys",
          "ro.debuggable": "0", "ro.secure": "1", "ro.adb.secure": "1"}
 
@@ -49,6 +57,7 @@ def audit(archive, allowed):
     require(len(names) == len(set(names)), "duplicate ZIP entries")
     files = {name for name in names if not name.endswith("/")}
     require(PRIMER in allowed, "PrimerBook missing from policy")
+    modules = set()
     apps = set()
     seen = set()
     for name in files:
@@ -58,6 +67,11 @@ def audit(archive, allowed):
         require("debug_ramdisk" not in name.lower() and leaf not in TOOLS and not re.search(
             r"magisk|kernelsu|supersu|frida|r1-(?:smoke|selftest|tunnel|usbemu)|"
             r"debug_ramdisk|testkey|adb_keys|^init[.]adb[.]", leaf), f"blocked path: {name}")
+        if re.search(r"\.ko(?:\.(?:gz|xz|zst))?$", leaf):
+            require(leaf in MODULES and parts[0] in {"VENDOR", "VENDOR_DLKM"}
+                    and leaf not in modules and archive.getinfo(name).file_size > 0,
+                    f"unexpected kernel module: {name}")
+            modules.add(leaf)
         if leaf.endswith((".apk", ".apex", ".capex", ".apk.gz")):
             require(not re.fullmatch(r"com\.android\.(?:adbd|webapp|webview\.bootstrap)(?:@\d+)?\.c?apex", leaf),
                     f"blocked platform module: {name}")
@@ -83,6 +97,8 @@ def audit(archive, allowed):
                     require("adb" not in value.lower(), f"{name}: ADB enabled")
                 if key in {"service.adb.root", "persist.sys.root_access", "ro.allow.mock.location"}:
                     require(value == "0", f"{name}: unsafe {key}")
+    require(modules.issuperset(REQUIRED_MODULES),
+            f"missing kernel modules: {sorted(set(REQUIRED_MODULES) - modules)}")
     require(apps == allowed, f"package inventory mismatch: {sorted(apps ^ allowed)}")
     require(seen == PROPS.keys(), f"missing system properties: {sorted(PROPS.keys() - seen)}")
     for partition in PARTITIONS:

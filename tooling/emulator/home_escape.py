@@ -8,7 +8,7 @@ import time
 from PIL import Image, ImageChops
 
 from exercise import ACTIVITY, PKG, home_task, require, verify_kiosk
-from guard import Device, HARETIC_LAB
+from guard import Device, HARETIC_LABS
 from haretic import ADMIN, capture, check_apk
 
 READER = 'org.primer.book/org.primer.book.BookActivity'
@@ -62,7 +62,7 @@ def recover_denial(d):
 
 
 def probe(d, names):
-    require(d.serial == HARETIC_LAB and d.api == 36, 'Expected API 36 Haretic lab')
+    require(d.serial in HARETIC_LABS and d.api == 36, 'Expected API 36 Haretic lab')
     require(d.shell('wm', 'size') == 'Physical size: 480x640' and
             d.shell('wm', 'density') == 'Physical density: 186', 'Wrong display')
     require(d.shell('dpm', 'list-owners') == f'1 owner:\nUser  0: admin={ADMIN},DeviceOwner,Affiliated'

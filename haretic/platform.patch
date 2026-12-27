@@ -63,14 +63,7 @@
      uinput \
      uncrypt \
      usbd \
-@@ -307,13 +309,13 @@
-     voip-common \
-     vold \
-     watchdogd \
--    wifi.rc \
-+    $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,wifi.rc) \
-     wm \
- # LINT.ThenChange(/target/product/generic/Android.bp)
+@@ -313,7 +315,7 @@
  
  ifeq ($(RELEASE_CROSS_DEVICE_SYNC),true)
    PRODUCT_PACKAGES += \
@@ -118,15 +111,6 @@
  endif
  
  # include in framework regardless of flag, so that we have overlap
-@@ -434,7 +436,7 @@
- # it to be installed on system. This symlink can be removed once we are sure
- # that there are no devices using wificond.
- PRODUCT_PACKAGES += \
--    wificond_compat_symlink_module \
-+    $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,wificond_compat_symlink_module) \
- 
- # Prevent timeouts to check availability of hwservicmanager during boot
- PRODUCT_SYSTEM_PROPERTIES += hwservicemanager.always_sets_disabled=true
 @@ -563,8 +565,10 @@
  PRODUCT_SYSTEM_PROPERTIES += persist.pcc.audit_mode.batching.flush_time_ms=10000
  

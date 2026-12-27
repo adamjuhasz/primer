@@ -19,6 +19,8 @@ object Kiosk {
         UserManager.DISALLOW_ADD_USER,
         UserManager.DISALLOW_CONFIG_WIFI,
         UserManager.DISALLOW_CONFIG_BLUETOOTH,
+        UserManager.DISALLOW_BLUETOOTH_SHARING,
+        UserManager.DISALLOW_CONFIG_TETHERING,
         UserManager.DISALLOW_INSTALL_APPS,
         UserManager.DISALLOW_UNINSTALL_APPS,
         UserManager.DISALLOW_FACTORY_RESET,

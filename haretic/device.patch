@@ -21,22 +21,18 @@ index 3eaa82c44257804fa8ccbc0596f28378132a0819..bdc59928508bc720f50f9cd71dd02314
 +PRODUCT_MAKEFILES := $(LOCAL_DIR)/haretic_r1.mk
 +COMMON_LUNCH_CHOICES := haretic_r1-user
 diff --git a/BoardConfig.mk b/BoardConfig.mk
-index eb7722b53ed6d6fbf968580d4592728d903ae506..817e73fdb44ca63c4a5a7fb94696f5afdd9a39c1 100644
+index eb7722b53ed6d6fbf968580d4592728d903ae506..0fbf7ee6dfd8fa9df669b54a4017d6625d261840 100644
 --- a/BoardConfig.mk
 +++ b/BoardConfig.mk
-@@ -29,11 +29,8 @@ include $(DEVICE_PATH)/charging/board.mk
- BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy
- SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/system_ext
- SYSTEM_EXT_PUBLIC_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/system_ext_public
--include $(DEVICE_PATH)/connectivity/BoardConfigConnectivity.mk
--include $(DEVICE_PATH)/camera/BoardConfigCamera.mk
+@@ -33,7 +33,6 @@ include $(DEVICE_PATH)/connectivity/BoardConfigConnectivity.mk
+ include $(DEVICE_PATH)/camera/BoardConfigCamera.mk
  ifeq ($(TARGET_PRODUCT),haretic_r1)
  BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/health/sepolicy
 -BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/bootperf/sepolicy
  endif
  # expdb requires its bounded mapper before pstore_blk is loaded.
  BOARD_VENDOR_KERNEL_MODULES_LOAD := false
-@@ -98,18 +95,10 @@ BOARD_R1_DYNAMIC_PARTITIONS_SIZE := 4294967296
+@@ -98,18 +97,10 @@ BOARD_R1_DYNAMIC_PARTITIONS_SIZE := 4294967296
  BOARD_R1_DYNAMIC_PARTITIONS_PARTITION_LIST := system system_ext product vendor
  BOARD_BUILD_SUPER_IMAGE_BY_DEFAULT := true
  
@@ -58,21 +54,20 @@ index eb7722b53ed6d6fbf968580d4592728d903ae506..817e73fdb44ca63c4a5a7fb94696f5af
  
  TARGET_ENABLE_MEDIADRM_64 := true
  TARGET_LMKD_STATS_LOG := true
-@@ -119,21 +108,9 @@ include vendor/rabbit/r1-pvr/BoardConfigPvr.mk
+@@ -119,9 +110,6 @@ include vendor/rabbit/r1-pvr/BoardConfigPvr.mk
  BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/pvr
  endif
  
 -# Modem: sepolicy and framework matrix for modem/modem.mk.
 -include $(DEVICE_PATH)/modem/BoardConfigModem.mk
 -include $(DEVICE_PATH)/gnss/BoardConfigGnss.mk
--include $(DEVICE_PATH)/media/BoardConfigMedia.mk
+ include $(DEVICE_PATH)/media/BoardConfigMedia.mk
  # r1-md-probe.ko is a bring-up diagnostic that binds the same DT node as
  # mtk-ccci.ko; the prebuilt_kernel glob must not install it into vendor.
- BOARD_VENDOR_KERNEL_MODULES := $(filter-out %/r1-md-probe.ko,$(BOARD_VENDOR_KERNEL_MODULES))
+@@ -130,10 +118,5 @@ BOARD_VENDOR_KERNEL_MODULES := $(filter-out %/r1-md-probe.ko,$(BOARD_VENDOR_KERN
+ # Properties whose values contain spaces, which PRODUCT_*_PROPERTIES would split.
+ TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor.prop
  
--# Properties whose values contain spaces, which PRODUCT_*_PROPERTIES would split.
--TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor.prop
--
 -# haret1c's boot animation (bootanimation/Android.bp).
 -TARGET_BOOTANIMATION_MODULE := :bootanimation-r1
 -# haretic's font family names (fonts/Android.bp), the source of fonts_customization.xml.
@@ -81,7 +76,7 @@ index eb7722b53ed6d6fbf968580d4592728d903ae506..817e73fdb44ca63c4a5a7fb94696f5af
  # Apps and the system UI draw with Vulkan (ro.hwui.use_vulkan), see device.mk
  TARGET_USES_VULKAN := true
 diff --git a/device.mk b/device.mk
-index 129b6b828c8fadbcd692d8b913c4db0412b28455..ea539a802b869088878b3bc8c6433d3b728fba15 100644
+index 129b6b828c8fadbcd692d8b913c4db0412b28455..6aef2abbd4b98f3ef323e7f15ab3d1fd789a34ea 100644
 --- a/device.mk
 +++ b/device.mk
 @@ -1,15 +1,6 @@
@@ -100,33 +95,27 @@ index 129b6b828c8fadbcd692d8b913c4db0412b28455..ea539a802b869088878b3bc8c6433d3b
  TARGET_HAS_BATTERY := true
  # Lineage charging control in "limit" mode: the kernel charging policy stops at
  # charge_stop_level and resumes at charge_start_level, keeping the system on
-@@ -22,13 +13,18 @@ $(call soong_config_set,lineage_health,charging_control_limit_start_path,/sys/de
+@@ -22,9 +13,16 @@ $(call soong_config_set,lineage_health,charging_control_limit_start_path,/sys/de
  $(call soong_config_set,lineage_health,charging_control_limit_stop_path,/sys/devices/platform/charging-policy/charge_stop_level)
  # inherit-product defers and sorts children; set the selector before common defaults.
  include device/rabbit/r1/health/product.mk
 -include device/rabbit/r1/bootperf/product.mk
 -include device/rabbit/r1/ktweaks/product.mk
 -include device/rabbit/r1/usbemu/product.mk
--# wpa_supplicant APEX with the device overlays (connectivity/wifi).
--TARGET_HOSTAPD_AND_WPA_SUPPLICANT_FORM := apex-mainline_common
--$(call soong_config_set_string_list,mainline_common_apex_wpa_supplicant,include_prebuilts,\
--    wpa_supplicant.conf.prebuilt wpa_supplicant_overlay.conf.r1 p2p_supplicant_overlay.conf.r1)
 +
-+# Primer is offline. Do not select the mainline bring-up or peripheral defaults.
++# Retain hardware support while the book app stays offline.
 +TARGET_CONSOLE_AS_ROOT := false
 +TARGET_INITIAL_BRINGUP := false
-+TARGET_HOSTAPD_AND_WPA_SUPPLICANT_FORM := none
-+TARGET_BLUETOOTH_HAL := none
++TARGET_BLUETOOTH_HAL := default-aidl
++TARGET_AUDIO_HAL := mainline
++TARGET_SENSORS_HAL := mainline
++# camera/camera.mk selects the Lineage provider directly.
 +TARGET_CAMERA_PROVIDER_HAL := none
 +TARGET_SUPPORTS_EXTERNAL_CAMERAS := false
-+TARGET_SENSORS_HAL := none
-+TARGET_AUDIO_HAL := none
-+TARGET_AUDIO_POLICY := none
-+
- # GPU: the stock RabbitOS PowerVR GE8320 userspace on the ported DDK 1.13 pvrsrvkm,
- # or SwiftShader software rendering.
- R1_GPU ?= pvr
-@@ -110,109 +106,9 @@ PRODUCT_PACKAGES += \
+ # wpa_supplicant APEX with the device overlays (connectivity/wifi).
+ TARGET_HOSTAPD_AND_WPA_SUPPLICANT_FORM := apex-mainline_common
+ $(call soong_config_set_string_list,mainline_common_apex_wpa_supplicant,include_prebuilts,\
+@@ -110,109 +108,11 @@ PRODUCT_PACKAGES += \
      android.hardware.boot-service.r1 \
      android.hardware.boot-service.r1_recovery \
      FrameworksResR1 \
@@ -184,7 +173,7 @@ index 129b6b828c8fadbcd692d8b913c4db0412b28455..ea539a802b869088878b3bc8c6433d3b
 -    GadgetSystemUIR1
 -
 -PRODUCT_PACKAGES += \
--    WifiResR1 \
+     WifiResR1 \
 -    WifiNoSaeUpgradeR1
 -
 -# Airplane mode after the screen has been off for a set time (Settings > Battery).
@@ -233,11 +222,12 @@ index 129b6b828c8fadbcd692d8b913c4db0412b28455..ea539a802b869088878b3bc8c6433d3b
 -
 -# The logger validates expdb and bounds its mapping before loading pstore.
 -PRODUCT_VENDOR_PROPERTIES += ro.vendor.r1.expdb.enabled=1
++    WifiNoSaeUpgradeR1 \
 +    PrimerBook
  
  # The panel goes dark below 2 of 512 (MT6370 backlight), measured on the device. The
  # composer maps brightness 0, which dimming before screen-off reaches, to this level.
-@@ -235,76 +131,17 @@ PRODUCT_SYSTEM_PROPERTIES += sys.use_memfd=true
+@@ -235,53 +135,10 @@ PRODUCT_SYSTEM_PROPERTIES += sys.use_memfd=true
  # outlasts the 60 s framework watchdog on first boot.
  PRODUCT_VENDOR_PROPERTIES += ro.hw_timeout_multiplier=5
  
@@ -288,15 +278,10 @@ index 129b6b828c8fadbcd692d8b913c4db0412b28455..ea539a802b869088878b3bc8c6433d3b
 -    $(LOCAL_PATH)/permissions/default-permissions-r1-stores.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/default-permissions/default-permissions-r1-stores.xml \
 -    $(LOCAL_PATH)/permissions/default-permissions-r1-roles.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/default-permissions/default-permissions-r1-roles.xml
 -
--# ICM-42607 accelerometer and gyroscope through the mainline IIO sensors HAL.
--PRODUCT_COPY_FILES += \
--    $(LOCAL_PATH)/rootdir/init.r1.sensors.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.r1.sensors.rc \
--    $(LOCAL_PATH)/sensors/r1-sensors.conf:$(TARGET_COPY_OUT_VENDOR)/etc/sensors/r1-sensors.conf \
--    frameworks/native/data/etc/android.hardware.sensor.accelerometer.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.accelerometer.xml \
--    frameworks/native/data/etc/android.hardware.sensor.gyroscope.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.gyroscope.xml
--
- # Side button (PMIC power key and keypad) and the OCH1970 scroll wheel.
+ # ICM-42607 accelerometer and gyroscope through the mainline IIO sensors HAL.
  PRODUCT_COPY_FILES += \
+     $(LOCAL_PATH)/rootdir/init.r1.sensors.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.r1.sensors.rc \
+@@ -294,17 +151,8 @@ PRODUCT_COPY_FILES += \
      $(LOCAL_PATH)/keylayout/mtk-pmic-keys.kl:$(TARGET_COPY_OUT_VENDOR)/usr/keylayout/mtk-pmic-keys.kl \
      $(LOCAL_PATH)/keylayout/mt6779-keypad.kl:$(TARGET_COPY_OUT_VENDOR)/usr/keylayout/mt6779-keypad.kl \
      $(LOCAL_PATH)/keylayout/och1970-wheel.kl:$(TARGET_COPY_OUT_VENDOR)/usr/keylayout/och1970-wheel.kl \
@@ -315,7 +300,7 @@ index 129b6b828c8fadbcd692d8b913c4db0412b28455..ea539a802b869088878b3bc8c6433d3b
  
  # Recovery-as-boot copies root/ into its ramdisk for the normal-boot switch.
  PRODUCT_COPY_FILES += \
-@@ -315,39 +152,6 @@ PRODUCT_COPY_FILES += \
+@@ -315,39 +163,6 @@ PRODUCT_COPY_FILES += \
      $(LOCAL_PATH)/rootdir/ueventd.r1.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.mt6765.rc \
      $(LOCAL_PATH)/rootdir/init.mt6765.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.mt6765.rc
  
@@ -355,16 +340,17 @@ index 129b6b828c8fadbcd692d8b913c4db0412b28455..ea539a802b869088878b3bc8c6433d3b
  # 140 matches the panel's physical density but made the UI too small to use;
  # 186 is the display size picked on the device.
  TARGET_SCREEN_WIDTH := 480
-@@ -361,21 +165,3 @@ PRODUCT_VENDOR_PROPERTIES += ro.sf.lcd_density=186
- PRODUCT_VENDOR_PROPERTIES += \
+@@ -362,20 +177,9 @@ PRODUCT_VENDOR_PROPERTIES += \
      ro.soc.manufacturer=Mediatek \
      ro.soc.model=MT6765
--
+ 
 -# MT6765 AFE + MT6357 codec + AW87390 speaker amplifier.
--$(call inherit-product, $(LOCAL_PATH)/audio/audio.mk)
++# The media HAL uses MediaTek libraries normally selected by the IMS product.
++PRODUCT_SOONG_NAMESPACES += hardware/mediatek
+ $(call inherit-product, $(LOCAL_PATH)/audio/audio.mk)
 -
 -# CONSYS Wi-Fi/BT: stock firmware, module loading, Wi-Fi powered at boot.
--$(call inherit-product, $(LOCAL_PATH)/connectivity/connectivity.mk)
+ $(call inherit-product, $(LOCAL_PATH)/connectivity/connectivity.mk)
 -
 -# MT6765 modem (MD1) on mtk-ccci.ko and the stock MediaTek RIL.
 -$(call inherit-product, $(LOCAL_PATH)/modem/modem.mk)
@@ -373,12 +359,12 @@ index 129b6b828c8fadbcd692d8b913c4db0412b28455..ea539a802b869088878b3bc8c6433d3b
 -$(call inherit-product, $(LOCAL_PATH)/gnss/gnss.mk)
 -
 -# MT6765 VENC/VDEC: the stock MediaTek Codec2 HAL on /dev/Vcodec.
--$(call inherit-product, $(LOCAL_PATH)/media/media.mk)
+ $(call inherit-product, $(LOCAL_PATH)/media/media.mk)
 -
 -# Hi-846 rear camera: libcamera simple pipeline + software ISP on CAMSV.
--$(call inherit-product, $(LOCAL_PATH)/camera/camera.mk)
+ $(call inherit-product, $(LOCAL_PATH)/camera/camera.mk)
 diff --git a/haretic_r1.mk b/haretic_r1.mk
-index 2a7c92030e134c0f4361626a76e7e06e463846e5..81ba1ee6f41eb37d696689594de0b689bcb94cdd 100644
+index 2a7c92030e134c0f4361626a76e7e06e463846e5..98c3db9218fcc11efafeea61d4d9bb54a1e3b58b 100644
 --- a/haretic_r1.mk
 +++ b/haretic_r1.mk
 @@ -1,20 +1,69 @@
@@ -433,7 +419,7 @@ index 2a7c92030e134c0f4361626a76e7e06e463846e5..81ba1ee6f41eb37d696689594de0b689
 +PRODUCT_PACKAGES += \
 +    FusedLocation InputDevices KeyChain ManagedProvisioning SystemUI \
 +    LineageSettingsProvider framework_compatibility_matrix.lineage.xml \
-+    drmserver fsck.f2fs make_f2fs framework-audio_effects.xml
++    cameraserver drmserver fsck.f2fs make_f2fs framework-audio_effects.xml
 +PRODUCT_HOST_PACKAGES += fsck.f2fs
 +PRODUCT_COPY_FILES += system/core/rootdir/etc/public.libraries.android.txt:system/etc/public.libraries.txt
 +ifeq ($(RELEASE_TELECOM_MAINLINE_MODULE),true)
@@ -469,7 +455,7 @@ index 2a7c92030e134c0f4361626a76e7e06e463846e5..81ba1ee6f41eb37d696689594de0b689
 +PRODUCT_CHARACTERISTICS := tablet
 +PRODUCT_SHIPPING_API_LEVEL := 33
 diff --git a/overlay/FrameworksResR1/res/values/config.xml b/overlay/FrameworksResR1/res/values/config.xml
-index 89c738cd44df12e6dd3eb37fc0cfbc050c142200..ffb90d0c8c2258a7fb943bdaa2ce020c2eddd1cf 100644
+index 89c738cd44df12e6dd3eb37fc0cfbc050c142200..111460b5482ad1ad8331c3330f665a765cb03611 100644
 --- a/overlay/FrameworksResR1/res/values/config.xml
 +++ b/overlay/FrameworksResR1/res/values/config.xml
 @@ -4,16 +4,9 @@
@@ -492,7 +478,7 @@ index 89c738cd44df12e6dd3eb37fc0cfbc050c142200..ffb90d0c8c2258a7fb943bdaa2ce020c
      <!-- The motor runs from VIBR, whose steps between the vibrator's 2.0 and
           3.0 V limits are 2.0, 2.8 and 3.0 V; amplitude maps linearly onto that
           range and regulator-haptic picks the nearest step. These factors put
-@@ -26,150 +19,26 @@
+@@ -26,150 +19,28 @@
      <!-- The mainline kernel has no android_usb class; UsbDeviceManager follows the
           gadget through /sys/class/udc/<udc>/state instead. -->
      <bool name="config_enableUdcSysfsUsbStateUpdate">true</bool>
@@ -642,11 +628,11 @@ index 89c738cd44df12e6dd3eb37fc0cfbc050c142200..ffb90d0c8c2258a7fb943bdaa2ce020c
 -    <!-- Headphone volume warning, in media steps. Media has 30 steps (ro.config.media_vol_steps,
 -         audio/audio.mk), so the stock 10 would warn at a third of the range; 20 is the stock
 -         10 of 15 -->
--    <integer name="config_safe_media_volume_index">20</integer>
+     <integer name="config_safe_media_volume_index">20</integer>
 -    <!-- The camera access switch (quick settings and Settings > Privacy). The camera can't show
 -         a muting test pattern, so with access off the camera service doesn't open it at all and
 -         the turning camera stays parked, facing away: it can be seen not to film -->
--    <bool name="config_supportsCamToggle">true</bool>
+     <bool name="config_supportsCamToggle">true</bool>
 -    <!-- The screenshot's sound: haretic's, where AOSP plays the camera's shutter -->
 -    <string translatable="false" name="config_cameraShutterSound">/product/media/audio/ui/Screenshot.ogg</string>
 -
@@ -720,28 +706,19 @@ index 5b2903288119427bd978028e8c4ebe11b4c9715a..542c9cb3365a113369876a964720bd53
 +    <string name="quick_settings_tiles_default_split" translatable="false"></string>
  </resources>
 diff --git a/permissions/r1-hardware.xml b/permissions/r1-hardware.xml
-index 6ba2d5f140e7adcd06d4769c8be6892f04482e02..fcc66e78b3aab7d9c150f8038b0ab8e0d3a56282 100644
+index 6ba2d5f140e7adcd06d4769c8be6892f04482e02..d4622721c8506ddfd1b0b477b835493aa1f3c3d2 100644
 --- a/permissions/r1-hardware.xml
 +++ b/permissions/r1-hardware.xml
-@@ -1,8 +1,20 @@
+@@ -1,8 +1,11 @@
  <?xml version="1.0" encoding="utf-8"?>
  <!-- SPDX-License-Identifier: Apache-2.0 -->
  <permissions>
 -    <!-- No flash or torch LED, regardless of features inherited from the vendor image. -->
-+    <unavailable-feature name="android.hardware.camera" />
-+    <unavailable-feature name="android.hardware.camera.any" />
      <unavailable-feature name="android.hardware.camera.flash" />
 -    <!-- No magnetometer: the sensor list has only the ICM-42607 accelerometer and gyro -->
-+    <unavailable-feature name="android.hardware.camera.front" />
 +    <unavailable-feature name="android.hardware.camera.autofocus" />
-+    <unavailable-feature name="android.hardware.microphone" />
      <unavailable-feature name="android.hardware.sensor.compass" />
-+    <unavailable-feature name="android.hardware.sensor.gyroscope" />
-+    <unavailable-feature name="android.hardware.sensor.accelerometer" />
-+    <unavailable-feature name="android.hardware.wifi" />
 +    <unavailable-feature name="android.hardware.wifi.direct" />
-+    <unavailable-feature name="android.hardware.bluetooth" />
-+    <unavailable-feature name="android.hardware.bluetooth_le" />
 +    <unavailable-feature name="android.hardware.telephony" />
 +    <unavailable-feature name="android.hardware.telephony.gsm" />
 +    <unavailable-feature name="android.hardware.location.gps" />
@@ -764,14 +741,49 @@ index 0000000000000000000000000000000000000000..6beaa57d649340689cf96fffd398b6f9
 +        "Cromite", "OpenCamera", "AuroraStore", "DroidIfy",
 +    ],
 +}
+diff --git a/rootdir/ueventd.r1.rc b/rootdir/ueventd.r1.rc
+index 10650759c295143183a773eefaf4102c6cb6a3e8..a8998af446dfdb63622092d47b9b5c460d2cee34 100644
+--- a/rootdir/ueventd.r1.rc
++++ b/rootdir/ueventd.r1.rc
+@@ -17,12 +17,6 @@ parallel_restorecon_dir /sys/devices/virtual/block
+ # CONSYS Wi-Fi power switch (wmt_chrdev_wifi): written by the Wi-Fi HAL.
+ /dev/wmtWifi              0660   wifi       wifi
+ 
+-# Modem device nodes (modem/ueventd.r1-modem.rc).
+-import /vendor/etc/ueventd.r1-modem.rc
+-
+-# GPS device node (gnss/ueventd.r1-gnss.rc).
+-import /vendor/etc/ueventd.r1-gnss.rc
+-
+ # Video codec node (media/ueventd.r1-media.rc).
+ import /vendor/etc/ueventd.r1-media.rc
+ 
+diff --git a/sepolicy/file_contexts b/sepolicy/file_contexts
+index 2a2ca0f2e946b752e8f884ec22ba93979d80aaef..f59c5daf9888e2910e10f3d3b9cd15b2760f2109 100644
+--- a/sepolicy/file_contexts
++++ b/sepolicy/file_contexts
+@@ -30,3 +30,10 @@
+ /sys/devices/platform/soc/11016000\.i2c/i2c-5/5-0034/mt6370-charger\.[0-9]+\.auto/wakeup(/.*)? u:object_r:sysfs_wakeup:s0
+ /sys/devices/platform/soc/11016000\.i2c/i2c-5/5-0034/mt6370-charger\.[0-9]+\.auto/power_supply/mt6370-charger/wakeup[0-9]+(/.*)? u:object_r:sysfs_wakeup:s0
+ /sys/devices/platform/soc/1000d000\.pwrap/1000d000\.pwrap:pmic/mt6357-rtc/rtc/rtc[0-9]+/alarmtimer\.[0-9]+\.auto/wakeup(/.*)? u:object_r:sysfs_wakeup:s0
++
++# NV filesystem labels for fsck and read-only calibration consumers.
++/dev/block/by-name/nvdata                                   u:object_r:nvdata_device:s0
++/dev/block/by-name/nvcfg                                    u:object_r:nvcfg_block_device:s0
++/dev/block/by-name/protect1                                 u:object_r:protect1_block_device:s0
++/dev/block/by-name/protect2                                 u:object_r:protect2_block_device:s0
++/mnt/vendor/nvdata(/.*)?                                    u:object_r:nvdata_file:s0
 diff --git a/sepolicy/hal_audio_default.te b/sepolicy/hal_audio_default.te
-deleted file mode 100644
-index a559e372275795a6a745d4d765b732e9cc2dfbcd..0000000000000000000000000000000000000000
+index a559e372275795a6a745d4d765b732e9cc2dfbcd..2eb4de1a01c27728facf4f3d3db7029aab672a61 100644
 --- a/sepolicy/hal_audio_default.te
-+++ /dev/null
-@@ -1,2 +0,0 @@
--# The speaker gain the HAL adds to the samples (vendor.audio.mainline.speaker_boost.property)
--get_prop(hal_audio_default, r1_speaker_boost_prop)
++++ b/sepolicy/hal_audio_default.te
+@@ -1,2 +1,6 @@
+ # The speaker gain the HAL adds to the samples (vendor.audio.mainline.speaker_boost.property)
+ get_prop(hal_audio_default, r1_speaker_boost_prop)
++
++# Route properties used by the mainline audio HAL.
++vendor_internal_prop(vendor_r1_voice_prop)
++set_prop(hal_audio_default, vendor_r1_voice_prop)
 diff --git a/sepolicy/hal_usb_gadget_r1.te b/sepolicy/hal_usb_gadget_r1.te
 deleted file mode 100644
 index 38ced7499e5942c873872f5c2a8c1896faeb4537..0000000000000000000000000000000000000000
@@ -784,14 +796,15 @@ index 38ced7499e5942c873872f5c2a8c1896faeb4537..00000000000000000000000000000000
 -get_prop(hal_usb_gadget_default, r1_usbemu_prop)
 -set_prop(hal_usb_gadget_default, vendor_r1_usbemu_state_prop)
 diff --git a/sepolicy/property_contexts b/sepolicy/property_contexts
-index 4884796c02801380d0f94f611d5c5787c2e937b3..b3559d715f078ff3815f935a8697f95f5f74d5ef 100644
+index 4884796c02801380d0f94f611d5c5787c2e937b3..b91302893c970215bfec026c55083453268c06c5 100644
 --- a/sepolicy/property_contexts
 +++ b/sepolicy/property_contexts
-@@ -1,4 +1,3 @@
+@@ -1,4 +1,4 @@
  ro.vendor.display.primary_orientation u:object_r:vendor_primary_orientation_prop:s0 exact enum 0 90 180 270
  ro.vendor.r1.expdb.enabled u:object_r:vendor_r1_expdb_prop:s0 exact bool
  ro.vendor.drmfb.backlight_min u:object_r:vendor_drmfb_prop:s0 exact uint
 -vendor.r1.usbemu.state u:object_r:vendor_r1_usbemu_state_prop:s0 exact string
++vendor.r1.voice                 u:object_r:vendor_r1_voice_prop:s0
 diff --git a/sepolicy/r1_expdb.te b/sepolicy/r1_expdb.te
 index ad72dde51db44b157ceb11906111242430f7f902..f0e1a737b9268803b954bc52427e2d4a21978312 100644
 --- a/sepolicy/r1_expdb.te
@@ -868,14 +881,21 @@ index 34eed400e90548fee2c332722bb4c53265e0ceee..00000000000000000000000000000000
 -# and links the functions the helper made into its configuration
 -allow hal_usb_gadget_default r1_usbemu_configfs:dir r_dir_perms;
 -allow hal_usb_gadget_default r1_usbemu_configfs:file r_file_perms;
-diff --git a/sepolicy/set_bdaddr.te b/sepolicy/set_bdaddr.te
-deleted file mode 100644
-index f8c58c2a0857e4e9ff5095b7ac1b41df02f7046f..0000000000000000000000000000000000000000
---- a/sepolicy/set_bdaddr.te
-+++ /dev/null
-@@ -1,2 +0,0 @@
--# set_bdaddr.sh leaves serialno.* unquoted; the shell globs it against /.
--dontaudit set_bdaddr rootfs:dir r_dir_perms;
+diff --git a/sepolicy/storage.te b/sepolicy/storage.te
+index baf1c1850cb2aeda282f7283e88aaf8278c1d4fe..496e62dc5cc1463b479f368d9c7e74b2b966c99e 100644
+--- a/sepolicy/storage.te
++++ b/sepolicy/storage.te
+@@ -15,3 +15,10 @@ r_dir_file(fsck, sysfs_r1_mmc)
+ # UFS have none, so the platform policy doesn't let init change it. debugfs is only mounted on
+ # debug builds, as is the rule.
+ userdebug_or_eng(`allow init debugfs_mmc:file setattr;')
++
++# NV filesystem labels for fsck and read-only calibration consumers.
++type nvdata_device, dev_type;
++type nvcfg_block_device, dev_type;
++type protect1_block_device, dev_type;
++type protect2_block_device, dev_type;
++type nvdata_file, file_type;
 diff --git a/sepolicy/system_app.te b/sepolicy/system_app.te
 deleted file mode 100644
 index 567db4fc12731ba4f7c6f6d9d775ce43db67bbf7..0000000000000000000000000000000000000000
@@ -958,17 +978,17 @@ index 668b1c84c70c9ce0bb33911aac1c5e9fef88ba0f..00000000000000000000000000000000
 -r_dir_file(platform_app, sysfs_thermal)
 -allow platform_app proc_stat:file r_file_perms;
 diff --git a/sepolicy/system_ext/property_contexts b/sepolicy/system_ext/property_contexts
-index 4bfc25b7b1c0fc60a9d0908cf2369572493856f5..6e2061a15ed72942d67a47462ae45bdb6541f8e3 100644
+index 4bfc25b7b1c0fc60a9d0908cf2369572493856f5..98d7edaebf582f8053008e0c475879c0559f73cf 100644
 --- a/sepolicy/system_ext/property_contexts
 +++ b/sepolicy/system_ext/property_contexts
-@@ -1,33 +1 @@
+@@ -1,33 +1,4 @@
  sys.powerhal.held_hints u:object_r:powerhal_held_hints_prop:s0 exact string
 -# Kernel Tweaks: the choices, the start counter and the result (ktweaks/r1-ktweaks.sh)
 -persist.sys.r1.kt.      u:object_r:r1_ktweaks_prop:s0
 -sys.r1.kt.              u:object_r:r1_ktweaks_prop:s0
 -# The gain in dB the audio HAL adds to the speaker's samples (ktweaks/r1-ktweaks.sh sets it)
--sys.r1.speaker_boost    u:object_r:r1_speaker_boost_prop:s0 exact int
--sys.r1.speaker_tone     u:object_r:r1_speaker_boost_prop:s0 exact bool
+ sys.r1.speaker_boost    u:object_r:r1_speaker_boost_prop:s0 exact int
+ sys.r1.speaker_tone     u:object_r:r1_speaker_boost_prop:s0 exact bool
 -# Calls (ktweaks/r1-ktweaks.rc copies the Kernel Tweaks' choices): speech on, its rate, UE mode
 -sys.r1.call.audio       u:object_r:r1_call_prop:s0 exact bool
 -sys.r1.call.ports       u:object_r:r1_call_prop:s0 exact bool
@@ -978,7 +998,7 @@ index 4bfc25b7b1c0fc60a9d0908cf2369572493856f5..6e2061a15ed72942d67a47462ae45bdb
 -# Problem report: the page asks, the collector answers (problemreport/r1-problem-report.sh)
 -sys.r1.report.          u:object_r:r1_problem_report_prop:s0
 -# The camera module's resting position in degrees (camera HAL, the Performance app)
--persist.sys.r1.camera.park u:object_r:r1_camera_park_prop:s0 exact int
+ persist.sys.r1.camera.park u:object_r:r1_camera_park_prop:s0 exact int
 -# MediaTek's modem init checks for debuggerd, gone since Android split it up: its status is
 -# exported as adbd's and bugreport's are, for vendor processes to read it empty
 -init.svc.debuggerd u:object_r:init_service_status_prop:s0 exact string
@@ -1300,22 +1320,22 @@ index 3b6dd96e45832f3cd73e0c12cd6fe8f3901219ba..00000000000000000000000000000000
 -# Read only: app_neverallows.te forbids writes to sysfs.
 -r_dir_file(untrusted_app_all, sysfs_thermal)
 diff --git a/sepolicy/system_ext_public/property.te b/sepolicy/system_ext_public/property.te
-index 9fc603b1a363be34188228ddf1e478b2380b3a9b..63953582725d38246eed98e5c09055d4710ad173 100644
+index 9fc603b1a363be34188228ddf1e478b2380b3a9b..14be2a3aadd4a906076f38bae4bab00f51618797 100644
 --- a/sepolicy/system_ext_public/property.te
 +++ b/sepolicy/system_ext_public/property.te
-@@ -1,15 +1 @@
+@@ -1,15 +1,3 @@
 -# Hints the power HAL holds until they leave the list (comma separated): the CPU profile and
 -# games, picked by the Performance app (system_app).
  system_restricted_prop(powerhal_held_hints_prop)
 -# Where the camera module rests while closed (the Performance app's camera motor page, system_app),
 -# read by the camera HAL.
--system_public_prop(r1_camera_park_prop)
+ system_public_prop(r1_camera_park_prop)
 -# The USB device emulator's functions lent to the gadget HAL, and their id (sys.r1.usbemu.*):
 -# set by the emulator, read by the HAL, which links them after Android's
 -system_restricted_prop(r1_usbemu_prop)
 -# The speaker gain past the hardware's top, in dB (sys.r1.speaker_boost): set by the Kernel
 -# Tweaks' script, read by the audio HAL, which adds it to the samples.
--system_public_prop(r1_speaker_boost_prop)
+ system_public_prop(r1_speaker_boost_prop)
 -# The Kernel Tweaks' call settings (sys.r1.call.*): init copies them from persist.sys.r1.kt.call_*,
 -# the modem's speech daemon, the audio HAL and the UE mode helper read them.
 -system_public_prop(r1_call_prop)

@@ -10,7 +10,7 @@ import sys
 import tempfile
 from urllib.request import urlopen
 from power.test import stage as power_sources
-from preflight import PATCHES
+from preflight import PATCHES, WATCHDOG
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 HERE = Path(__file__).resolve().parent
@@ -89,6 +89,8 @@ def stage(root):
     wm.mkdir(parents=True)
     for name in files['sha256']:
         shutil.copyfile(ROOT/'.local/framework'/name, wm/name)
+    for name in WATCHDOG:
+        shutil.copyfile(HERE/'watchdog'/name, wm/name)
     power_sources(root/FRAMEWORK, False)
     for project, patches in PATCHES.items():
         work = root / project
@@ -102,6 +104,14 @@ def stage(root):
     protected = ('charging/', 'thermal/', 'power/', 'health/', 'keylayout/', 'idc/', 'rootdir/')
     for name in run('git', 'ls-tree', '-r', '--name-only', PINS[DEVICE]['revision'], cwd=repo).splitlines():
         if name.startswith(protected):
+            if name == 'rootdir/ueventd.r1.rc':
+                # Only remove the two imports whose products are absent.
+                original = run('git', 'show', PINS[DEVICE]['revision']+':'+name, cwd=repo)
+                start = original.index('# Modem device nodes')
+                end = original.index('# Video codec node', start)
+                check((device/name).read_text() == original[:start] + original[end:],
+                      'Unexpected device access rule change')
+                continue
             expected = run('git', 'rev-parse', PINS[DEVICE]['revision']+':'+name, cwd=repo)
             check(expected == run('git', 'hash-object', device/name, cwd=device), f'Changed input {name}')
     shutil.copyfile(APK, device/'primer/PrimerBook.apk')
@@ -135,6 +145,8 @@ def overlays(device, output):
 def package(output):
     files = {name: (HERE/name).read_bytes() for name in
              ['sources.json','primer.xml','audit_image.py','preflight.py','README.md'] + sum(PATCHES.values(), [])}
+    for name in WATCHDOG:
+        files['watchdog/'+name] = (HERE/'watchdog'/name).read_bytes()
     files['PrimerBook.apk'] = APK.read_bytes()
     for apk in output.glob('*.apk'):
         files['host-checks/'+apk.name] = apk.read_bytes()

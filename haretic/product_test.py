@@ -16,12 +16,16 @@ inherit-product = $(eval parents += $(1))
 include device/rabbit/r1/haretic_r1.mk
 include device/rabbit/r1/device.mk
 include device/rabbit/r1/charging/product.mk
+include device/rabbit/r1/connectivity/connectivity.mk
+include device/rabbit/r1/audio/audio.mk
+include device/rabbit/r1/camera/camera.mk
+include device/rabbit/r1/media/media.mk
 include build/make/target/product/base_system.mk
 all:
 	@echo $(PRODUCT_PACKAGES)
 	@echo $(parents)
 	@echo $(TARGET_HEALTH_HAL) $(TARGET_THERMAL_HAL) $(TARGET_SUPPORTS_SUSPEND) $(TARGET_POWER_HAL)
-	@echo $(TARGET_HOSTAPD_AND_WPA_SUPPLICANT_FORM) $(TARGET_BLUETOOTH_HAL) $(TARGET_SENSORS_HAL) $(TARGET_CAMERA_PROVIDER_HAL)
+	@echo $(TARGET_HOSTAPD_AND_WPA_SUPPLICANT_FORM) $(TARGET_BLUETOOTH_HAL) $(TARGET_SENSORS_HAL) $(TARGET_AUDIO_HAL)
 """
 
 
@@ -42,19 +46,23 @@ class Product(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         packages, parents, health, peripherals = result.stdout.splitlines()
         self.assertEqual(health, 'r1 linaro-libpm true perfmgr-lineage')
-        self.assertEqual(peripherals, 'none none none none')
+        self.assertEqual(peripherals, 'apex-mainline_common default-aidl mainline mainline')
         apps = set(packages.split())
         required = {'PrimerBook', 'SystemUI', 'FrameworksResR1', 'SystemUIR1', 'LineageSdkR1',
                     'android.hardware.boot-service.r1', 'android.hardware.health-service.r1',
-                    'r1-charging', 'r1-health-initial-ready', 'ManagedProvisioning', 'SettingsProvider'}
+                    'r1-charging', 'r1-health-initial-ready', 'ManagedProvisioning', 'SettingsProvider',
+                    'android.hardware.camera.provider-service.lineage', 'camera.libcamera', 'cameraserver',
+                    'WifiResR1', 'WifiNoSaeUpgradeR1', 'libwifi-hal-r1', 'android.hardware.wifi-service', 'r1-wifi-nvram', 'r1-bt-bdaddr',
+                    'com.android.bt', 'com.android.wifi', 'audioserver', 'libaaudio', 'wifi.rc', 'NetworkStack'}
         self.assertFalse(required - apps, required - apps)
         blocked = {'Settings','Launcher3QuickStep','OpenCamera','Cromite','AuroraStore','r1-wheeld',
                    'haretic-magisk-apk','Shell','com.android.adbd','R1Wheel','R1Performance','r1-expdb',
                    'DroidIfy','r1-selftest.sh','Trebuchet','Updater','HTMLViewer','DeviceAsWebcam',
-                   'R1WebDesk','sshd','cameraserver','webview','Provision'}
+                   'R1WebDesk','sshd','webview','Provision'}
         self.assertFalse(blocked & apps, blocked & apps)
-        self.assertIn('device/rabbit/r1/charging/product.mk', parents.split())
-        self.assertNotRegex(parents, 'full_base|common_full|camera/|connectivity/|modem/|gnss/|audio/')
+        for part in ['charging/product', 'audio/audio', 'camera/camera', 'connectivity/connectivity', 'media/media']:
+            self.assertIn(f'device/rabbit/r1/{part}.mk', parents.split())
+        self.assertNotRegex(parents, 'full_base|common_full|modem/|gnss/')
 
     def test_variant_and_options(self):
         for variant in ('eng', 'userdebug', ''):
@@ -67,19 +75,35 @@ class Product(unittest.TestCase):
         self.assertIn('Reinstall', self.evaluate(health='lineage_r1').stderr)
         self.assertIn('CONFIG_BATTERY', self.evaluate(soc='n').stderr)
 
+    def test_modules(self):
+        # Isolate BoardConfig from missing vendor trees while exercising its actual
+        # assignments after common has added every available module.
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ('device/mainline/common/BoardConfigMainlineCommon.mk',
+                         'vendor/rabbit/r1-pvr/BoardConfigPvr.mk'):
+                stub = Path(tmp)/name
+                stub.parent.mkdir(parents=True, exist_ok=True)
+                stub.write_text('BOARD_VENDOR_KERNEL_MODULES += x/wlan_drv_gen4m.ko x/r1-md-probe.ko x/btmtk_wmt.ko\n'
+                                if name.startswith('device/') else '')
+            output = subprocess.check_output(
+                ['make', '-rR', '-I', tmp, '-f', '-', 'all', 'R1_GPU=pvr', 'TARGET_PRODUCT=haretic_r1'],
+                cwd=ROOT, text=True, input='include device/rabbit/r1/BoardConfig.mk\n'
+                'all:\n\t@echo $(BOARD_VENDOR_KERNEL_MODULES)\n')
+            self.assertEqual(set(output.split()), {'x/wlan_drv_gen4m.ko', 'x/btmtk_wmt.ko'})
+
     def test_board_and_power(self):
         board = (DEVICE/'BoardConfig.mk').read_text()
         self.assertIn('BOARD_AVB_ENABLE := true', board)
         self.assertIn('TARGET_NO_BOOTLOADER := true', board)
         self.assertNotIn('--flags', board)
         self.assertNotIn('permissive', board)
-        self.assertNotIn('vendor.prop', board)
+        self.assertIn('vendor.prop', board)
         actions = ET.parse(DEVICE/'overlay/FrameworksResR1/res/values/config.xml')
         self.assertEqual([x.text for x in actions.findall("./string-array[@name='config_globalActionsList']/item")],
                          ['power','emergency'])
         features = ET.parse(DEVICE/'permissions/r1-hardware.xml')
         excluded = {x.get('name') for x in features.findall('unavailable-feature')}
-        self.assertTrue({'android.hardware.'+k for k in ['camera','camera.any','wifi','microphone','bluetooth']} <= excluded)
+        self.assertFalse({'android.hardware.'+k for k in ['camera','camera.any','wifi','microphone','bluetooth']} & excluded)
         self.assertNotIn('privileged:', (DEVICE/'primer/Android.bp').read_text())
 
 

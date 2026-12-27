@@ -1,0 +1,51 @@
+--- a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
++++ b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+@@ -388,6 +388,7 @@
+     private final Context mUiContext;
+     final ActivityThread mSystemThread;
+     H mH;
++    private PrimerWatchdog mPrimerWatchdog;
+     UiHandler mUiHandler;
+     ActivityManagerInternal mAmInternal;
+     UriGrantsManagerInternal mUgmInternal;
+@@ -1032,6 +1033,7 @@
+     public void initialize(IntentFirewall intentFirewall, PendingIntentController intentController,
+             ProcessStateController processStateController, Looper looper) {
+         mH = new H(looper);
++        mPrimerWatchdog = new PrimerWatchdog(this, mH);
+         mUiHandler = new UiHandler();
+         mIntentFirewall = intentFirewall;
+         final File systemDir = SystemServiceManager.ensureSystemDir();
+@@ -5767,6 +5769,7 @@
+ 
+         updateResumedAppTrace(r);
+         mLastResumedActivity = r;
++        mH.post(mPrimerWatchdog::refresh);
+ 
+         // Don't take focus when transient launching. We don't want the app to know anything
+         // until we've committed to the gesture. The focus will be transferred at the end of
+@@ -5797,6 +5800,7 @@
+     void wakeIfNeededLocked() {
+         if (!mSleeping) return;
+         mSleeping = false;
++        mH.post(mPrimerWatchdog::refresh);
+         try (var unused = mActivityStateUpdater.startBatchSession()) {
+             FrameworkStatsLog.write(FrameworkStatsLog.ACTIVITY_MANAGER_SLEEP_STATE_CHANGED,
+                     FrameworkStatsLog.ACTIVITY_MANAGER_SLEEP_STATE_CHANGED__STATE__AWAKE);
+@@ -5815,6 +5819,7 @@
+     void sleepIfNeededLocked() {
+         if (mRootWindowContainer.hasAwakeDisplay() || mSleeping) return;
+         mSleeping = true;
++        mH.post(mPrimerWatchdog::refresh);
+         try (var unused = mActivityStateUpdater.startBatchSession()) {
+             FrameworkStatsLog.write(FrameworkStatsLog.ACTIVITY_MANAGER_SLEEP_STATE_CHANGED,
+                     FrameworkStatsLog.ACTIVITY_MANAGER_SLEEP_STATE_CHANGED__STATE__ASLEEP);
+@@ -8240,7 +8245,8 @@
+         public void setDeviceOwnerUid(int uid) {
+             synchronized (mGlobalLock) {
+                 ActivityTaskManagerService.this.setDeviceOwnerUid(uid);
++                if (mPrimerWatchdog != null) mH.post(mPrimerWatchdog::refresh);
+             }
+         }
+ 
+         @Override

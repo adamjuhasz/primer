@@ -75,5 +75,10 @@
     "Device prebuilt kernel, DTB, DTBO and modules",
     "Vendor binaries and firmware for selected hardware features",
     "Remaining inherited platform projects follow upstream manifest refs. This is a partial source lock."
-  ]
+  ],
+  "kernelExperiment": {
+    "repository": "haretic/android-kernel-mt6765-rabbitr1",
+    "revision": "e42080cd962bd07dab4475663e35740c281505d6",
+    "archiveSha256": "4a4129cb894aed56e71de5c5fb0a8e0ca98716e7487ef05fdfab4da91c3855c1"
+  }
 }

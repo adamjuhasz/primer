@@ -25,6 +25,7 @@ class ImageTests(unittest.TestCase):
             "PRODUCT/etc/build.prop": "ro.product.build.type=user",
             "VENDOR/build.prop": "ro.vendor.build.type=user",
             gate.PRIMER: b"fixture",
+            **{f"VENDOR/lib/modules/{m}": b"fixture" for m in gate.REQUIRED_MODULES},
         }
 
     def audit(self, *paths):
@@ -43,6 +44,20 @@ class ImageTests(unittest.TestCase):
             self.audit()
         self.audit(path)
 
+    def test_modules(self):
+        self.assertTrue({'wlan_drv_gen4m.ko', 'btmtk_wmt.ko', 'crc8.ko'} <= set(gate.REQUIRED_MODULES))
+        for service in ('cameraserver', 'wpa_supplicant', 'hostapd'):
+            self.files[f'SYSTEM/bin/{service}'] = b'fixture'
+        self.audit()
+        for path in ('VENDOR/lib/modules/wlan.ko', 'VENDOR/lib/modules/r1-md-probe.ko', 'VENDOR_DLKM/lib/modules/md.ko.zst',
+                     'BOOT/RAMDISK/lib/modules/extra.ko.xz'):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                self.files[path] = b'fixture'
+                try:
+                    self.audit()
+                finally:
+                    del self.files[path]
+
     def test_missing_evidence(self):
         for name in list(self.files):
             with self.subTest(name=name), self.assertRaises((KeyError, ValueError)):
@@ -57,7 +72,7 @@ class ImageTests(unittest.TestCase):
                      "VENDOR/app/Browser2.apk", "SYSTEM/bin/su", "RECOVERY/RAMDISK/adb_keys",
                      "VENDOR_BOOT/RAMDISK/sbin/adbd", "SYSTEM/bin/r1-wheeld",
                      "SYSTEM/apex/com.android.adbd.apex", "SYSTEM/apex/com.android.adbd@123.capex",
-                     "PRODUCT/app/AuroraStore/AuroraStore.apk", "SYSTEM/bin/cameraserver",
+                     "PRODUCT/app/AuroraStore/AuroraStore.apk",
                      "SYSTEM/app/HTMLViewer/HTMLViewer.apk", "SYSTEM/app/OpenCamera/OpenCamera.apk",
                      "DATA/app/../app/Extra.apk"):
             with self.subTest(path=path), self.assertRaises(ValueError):

@@ -31,6 +31,8 @@ run_task() {
       android/gradlew -p android --offline :app:assembleAppliance :app:assembleLab :app:lintAppliance :app:lintLab
       python3 -u haretic/build.py
       if [[ "$1" == test-haretic ]]; then
+        python3 haretic/test_components.py
+        python3 haretic/watchdog/test.py
         python3 haretic/power/test.py
         python3 haretic/platform_test.py
         python3 haretic/framework/test.py .local/framework
@@ -64,7 +66,7 @@ main() {
   rc=${PIPESTATUS[0]}
   selected=''
   case "${SERIAL:-}" in
-    emulator-557[02468]|emulator-558[02468]|emulator-5590) selected="$SERIAL" ;;
+    emulator-557[02468]|emulator-558[02468]|emulator-559[0246]) selected="$SERIAL" ;;
   esac
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$stamp" "$commit" "$1" "$rc" "$log" "$selected" >>.local/history.tsv
   exit "$rc"
