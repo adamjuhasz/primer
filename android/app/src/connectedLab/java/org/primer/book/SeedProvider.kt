@@ -58,6 +58,10 @@ class SeedProvider : ContentProvider() {
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
                        selectionArgs: Array<out String>?, sortOrder: String?): MatrixCursor {
+        if (uri.lastPathSegment == "timing") {
+            checkCaller(uri, "timing")
+            return MatrixCursor(arrayOf("timing")).apply { addRow(arrayOf(app.timing())) }
+        }
         if (uri.lastPathSegment == "screening") {
             checkCaller(uri, "screening")
             return MatrixCursor(arrayOf("checks")).apply { addRow(arrayOf(app.details())) }

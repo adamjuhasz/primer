@@ -124,6 +124,9 @@ def inspect(apk, fault=False, connected=False):
             require(all(marker in dex for marker in
                         (b"org.primer.book.setup", b"AndroidKeyStore", b"AES/GCM/NoPadding")),
                     "Missing connected features")
+            require(not any(marker in dex for marker in
+                            (b"objects: array of up to", b"tight bounding box", b"Candidate to evaluate and locate")),
+                    "Deferred annotation prompt in connected reader")
             # Each short ASCII DEX string has a one-byte length and a NUL terminator.
             for literal in (b"https://openrouter.ai/api/v1", b"black-forest-labs/flux-3-image-klein",
                             b"deepseek/deepseek-v4.1-flash-1214"):

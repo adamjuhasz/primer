@@ -9,7 +9,11 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 class ConnectedApplication : StockApplication(), ReaderLibrary {
-    private val cache by lazy { MapleBook(noBackupFilesDir, ::convert) }
+    @Volatile private var lastTurn: TurnTiming? = null
+    private val cache by lazy {
+        MapleBook.measured(noBackupFilesDir, ::convert) { lastTurn?.mark("$state-$it") }
+    }
+    fun timing() = lastTurn?.summary() ?: "idle"
     private fun convert(bytes: ByteArray) = normalize(bytes)
     private val vault by lazy { Vault(noBackupFilesDir) }
     private val worker = Executors.newSingleThreadExecutor()
@@ -27,7 +31,8 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
             override val limit = archive.limit
             override val pageCount get() = maxOf(1, archive.count)
             override fun page(index: Int) = if (archive.count == 0) illustrate(0) else archive.page(index)
-            override fun label(page: Int, x: Float, y: Float) = archive.label(page, x, y)
+            override fun markFrame(page: Int, stage: String) =
+                lastTurn?.takeIf { it.page == page }?.mark(stage) ?: false
             override fun requestNext(expected: Int, done: (Boolean) -> Unit) =
                 expected == archive.count && expected in 1 until limit && submit(expected, done)
         }
@@ -62,12 +67,19 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
 
     private fun submit(page: Int, done: (Boolean) -> Unit): Boolean {
         if (!running.compareAndSet(false, true)) return false
+        val timing = TurnTiming(page)
+        lastTurn = timing
         state = "starting"
         worker.execute {
             var success = false
             try {
+                timing.mark("worker")
                 check(vault.saved())
-                cache.advance(page, vault::load, ::lockedAndAwake) { state = it }
+                cache.advance(page, vault::load, ::lockedAndAwake) {
+                    state = it
+                    timing.mark(it)
+                }
+                timing.mark("ready")
                 state = "complete"
                 success = true
             } catch (e: CatalogUnavailable) {
@@ -76,6 +88,7 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
                 state = "stopped-$state"
             } finally {
                 main.post {
+                    timing.mark("main")
                     running.set(false)
                     done(success)
                 }

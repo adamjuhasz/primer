@@ -78,7 +78,7 @@ private object Storage {
 /** Optional extension. Offline editions continue to use the original reducer unchanged. */
 internal interface GrowingStory : PageSource {
     val limit: Int
-    fun label(page: Int, x: Float, y: Float): String?
+    fun markFrame(page: Int, stage: String): Boolean
     fun requestNext(expected: Int, done: (Boolean) -> Unit): Boolean
 }
 
@@ -87,7 +87,7 @@ class BookActivity : Activity() {
     private var nextTapAt = 0L
     private var turn = 0L
 
-    internal fun pageTap(x: Float, y: Float) {
+    internal fun pageTap() {
         val source = book as? GrowingStory ?: return act(Event.Tap)
         val now = SystemClock.elapsedRealtime()
         if (!canRead || waiting || !reader.ready || reader.mode != Mode.PAGE ||
@@ -95,7 +95,6 @@ class BookActivity : Activity() {
         nextTapAt = now + 2000L
         val page = reader.index
         val token = ++turn
-        val label = source.label(page, x, y)
         if (page + 1 == source.pageCount && source.pageCount < source.limit) {
             waiting = true
             if (source.requestNext(page + 1) { success ->
@@ -104,22 +103,15 @@ class BookActivity : Activity() {
                     surface.setWaiting(false)
                     if (token == turn && reader.visible && canRead && reader.index == page && hasWindowFocus()) {
                         if (success) act(Event.Tap)
-                        else surface.showLabel("Paused", 240f, 320f)
+                        else surface.showPaused()
                     }
                 }
             }) {
                 surface.setWaiting(true)
-                if (label != null) surface.showLabel(label, x, y)
             } else waiting = false
             return
         }
-        if (label == null) act(Event.Tap)
-        else {
-            surface.showLabel(label, x, y)
-            main.postDelayed({
-                if (token == turn && reader.index == page && !isDestroyed && hasWindowFocus()) act(Event.Tap)
-            }, 950L)
-        }
+        act(Event.Tap)
     }
 
     private lateinit var surface: PageView
@@ -317,6 +309,7 @@ class BookActivity : Activity() {
             for (page in missing) {
                 if (ticket != generation) break
                 val start = SystemClock.elapsedRealtimeNanos()
+                if (page == index) (current as? GrowingStory)?.markFrame(page, "decode")
                 val result = try { section("Primer.decode") { bitmap(current.page(page)) } }
                     catch (e: Exception) { Edition.fault(e); null }
                 Edition.trace("decode page=$page queued=$enqueued start=$start end=${SystemClock.elapsedRealtimeNanos()}")
@@ -338,6 +331,13 @@ class BookActivity : Activity() {
 
     private fun present(index: Int, image: Bitmap) {
         reader = reader.reduce(Event.DecodeSucceeded(index))
+        val source = book as? GrowingStory
+        if (source?.markFrame(index, "present") == true && surface.isHardwareAccelerated) {
+            val ticket = generation
+            surface.viewTreeObserver.registerFrameCommitCallback {
+                if (generation == ticket && reader.index == index) source.markFrame(index, "commit")
+            }
+        }
         surface.show(image, Mode.PAGE)
     }
 
@@ -347,6 +347,7 @@ class BookActivity : Activity() {
         if (inputAt != 0L && (reader.mode == Mode.END || reader.mode == Mode.PAGE)) {
             Storage.save(position, checkNotNull(book), reader.index)
         }
+        if (reader.mode == Mode.PAGE) (book as? GrowingStory)?.markFrame(reader.index, "drawn")
         lastDrawNanos = SystemClock.elapsedRealtimeNanos()
         draws++
         Edition.trace("draw mode=${reader.mode} page=${reader.index} count=${reader.count} bytes=$cachedBytes queue=$queued ns=$lastDrawNanos input=$inputAt")

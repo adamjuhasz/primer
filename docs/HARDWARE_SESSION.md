@@ -181,3 +181,33 @@ REAL_R1 · Same verified user 0 Haretic 20261222 R1, USB transport 115. Each sup
 - Maple test. A privileged start produced one screened seed at USD 0.008097. Tapping (168,534) in the star box showed “Star” immediately. The first text plan stopped before drawing, with no usable scene. The exact provider failure was not retained. Counted the full USD 0.0015 reservation. Updated the app to recover text-only failures with a local beat without reissuing the request. The second page used that fallback. A second tap during animation did not buy a duplicate. The third beat was selected by DeepSeek. See maple-job.log, maple-turn.log and maple{2,3}-turn.log.
 - Replay test. All three page captures matched in reverse, a second tap sent at 0.814 s was ignored and remained unqueued, and a later tap advanced. Locked Home reopened on the same frame with the ledger unchanged at USD 0.025842. See maple-replay.log. The install of the latest writer preserved all three cached frames, checked again before advancing.
 - Final installed connectedLab SHA-256 824b4731f8dc57fb660b472319d1b56179afbbd186c24a417e1565d18b6d01b9. With low effort and one sentence, DeepSeek chose “Maple tucks the tiny golden star into a soft acorn cup”. FLUX used page three as its input. Page four kept the mossy log and added the cup. Its observed box was [153,435,240,474]. The turn took 11.57 s including harness and polling overhead. The journal showed 4/6, no pending reservations, USD 0.034068 including the earlier lost plan. Two pages left unrequested. No invoice reconciliation. See caption-install.log and maple4-turn.log. This run is for supervised adult testing.
+
+## 2026-12-27 UTC · Maple page five without object labeling
+
+REAL_R1 · Haretic 20261222, USB 115, user 0. The supervised owner update via `.local/r1-session/rebuild.sh before-timing` saved the prior 824b4731… APK as before-timing.apk, temporarily removed the test admin, installed the signed update in place and restored owner, LOCKED and BookActivity focus. Verified installed SHA-256 963e46920b18251fa94b07db0b3c817a1e09248f41c3498f346ce033b07b6cc6. The prior four pages remained readable. No firmware changes or new credential provisioning.
+
+Page four's 11.575 s was a Mac stopwatch around USB checks, input, screenshots and polling with 1.1 s sleeps. No component timings exist for it. The new reader measures monotonic offsets from submission of an accepted page request to Android frame commit. This excludes the test harness and does not measure the physical panel.
+
+The first tap for page five stopped in the writing stage after 1,303.336 ms. Startup took 10.837 ms, the DeepSeek price check 308.963 ms and the writing stage 983.536 ms, including 942.690 ms for HTTP. A response arrived but did not yield a usable plan. The exact validation failure is unknown. No image request went out on this tap. The next tap counted the full USD 0.0015 text reservation and used an unused local continuation without reissuing the text request.
+
+| Second tap through frame submission | Elapsed ms |
+| --- | ---: |
+| Worker startup, checks and local fallback | 29.956 |
+| DeepSeek price check | 98.949 |
+| FLUX price check | 95.991 |
+| FLUX reservation and payload preparation with page four | 51.962 |
+| Open connection and write body | 4.459 |
+| Wait for FLUX HTTP status | 6,978.429 |
+| Read response body | 52.109 |
+| Validate response, save raw image and receipt | 105.362 |
+| Normalize to 480×640 and save JPEG | 60.553 |
+| DeepSeek safety and continuity screen including receipt | 684.634 |
+| Validate and publish page | 2.661 |
+| Main thread and decoder scheduling | 4.306 |
+| Decode through presentation callback | 16.169 |
+| Draw and frame commit | 10.889 |
+| **Total** | **8,196.429** |
+
+FLUX accounted for 7,192.321 ms. The HTTP wait includes transport, queueing and service work. No server-side breakdown is available. No object labels were requested or displayed. The two attempts took 9,499.765 ms of app time combined, excluding time between taps. This is one fallback turn, so it cannot establish an average or a speedup over page four.
+
+PASS on resumed page five. Checked the 480×640 capture and the archive status, 5/6 pages, no pending charge, USD 0.043636 conservatively recorded. One page left for the owner. Private evidence under .local/r1-session/ includes timing-install.log, timing-turn.log, timing-resume.log and maple-5.png.

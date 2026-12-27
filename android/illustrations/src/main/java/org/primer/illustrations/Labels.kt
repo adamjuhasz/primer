@@ -4,6 +4,12 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 
+data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+    init { require(left in 0 until right && top in 0 until bottom && right <= 1000 && bottom <= 1000) }
+    fun pixels() = listOf(left * 480 / 1000, top * 640 / 1000,
+        (right * 480 + 999) / 1000, (bottom * 640 + 999) / 1000)
+}
+
 data class Hotspot(val label: String, val box: Box) {
     internal val pixels = box.pixels()
 }

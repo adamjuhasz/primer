@@ -10,6 +10,15 @@ import java.util.Base64
 class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
                 private val vision: Vision = Vision(), private val router: Router = Router(),
                 private val writer: NextScene = NextScene()) {
+    companion object {
+        fun measured(parent: File, convert: (ByteArray) -> ByteArray, mark: (String) -> Unit): MapleBook {
+            val transport = { path: String, body: ByteArray?, key: String? ->
+                timedRequest(path, body, key, mark)
+            }
+            return MapleBook(parent, convert, Vision(transport), Router(transport), NextScene(transport))
+        }
+    }
+
     private val dir = File(parent, "maple-star-v1").apply { check(isDirectory || mkdir()) }
     private val storage = Book(dir)
     private data class Page(val scene: String, val image: ByteArray, val verdict: Verdict)
@@ -31,12 +40,7 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
     val count get() = pages.size
     val limit get() = PAGE_LIMIT
     fun page(n: Int): ByteArray = pages[n].image.copyOf()
-    fun label(n: Int, x: Float, y: Float) = pages.getOrNull(n)?.let { identify(it.verdict.hotspots, x, y) }
-    fun details() = pages.mapIndexed { index, page ->
-        "${index + 1}=${page.scene} " + page.verdict.hotspots.joinToString(" ") {
-            it.label + it.pixels.joinToString(",", "[", "]")
-        }
-    }.joinToString(" | ")
+    fun details() = pages.mapIndexed { index, page -> "${index + 1}=${page.scene}" }.joinToString(" | ")
 
     private fun load(n: Int): Page? {
         val record = file(n, "review")
@@ -47,7 +51,7 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         validate(jpeg)
         val (proof, json) = record.read(4096).decodeToString().split('\n', limit = 2)
         require(proof == digest("$n|$scene|$json", jpeg))
-        val verdict = Verdict.parse(json)
+        val verdict = Verdict.parse(json, legacy = true)
         return if (verdict.safe) Page(scene, jpeg, verdict) else null
     }
 
@@ -146,6 +150,7 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
                 cost
             }
         }
+        progress("normalize")
         if (Files.notExists(page.toPath())) {
             val jpeg = convert(raw.read(8 * 1024 * 1024))
             validate(jpeg)
@@ -153,7 +158,7 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         }
         val jpeg = page.read(Book.MAX_PAGE)
         validate(jpeg)
-        progress("labeling")
+        progress("screening")
         paid(n, "inspect", ready) {
             val review = vision.inspect(key(), n, jpeg, anchor, scene)
             val json = review.verdict.encode()
@@ -162,6 +167,7 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
             review.micros
         }
         // Unsafe pages stay in the private archive, never a redraw or automatic retry.
+        progress("publish")
         val accepted = load(n) ?: error("Withheld illustration")
         pages = pages + accepted
     }

@@ -21,8 +21,7 @@ class MapleBookTest {
     }
     private fun data(n: Int) = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(images[n])
     private val actions = listOf("discovers", "carries", "finds", "offers", "lifts", "hugs")
-    private val good = Verdict(true, true, true, true, Box(100,100,800,900),
-        listOf(Hotspot("Star", Box(300,300,400,400))))
+    private val good = Verdict(true, true, true, true)
     private var review: (Int) -> Verdict = { good }
     private val calls = mutableListOf<String>()
     private val prompts = mutableListOf<String>()
@@ -84,11 +83,10 @@ class MapleBookTest {
     private fun MapleBook.next(index: Int = count) = advance(index, { "fake" }, { true }, {})
     private fun fails(block: () -> Unit) = assertThrows(Exception::class.java) { block() }
 
-    @Test fun onePagePerRequestUsesPreviousImageAndFirstReviewAnchorAndRestoresAllLabelsOffline() {
+    @Test fun onePagePerRequestUsesPreviousImageAndFirstReviewAnchorAndRestoresPagesOffline() {
         val book = open()
         review = { n ->
             assertEquals(n, book.count)
-            assertNull(book.label(n, 150f, 200f))
             assertEquals(n, open().count)
             if (n == 0) good.copy(consistent = false) else good
         }
@@ -110,9 +108,6 @@ class MapleBookTest {
         repeat(6) { n ->
             reopened.page(n).fill(0)
             assertArrayEquals(images[n], reopened.page(n))
-            assertEquals("Star", reopened.label(n, 150f, 200f))
-            assertEquals("Bear", reopened.label(n, 80f, 100f))
-            assertNull(reopened.label(n, 470f, 600f))
         }
         fails { reopened.next() }
         assertEquals(listOf("draw", "inspect") + List(5) { listOf("plan", "draw", "inspect") }.flatten(), calls)
@@ -125,7 +120,6 @@ class MapleBookTest {
         val book = open()
         assertEquals("pages=1/6 pending=false spendMicros=16205", book.status())
         assertArrayEquals(images[0], book.page(0))
-        assertNull(book.label(1, 150f, 200f))
         fails { book.page(1) }
         assertEquals(listOf("draw", "inspect", "plan", "draw", "inspect"), calls)
     }
@@ -157,7 +151,7 @@ class MapleBookTest {
 
     @Test fun losingReadinessBetweenStagesPreservesThePlanAndDrawing() {
         open().next()
-        for (stop in listOf("drawing", "labeling")) {
+        for (stop in listOf("drawing", "screening")) {
             var ready = true
             fails { open().advance(1, { "fake" }, { ready }, { if (it == stop) ready = false }) }
             assertEquals(1, open().count)

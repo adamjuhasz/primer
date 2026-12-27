@@ -21,7 +21,7 @@ class VisionTest {
     private val model = "deepseek/deepseek-v4.1-flash-1214"
     private val endpoint = """{"tag":"deepinfra/fp8","pricing":{"prompt":"0.000000098","completion":"0.000000294","input_cache_read":"0.00000001","discount":0}}"""
     private val catalog = """{"data":{"id":"$model","architecture":{"input_modalities":["text","image"]},"endpoints":[{"tag":"other"},$endpoint]}}"""
-    private val good = """{"safe":true,"consistent":true,"scene":true,"framed":true,"bear":[101,201,801,901],"objects":[]}"""
+    private val good = """{"safe":true,"consistent":true,"scene":true,"framed":true}"""
 
     private fun response(verdict: String = good, cost: String = "0.00010001"): String =
         """{"model":"$model","provider":"DeepInfra","choices":[{"finish_reason":"stop","message":{"content":${JsonPrimitive(verdict)},"refusal":null}}],"usage":{"is_byok":false,"cost":$cost}}"""
@@ -59,7 +59,7 @@ class VisionTest {
                 assertFalse(requireNotNull(body).decodeToString().contains("fake-secret!"))
                 val request = body.json()
                 assertEquals(model, request["model"].asString)
-                assertEquals(768, request["max_tokens"].asInt)
+                assertEquals(96, request["max_tokens"].asInt)
                 assertEquals(0, request["temperature"].asInt)
                 assertFalse(request["reasoning"].asJsonObject["enabled"].asBoolean)
                 assertEquals("json_object", request["response_format"].asJsonObject["type"].asString)
@@ -72,7 +72,12 @@ class VisionTest {
                 val message = request["messages"].asJsonArray.single().asJsonObject
                 assertEquals("user", message["role"].asString)
                 val parts = message["content"].asJsonArray.map { it.asJsonObject }
-                assertTrue(parts.first()["text"].asString.contains(maplePrompt(SEED)))
+                val prompt = parts.mapNotNull { it["text"]?.asString }.joinToString("\n")
+                assertTrue(prompt.contains(maplePrompt(SEED)))
+                for (field in listOf("safe:", "consistent:", "scene:", "framed:")) assertTrue(prompt.contains(field))
+                for (word in listOf("bounding", "locate", "coordinate", "objects:", "label", "bear:")) {
+                    assertFalse(prompt.contains(word, ignoreCase = true))
+                }
                 assertEquals("image_url", parts.last()["type"].asString)
                 val urls = parts.filter { it["type"].asString == "image_url" }.map { it["image_url"].asJsonObject["url"].asString }
                 assertEquals(listOfNotNull(anchor, candidate).map {
@@ -90,7 +95,7 @@ class VisionTest {
     @Test fun badInputNeverReachesTransport() {
         val vision = Vision { _, _, _ -> throw AssertionError("unexpected paid request") }
         fails { vision.inspect("fake", -1, candidate, null) }
-        fails { vision.inspect("fake", story.size, candidate, null) }
+        fails { vision.inspect("fake", PAGE_LIMIT, candidate, null) }
         fails { vision.inspect("fake", 1, candidate.copyOf(40), reference) }
         fails { vision.inspect("fake", 1, candidate, byteArrayOf()) }
     }
@@ -125,7 +130,6 @@ class VisionTest {
         assertNull(correction(good.replace("true", "false")))
         assertNull(correction(good.replaceFirst("true", "false")))
         assertEquals(Refinement.BEAR, correction(good.replace("\"consistent\":true", "\"consistent\":false")))
-        assertEquals(Refinement.BEAR, correction(good.replace("[101,201,801,901]", "null")))
         assertEquals(Refinement.SCENE, correction(good.replace("\"scene\":true", "\"scene\":false")))
         assertEquals(Refinement.FRAME, correction(good.replace("\"framed\":true", "\"framed\":false")))
     }
@@ -142,14 +146,22 @@ class VisionTest {
         )) fails { inspect(response(bad)) }
     }
 
-    @Test fun boundingBoxesUseOutwardRoundingAndRejectInvalidCoordinates() {
-        assertEquals(listOf(48, 128, 385, 577), Verdict.parse(good).bear!!.pixels())
-        assertEquals(listOf(0, 0, 480, 640), Box(0, 0, 1000, 1000).pixels())
-        assertEquals(listOf(479, 639, 480, 640), Box(999, 999, 1000, 1000).pixels())
-        for (bad in listOf(
-            "[]", "{}", "[1,2,3]", "[1,2,3,4,5]", "[-1,2,3,4]", "[1,2,1001,4]", "[1,2,3,1001]",
-            "[1,2,1,4]", "[1,2,3,2]", "[3,2,1,4]", "[1,4,3,2]", "[1.0,2,3,4]", "[1,2,3,4e0]",
-            "[\"1\",2,3,4]", "[true,2,3,4]", "[null,2,3,4]"
-        )) fails { Verdict.parse(good.replace("[101,201,801,901]", bad)) }
+    @Test fun archivedReviewsDecodeLocallyWithoutAnnotationsOrNewProviderCalls() {
+        val old = good.dropLast(1) + ""","bear":[101,201,801,901],"objects":[{"label":"Star","box":[1,2,3,4]}]}"""
+        val noBear = good.dropLast(1) + ""","bear":null,"objects":[]}"""
+        for (stored in listOf(good, old, noBear)) {
+            val verdict = Verdict.parse(stored, legacy = true)
+            assertEquals(good, verdict.encode())
+            assertNull(verdict.correction)
+            assertFalse(Verdict.parse(stored.replaceFirst("true", "false"), legacy = true).safe)
+        }
+        for (extra in listOf(old, noBear)) fails { inspect(response(extra)) }
+        for (invalid in listOf(
+            good.dropLast(1) + ""","bear":null}""",
+            good.dropLast(1) + ""","objects":[]}""",
+            old.dropLast(1) + ""","comment":"untrusted"}""",
+            old.replaceFirst("true", "null"),
+            old.replaceFirst("true", "\"true\"")
+        )) fails { Verdict.parse(invalid, legacy = true) }
     }
 }

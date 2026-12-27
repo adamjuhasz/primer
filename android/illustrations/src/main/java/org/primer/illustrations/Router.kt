@@ -35,7 +35,12 @@ internal fun bounded(input: InputStream, limit: Int): ByteArray {
 
 class CatalogUnavailable(val status: Int) : java.io.IOException()
 
-internal fun request(path: String, body: ByteArray?, key: String?): ByteArray {
+internal fun request(path: String, body: ByteArray?, key: String?) =
+    timedRequest(path, body, key) {}
+
+/** Marker names only. Never forward URLs, headers, keys, prompts, images or response content. */
+internal fun timedRequest(path: String, body: ByteArray?, key: String?, mark: (String) -> Unit): ByteArray {
+    mark("start")
     require(path.startsWith('/'))
     val conn = URL("https://openrouter.ai/api/v1$path").openConnection() as HttpsURLConnection
     val timer = deadlines.schedule({ conn.disconnect() }, if (body == null) 35 else 165, TimeUnit.SECONDS)
@@ -51,6 +56,7 @@ internal fun request(path: String, body: ByteArray?, key: String?): ByteArray {
             conn.setRequestProperty("Authorization", "Bearer ${requireNotNull(key)}")
             conn.setRequestProperty("Content-Type", "application/json")
             conn.outputStream.use { it.write(body) }
+            mark("sent")
         }
         val limit = when {
             path == "/chat/completions" -> 64 * 1024
@@ -58,9 +64,10 @@ internal fun request(path: String, body: ByteArray?, key: String?): ByteArray {
             else -> MAX_BODY
         }
         val status = conn.responseCode
+        mark("headers")
         if (status != 200) throw CatalogUnavailable(status)
         require(conn.contentLengthLong <= limit)
-        return conn.inputStream.use { bounded(it, limit) }
+        return conn.inputStream.use { bounded(it, limit) }.also { mark("body") }
     } finally {
         timer.cancel(false)
         conn.disconnect()

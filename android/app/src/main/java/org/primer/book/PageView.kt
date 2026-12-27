@@ -19,28 +19,18 @@ internal class PageView(private val host: BookActivity) : View(host) {
     internal val dimensions get() = image?.let { it.width to it.height }
     private var image: Bitmap? = null
     private var mode = Mode.BOOT
-    private var clickX = 240f
-    private var clickY = 320f
     private var waiting = false
     private var cloud: PixelCloud? = null
     private var cloudStarted = 0L
     private var cloudDeadline = 0L
     private var framePending = false
-    private var label = ""
-    private var labelX = 0f
-    private var labelY = 0f
-    private var bubbleX = 0f
-    private var bubbleY = 0f
-    private var bubbleHalf = 0f
-    private var baseline = 0f
-    private val lettering = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        textSize = 32f
-    }
-    private val dismissLabel = Runnable {
-        label = ""
+    private var paused = false
+    private val clearPause = Runnable { paused = false; invalidate() }
+    fun showPaused() {
+        removeCallbacks(clearPause)
+        paused = true
         invalidate()
+        postDelayed(clearPause, 1500L)
     }
     private val startCloud = Runnable {
         val page = image
@@ -66,7 +56,7 @@ internal class PageView(private val host: BookActivity) : View(host) {
         if (waiting && !visiblePage()) return
         this.waiting = waiting
         if (waiting) {
-            hideLabel()
+            paused = false
             cloudDeadline = SystemClock.uptimeMillis() + 24_500L
             postDelayed(stopCloud, 24_500L)
             if (ValueAnimator.areAnimatorsEnabled()) postDelayed(startCloud, 150L)
@@ -82,38 +72,10 @@ internal class PageView(private val host: BookActivity) : View(host) {
         }
     }
 
-    fun showLabel(label: String, x: Float, y: Float) {
-        if (!visiblePage() || label.isBlank() || !x.isFinite() || !y.isFinite()) return
-        val scale = max(width / 480f, height / 640f)
-        if (scale <= 0f) return
-        val roomX = width / (2f * scale) - 10f
-        val roomY = height / (2f * scale) - 10f
-        if (roomX < 38f || roomY < 64f) return
-        removeCallbacks(dismissLabel)
-        this.label = label
-        labelX = x
-        labelY = y
-        lettering.textScaleX = 1f
-        val length = lettering.measureText(label)
-        lettering.textScaleX = min(1f, (2f * roomX - 42f) / max(length, 1f))
-        bubbleHalf = min(roomX, max(38f, length * lettering.textScaleX / 2f + 21f))
-        bubbleX = x.coerceIn(240f - (roomX - bubbleHalf), 240f + (roomX - bubbleHalf))
-        val above = y - 88f >= 320f - roomY
-        bubbleY = (if (above) y - 58f else y + 58f).coerceIn(349f - roomY, 291f + roomY)
-        baseline = bubbleY - (lettering.ascent() + lettering.descent()) / 2f
-        invalidate()
-        postDelayed(dismissLabel, if (waiting) 1200L else 1800L)
-    }
-
-    private fun hideLabel() {
-        if (label.isEmpty()) return
-        removeCallbacks(dismissLabel)
-        dismissLabel.run()
-    }
-
     private fun clearEffects() {
         setWaiting(false)
-        hideLabel()
+        removeCallbacks(clearPause)
+        if (paused) clearPause.run()
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
@@ -156,12 +118,7 @@ internal class PageView(private val host: BookActivity) : View(host) {
                 if (event.pointerCount != 1 || hypot(event.x - x0, event.y - y0) > slop || obscured
                 ) pointer.reject()
                 if (event.actionMasked == MotionEvent.ACTION_UP && pointer.up(event.getPointerId(0))) {
-                    val scale = max(width / 480f, height / 640f)
-                    if (scale > 0 && event.x.isFinite() && event.y.isFinite()) {
-                        clickX = (240f + (event.x - width / 2f) / scale).coerceIn(0f, 480f)
-                        clickY = (320f + (event.y - height / 2f) / scale).coerceIn(0f, 640f)
-                        performClick()
-                    }
+                    performClick()
                 }
             }
         }
@@ -169,12 +126,8 @@ internal class PageView(private val host: BookActivity) : View(host) {
     }
 
     override fun performClick(): Boolean {
-        val x = clickX
-        val y = clickY
-        clickX = 240f
-        clickY = 320f
         super.performClick()
-        host.pageTap(x, y)
+        host.pageTap()
         return true
     }
 
@@ -199,7 +152,14 @@ internal class PageView(private val host: BookActivity) : View(host) {
                 } else {
                     canvas.drawBitmap(page, null, bounds, brush)
                 }
-                if (label.isNotEmpty()) drawLabel(canvas)
+                if (paused) {
+                    brush.color = 0xff132540.toInt()
+                    canvas.drawRoundRect(164f, 520f, 316f, 578f, 29f, 29f, brush)
+                    brush.color = 0xfffff3d6.toInt()
+                    brush.textAlign = Paint.Align.CENTER
+                    brush.textSize = 30f
+                    canvas.drawText("Paused", 240f, 559f, brush)
+                }
             } else {
                 canvas.drawColor(0xff182642.toInt())
                 if (mode == Mode.END) night(canvas)
@@ -211,26 +171,6 @@ internal class PageView(private val host: BookActivity) : View(host) {
             canvas.restore()
             if (!animating) host.drawn()
         } finally { if (!animating) Trace.endSection() }
-    }
-
-    private fun drawLabel(canvas: Canvas) {
-        val half = bubbleHalf
-        val cx = bubbleX
-        val cy = bubbleY
-        val ink = 0xff132540.toInt()
-        val paper = 0xfffff3d6.toInt()
-        lettering.color = ink
-        lettering.strokeWidth = 8f
-        canvas.drawLine(cx, cy, labelX, labelY, lettering)
-        canvas.drawCircle(labelX, labelY, 9f, lettering)
-        canvas.drawRoundRect(cx - half, cy - 29f, cx + half, cy + 29f, 29f, 29f, lettering)
-        lettering.color = paper
-        lettering.strokeWidth = 3f
-        canvas.drawLine(cx, cy, labelX, labelY, lettering)
-        canvas.drawCircle(labelX, labelY, 5f, lettering)
-        canvas.drawRoundRect(cx - half + 3f, cy - 26f, cx + half - 3f, cy + 26f, 26f, 26f, lettering)
-        lettering.color = ink
-        canvas.drawText(label, cx, baseline, lettering)
     }
 
     private fun night(c: Canvas) {
