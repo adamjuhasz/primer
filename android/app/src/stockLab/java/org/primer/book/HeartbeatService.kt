@@ -1,12 +1,17 @@
 package org.primer.book
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.Application
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.os.Binder
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -20,6 +25,7 @@ import java.io.PrintWriter
 
 private const val PERIOD = 2_000L
 private const val TIMEOUT = 12_000L
+private const val GRACE = 4_000L
 private const val PULSE = IBinder.FIRST_CALL_TRANSACTION
 private const val EXPIRED = PULSE + 1
 
@@ -41,12 +47,66 @@ class HeartbeatService : Service() {
     private var endpoint: IBinder? = null
     private var current: IBinder? = null
     private var beats = 0L
+    private var escalation: Runnable? = null
+    private var outcome = "idle"
     private val expiry = Runnable {
         val target = current ?: return@Runnable
         if (target.isBinderAlive && runCatching { lockedAndAwake() }.getOrDefault(false)) {
-            // Only the registered reader can terminate itself. Never signal a numeric remote PID.
+            // Allow a stalled UI to recover through the reader's own Binder thread first.
             target.send(EXPIRED)
+            val sequence = beats
+            escalation = Runnable {
+                if (current === target && beats == sequence && target.isBinderAlive) {
+                    outcome = runCatching { stopFrozenReader(target) }.getOrDefault("unverified")
+                }
+            }.also { main.postDelayed(it, GRACE) }
         }
+    }
+
+    private fun stopFrozenReader(token: IBinder): String {
+        // A frozen Binder pool cannot process EXPIRED. Resolve the private foreground
+        // reader via Android, never via a supplied or cached process ID.
+        if (!lockedAndAwake()) return "inactive"
+        val am = getSystemService(ActivityManager::class.java)
+        val reader = am.runningAppProcesses?.singleOrNull {
+            it.processName == "$packageName:reader" && it.uid == Process.myUid() &&
+                it.pid > 0 && it.pid != Process.myPid() && it.pkgList?.singleOrNull() == packageName &&
+                it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        } ?: return "no-foreground-reader"
+        if (am.appTasks.singleOrNull()?.taskInfo?.topActivity !=
+            ComponentName(this, BookActivity::class.java)) return "not-on-top"
+        if (current !== token || !token.isBinderAlive) return "stale"
+        Process.killProcess(reader.pid)
+        return "reader-restart"
+    }
+
+    private fun disarm() {
+        main.removeCallbacks(expiry)
+        escalation?.let { main.removeCallbacks(it) }
+        escalation = null
+    }
+
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            disarm()
+            // A completely frozen reader can miss the normal unbind on sleep.
+            if (intent.action == Intent.ACTION_SCREEN_ON && current != null) {
+                main.postDelayed(expiry, TIMEOUT)
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        val filter = IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screen, filter, RECEIVER_NOT_EXPORTED)
+        else registerReceiver(screen, filter)
+    }
+
+    override fun onDestroy() {
+        unregisterReceiver(screen)
+        disarm()
+        super.onDestroy()
     }
 
     override fun onBind(intent: Intent): IBinder {
@@ -59,7 +119,7 @@ class HeartbeatService : Service() {
                     if (endpoint === this && token.isBinderAlive) {
                         current = token
                         beats++
-                        main.removeCallbacks(expiry)
+                        disarm()
                         main.postDelayed(expiry, TIMEOUT)
                     }
                 }
@@ -71,14 +131,14 @@ class HeartbeatService : Service() {
     }
 
     override fun onUnbind(intent: Intent): Boolean {
-        main.removeCallbacks(expiry)
+        disarm()
         endpoint = null
         current = null
         return false
     }
 
     override fun dump(fd: FileDescriptor, writer: PrintWriter, args: Array<out String>) {
-        writer.println("Primer heartbeat armed=${current != null} beats=$beats")
+        writer.println("Primer heartbeat armed=${current != null} beats=$beats outcome=$outcome")
     }
 }
 
@@ -134,7 +194,7 @@ private class ReadingSession(private val reader: BookActivity) : ServiceConnecti
     }
 }
 
-class StockApplication : Application(), Application.ActivityLifecycleCallbacks {
+open class StockApplication : Application(), Application.ActivityLifecycleCallbacks {
     private var book: BookActivity? = null
     private var session: ReadingSession? = null
     private val focus = ViewTreeObserver.OnWindowFocusChangeListener { focused ->

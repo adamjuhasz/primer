@@ -17,16 +17,18 @@ run_task() {
       python3 -c 'import os; from tooling.emulator.guard import PROFILES; print("Selected AVD API", PROFILES.get(os.getenv("SERIAL"),"none"))'
       ;;
     bootstrap) bash tooling/bootstrap.sh ;;
-    fixtures) npm --prefix parent-tools run fixtures ;;
+    fixtures) npm --prefix tooling/fixtures run fixtures ;;
     test-host)
       python3 -m unittest discover -s tooling/emulator
       python3 -m unittest discover -s tooling/device
       python3 -m unittest discover -s bench/power
-      npm --prefix parent-tools test
-      android/gradlew -p android :core:test :content:test :virtual:test :app:testDebugUnitTest ;;
-    lint) npm --prefix parent-tools run lint; android/gradlew -p android :app:lintDebug :policy:lintDebug :app:lintRelease; git diff --check ;;
+      npm --prefix tooling/fixtures test
+      android/gradlew -p android :core:test :content:test :illustrations:testReleaseUnitTest :app:testDebugUnitTest ;;
+    lint) npm --prefix tooling/fixtures run lint; android/gradlew -p android :app:lintDebug :policy:lintDebug :app:lintRelease; git diff --check ;;
     build) android/gradlew -p android :app:assembleFault :app:assembleDebug :app:assembleDebugAndroidTest :probe:assembleDebug :probe:assembleDebugAndroidTest :app:assembleRelease; python3 tooling/inspect_apk.py ;;
-    build-stock-lab) android/gradlew -p android :app:assembleStockLab :app:lintStockLab ;;
+    build-stock-lab)
+      android/gradlew -p android :app:assembleStockLab :app:assembleStockFault :app:assembleConnectedLab :app:lintConnectedLab :app:lintStockLab :app:lintStockFault
+      python3 tooling/inspect_stock.py ;;
     fetch-haretic) python3 haretic/build.py --fetch ;;
     build-haretic|test-haretic)
       android/gradlew -p android --offline :app:assembleAppliance :app:assembleLab :app:lintAppliance :app:lintLab
@@ -41,15 +43,13 @@ run_task() {
         python3 -m unittest discover -s haretic/tests
       fi ;;
     build-os|test-os|demo-os) bash minimal/task.sh "$1" ;;
-    preview-mac) bash tooling/preview-mac.sh ;;
-    virtual) android/gradlew -p android --offline :virtual:run ;;
     emulator) python3 tooling/emulator/guard.py start ;;
     stop) python3 tooling/emulator/guard.py stop ;;
     test-home-escape) python3 -u tooling/emulator/home_escape.py ;;
     test-home) python3 -u tooling/emulator/haretic.py ;;
     test-matrix) python3 tooling/emulator/matrix.py ;;
     test-stress) python3 tooling/emulator/stress.py ;;
-    demo|review-demo|provision-kiosk|test-emulator|bench-emulator|test-kiosk|test-boots|test-crashes) python3 tooling/emulator/exercise.py "$1" ;;
+    demo|provision-kiosk|test-emulator|bench-emulator|test-kiosk|test-boots|test-crashes) python3 tooling/emulator/exercise.py "$1" ;;
     battery-model) python3 bench/power/model.py --output bench/results ;;
     hardware-plan) python3 tooling/device/plan.py ;;
     evidence) python3 tooling/evidence.py ;;

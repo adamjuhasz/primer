@@ -38,6 +38,17 @@ android {
             matchingFallbacks += "release"
             signingConfig = signingConfigs.getByName("debug")
             versionNameSuffix = "-stock-lab"
+            manifestPlaceholders["stockApplication"] = ".StockApplication"
+        }
+        create("stockFault") {
+            initWith(getByName("stockLab"))
+            versionNameSuffix = "-stock-fault"
+            manifestPlaceholders["stockApplication"] = ".StockFaultApplication"
+        }
+        create("connectedLab") {
+            initWith(getByName("stockLab"))
+            versionNameSuffix = "-connected-lab"
+            manifestPlaceholders["stockApplication"] = ".ConnectedApplication"
         }
         create("lab") {
             initWith(getByName("appliance"))
@@ -48,6 +59,10 @@ android {
         }
     }
     sourceSets["stockLab"].java.srcDir("src/lab/java")
+    sourceSets["stockFault"].java.srcDirs("src/stockLab/java", "src/lab/java")
+    sourceSets["stockFault"].manifest.srcFile("src/stockLab/AndroidManifest.xml")
+    sourceSets["connectedLab"].java.srcDirs("src/stockLab/java", "src/lab/java")
+    sourceSets["connectedLab"].manifest.srcFile("src/stockLab/AndroidManifest.xml")
     sourceSets["lab"].java.srcDir("src/appliance/java")
     sourceSets["lab"].manifest.srcFile("src/appliance/AndroidManifest.xml")
 }
@@ -57,6 +72,9 @@ dependencies {
     implementation(project(":content"))
     add("applianceImplementation", project(":policy"))
     add("stockLabImplementation", project(":policy"))
+    add("stockFaultImplementation", project(":policy"))
+    add("connectedLabImplementation", project(":policy"))
+    add("connectedLabImplementation", project(":illustrations"))
     add("labImplementation", project(":policy"))
     debugImplementation(project(":policy"))
     add("faultImplementation", project(":policy"))
@@ -80,4 +98,7 @@ val labBook by tasks.registering(Sync::class) {
 }
 android.sourceSets["lab"].assets.srcDir(layout.buildDirectory.dir("lab-assets"))
 android.sourceSets["stockLab"].assets.srcDir(layout.buildDirectory.dir("lab-assets"))
-tasks.matching { it.name == "preLabBuild" || it.name == "preStockLabBuild" }.configureEach { dependsOn(labBook) }
+android.sourceSets["stockFault"].assets.srcDir(layout.buildDirectory.dir("lab-assets"))
+android.sourceSets["connectedLab"].assets.srcDir(layout.buildDirectory.dir("lab-assets"))
+tasks.matching { it.name in setOf("preLabBuild", "preStockLabBuild", "preStockFaultBuild", "preConnectedLabBuild") }
+    .configureEach { dependsOn(labBook) }

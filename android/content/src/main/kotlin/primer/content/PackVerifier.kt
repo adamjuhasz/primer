@@ -20,19 +20,27 @@ internal fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SH
 
 internal class Page(val offset: Long, val size: Int, val hash: ByteArray)
 
+/** Read-only snapshot for navigation. Archive verification still returns a concrete Book. */
+interface PageSource {
+    val packId: String
+    val revision: Int
+    val pageCount: Int
+    fun page(index: Int): ByteArray
+}
+
 class Book internal constructor(
     private val file: File,
-    val packId: String,
-    val revision: Int,
+    override val packId: String,
+    override val revision: Int,
     val title: String,
     private val pages: List<Page>,
     internal val manifestHash: String,
-) {
-    val pageCount get() = pages.size
+) : PageSource {
+    override val pageCount get() = pages.size
 
     internal fun at(file: File) = Book(file, packId, revision, title, pages, manifestHash)
 
-    fun page(index: Int): ByteArray {
+    override fun page(index: Int): ByteArray {
         checkPack(index in pages.indices)
         val page = pages[index]
         val bytes = ByteArray(page.size)

@@ -1,0 +1,140 @@
+"""Check offline, fault and on-device illustration builds from the repository root."""
+import hashlib
+import re
+import subprocess
+import sys
+from pathlib import Path
+from zipfile import BadZipFile, ZipFile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from haretic.inspect_apks import FALSE, OUTPUT, TOOLS, TRUE, check_filter, dump, manifest, require
+
+
+def check_manifest(apk, fault, connected):
+    root = manifest(apk)
+    require(root.get("package") == "org.primer.book", "Unexpected package")
+    if connected:
+        permissions = root.findall("uses-permission")
+        require(len(permissions) == 1 and
+                permissions[0].attrib == {"android:name": "android.permission.INTERNET"},
+                "Expected only INTERNET in connectedLab")
+        root.remove(permissions[0])
+    require(sorted(child.tag for child in root) == ["application", "queries", "uses-sdk"],
+            "Unexpected permission or manifest declaration")
+    app = root.find("application")
+    expected = "ConnectedApplication" if connected else "StockFaultApplication" if fault else "StockApplication"
+    require(app.get("android:name") == "org.primer.book." + expected, "Wrong application")
+    require(app.get("android:testOnly") == TRUE, "Stock APK must be test-only")
+    for name in ("debuggable", "allowBackup", "usesCleartextTraffic",
+                 "defaultToDeviceProtectedStorage"):
+        require(app.get("android:" + name, FALSE) == FALSE, f"Unsafe {name}")
+    for name in ("permission", "process", "appComponentFactory", "sharedUserId"):
+        require("android:" + name not in app.attrib and "android:" + name not in root.attrib,
+                f"Unexpected {name}")
+    if connected:
+        editor = next(
+            (a for a in app.findall("activity") if a.get("android:name") ==
+             "org.primer.illustrations.AdultActivity"), None)
+        require(editor is not None and not len(editor) and
+                editor.get("android:permission") == "android.permission.DUMP" and
+                editor.get("android:process") == ":reader" and
+                editor.get("android:lockTaskMode") == "(type 0x10)0x3" and
+                all(editor.get("android:" + key) == TRUE for key in
+                    ("exported", "excludeFromRecents", "noHistory")),
+                "Expected explicit privileged-only adult activity")
+        app.remove(editor)
+    require(sorted(child.tag for child in app) == ["activity", "activity", "receiver", "service"],
+            "Unexpected stock component")
+    components = {child.get("android:name"): child for child in app}
+    require(set(components) == {"org.primer.book.HomeActivity", "org.primer.book.BookActivity",
+                                "org.primer.book.HeartbeatService", "org.primer.policy.PrimerAdmin"},
+            "Unexpected component name")
+    home = components["org.primer.book.HomeActivity"]
+    require(home.tag == "activity" and len(home) == 1 and
+            home.get("android:launchMode") == "(type 0x10)0x2" and
+            home.get("android:lockTaskMode") == "(type 0x10)0x3" and
+            all(home.get("android:" + name) == TRUE for name in
+                ("exported", "directBootAware", "excludeFromRecents")) and
+            "android:process" not in home.attrib and "android:permission" not in home.attrib,
+            "Incorrect HOME configuration")
+    check_filter(home, [
+        ("action", "android.intent.action.MAIN"),
+        ("category", "android.intent.category.HOME"),
+        ("category", "android.intent.category.DEFAULT"),
+    ])
+    reader = components["org.primer.book.BookActivity"]
+    require(reader.tag == "activity" and not len(reader) and
+            reader.get("android:exported") == FALSE and
+            reader.get("android:process") == ":reader" and
+            reader.get("android:launchMode") == "(type 0x10)0x0", "Incorrect reader isolation")
+    service = components["org.primer.book.HeartbeatService"]
+    require(service.tag == "service" and not len(service) and
+            service.get("android:exported") == FALSE and "android:process" not in service.attrib,
+            "Incorrect heartbeat service")
+    admin = components["org.primer.policy.PrimerAdmin"]
+    require(admin.tag == "receiver" and len(admin) == 2 and
+            admin.get("android:exported") == TRUE and
+            admin.get("android:permission") == "android.permission.BIND_DEVICE_ADMIN",
+            "Incorrect device admin protection")
+    check_filter(admin, [("action", "android.app.action.DEVICE_ADMIN_ENABLED")])
+    meta = admin.find("meta-data")
+    require(meta is not None and meta.get("android:name") == "android.app.device_admin",
+            "Missing admin metadata")
+    resource = meta.get("android:resource", "").removeprefix("@")
+    require(f"spec resource {resource} org.primer.book:xml/primer_admin:" in dump(apk, "resources"),
+            "Incorrect admin policy resource")
+
+
+def inspect(apk, fault=False, connected=False):
+    check_manifest(apk, fault, connected)
+    signature = subprocess.check_output([TOOLS / "apksigner", "verify", "--print-certs", apk],
+                                        text=True)
+    require(re.findall(r"^Signer #\d+ certificate DN: (.*)$", signature, re.M)
+            == ["C=US, O=Android, CN=Android Debug"], "Expected one debug signer")
+    cert = re.findall(r"^Signer #1 certificate SHA-256 digest: ([0-9a-f]{64})$", signature, re.M)
+    require(len(cert) == 1, "Missing signer digest")
+    markers = (b"StockFaultApplication", b"org.primer.book.TEST_CRASH",
+               b"org.primer.book.TEST_STALL", b"Primer controlled reader crash")
+    with ZipFile(apk) as archive:
+        names = archive.namelist()
+        require(len(names) == len(set(names)), "Duplicate APK entries")
+        require("classes.dex" in names, "Missing reader code")
+        require(not any(name.startswith("lib/") for name in names), "Unexpected native library")
+        require({name for name in names if name.startswith("assets/")} ==
+                {"assets/TEST.der", "assets/demo.primer"}, "Unexpected assets")
+        require(archive.read("assets/TEST.der") == Path("contracts/TEST.der").read_bytes() and
+                archive.read("assets/demo.primer") == Path("fixtures/packs/demo.primer").read_bytes(),
+                "Stock fixture mismatch")
+        for name in names:
+            data = archive.read(name)
+            require(not re.search(rb'sk-or-v1-[a-fA-F0-9]{64}', data), "Embedded key in APK")
+            if not connected:
+                require(b"org.primer.book.ILLUSTRATE" not in data and b"openrouter.ai" not in data,
+                        "Connected code in offline build")
+            if not fault:
+                require(not any(marker in data for marker in markers), f"Fault injection in {name}")
+            require(b"OPENROUTER" not in data and b"test-crash-once" not in data,
+                    f"Unexpected debug payload in {name}")
+        if fault:
+            dex = archive.read("classes.dex")
+            require(all(marker in dex for marker in (*markers, b"android.permission.DUMP")),
+                    "Missing stock fault injection markers")
+        if connected:
+            dex = archive.read("classes.dex")
+            require(all(marker in dex for marker in
+                        (b"org.primer.book.ILLUSTRATE", b"https://openrouter.ai/api/v1/images",
+                         b"AndroidKeyStore", b"AES/GCM/NoPadding")), "Missing connected features")
+    return cert[0]
+
+
+if __name__ == "__main__":
+    try:
+        lab = OUTPUT / "stockLab/app-stockLab.apk"
+        fault = OUTPUT / "stockFault/app-stockFault.apk"
+        connected = OUTPUT / "connectedLab/app-connectedLab.apk"
+        require(inspect(lab) == inspect(fault, fault=True) == inspect(connected, connected=True),
+                "Stock signing certificates differ")
+        for apk in (lab, fault, connected):
+            print(f"PASS_HOST {apk} sha256={hashlib.sha256(apk.read_bytes()).hexdigest()}")
+    except (OSError, ValueError, subprocess.CalledProcessError, BadZipFile) as error:
+        sys.exit(f"Stock APK inspection failed: {error}")

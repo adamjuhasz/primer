@@ -13,7 +13,7 @@ import android.window.OnBackInvokedDispatcher
 import primer.Event
 import primer.Mode
 import primer.Reader
-import primer.content.Book
+import primer.content.PageSource
 import java.io.File
 import java.util.concurrent.*
 
@@ -47,7 +47,7 @@ private object Storage {
         latestLoad?.let { io.remove(it) }
         latestLoad = FutureTask(Runnable(block), Unit).also { io.execute(it) }
     }
-    fun position(file: AtomicFile, book: Book): Int = runCatching {
+    fun position(file: AtomicFile, book: PageSource): Int = runCatching {
         file.openRead().use {
             val record = java.io.DataInputStream(it)
             if (record.readUTF() == book.packId && record.readInt() == book.revision)
@@ -55,7 +55,7 @@ private object Storage {
         }
     }.getOrDefault(0)
 
-    fun save(file: AtomicFile, book: Book, page: Int) {
+    fun save(file: AtomicFile, book: PageSource, page: Int) {
         latestSave?.let { io.remove(it) }
         latestSave = Runnable {
             try {
@@ -77,7 +77,7 @@ private object Storage {
 
 class BookActivity : Activity() {
     private lateinit var surface: PageView
-    private var book: Book? = null
+    private var book: PageSource? = null
     private var waitingForUnlock = false
     private var policyAttempt = 0L
     private var canRead = !Edition.requiresLock
@@ -122,6 +122,16 @@ class BookActivity : Activity() {
             else registerReceiver(unlocked, filter)
             reader = reader.reduce(Event.ImportCommitted(0))
         }
+        openWhenUnlocked()
+    }
+
+    internal fun reloadAfterReview() {
+        cancelDecode()
+        cache.clear()
+        inputAt = 0L
+        book = null
+        reader = reader.reduce(Event.ImportCommitted(0))
+        render()
         openWhenUnlocked()
     }
 

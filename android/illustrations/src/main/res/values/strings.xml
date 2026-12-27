@@ -1,0 +1,4 @@
+<resources>
+    <string name="illustration_key_progress">%1$d / 64</string>
+    <string name="illustration_key_remaining">Remaining digits  •  %1$d</string>
+</resources>

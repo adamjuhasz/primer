@@ -1,6 +1,6 @@
 # Primer pack v1
 
-The development fixtures use the public TEST key. Anyone with this repository can sign them. Keep that key out of release trust and use synthetic art only. The adult studio stores review evidence separately.
+The development fixtures use the public TEST key. Anyone with this repository can sign them. Keep that key out of release trust and use synthetic art only.
 
 ## Container
 
@@ -16,10 +16,10 @@ Use the schema in [contracts](../contracts/manifest-v1.schema.json) and the exac
 {"schemaVersion":1,"packId":"09294dff-289c-4deb-b367-d97bac33da32","revision":1,"keyId":"test-v1","title":"The little rabbit and the moon","pages":[{"id":"page-001","path":"pages/page-001.jpg","sha256":"0000000000000000000000000000000000000000000000000000000000000000","bytes":12345,"width":480,"height":640,"mime":"image/jpeg"}]}
 ```
 
-Sign the exact manifest bytes with ECDSA P-256 using SHA-256. The signature is a DER sequence of two minimally encoded positive integers. The only studio key ID is `test-v1`, pinned to [TEST.der](../contracts/TEST.der), an X.509 SubjectPublicKeyInfo. The importer selects a trusted key by bounded ID before parsing the authenticated manifest. Verify every page against its signed size and lowercase SHA-256 digest.
+Sign the exact manifest bytes with ECDSA P-256 using SHA-256. The signature is a DER sequence of two minimally encoded positive integers. The only fixture key ID is `test-v1`, pinned to [TEST.der](../contracts/TEST.der), an X.509 SubjectPublicKeyInfo. The importer selects a trusted key by bounded ID before parsing the authenticated manifest. Verify every page against its signed size and lowercase SHA-256 digest.
 
 Pages use baseline 8-bit JPEG, 480 × 640, 4:2:0, single scan. The marker order is SOI, DQT 0 and 1, SOF0, DHT DC0, AC0, DC1, AC1, SOS and EOI. No APP or comment segments. Require a complete decode. Both verifiers consume exactly 1,200 units of six Huffman-coded blocks each. The last byte must use one bits for any padding and the EOI marker must immediately follow. Node also uses Sharp with decoder warnings treated as errors.
 
 ## Test data
 
-Run `npm run fixtures` from `parent-tools` to rebuild the synthetic pages and test vectors. The art is deterministic. ECDSA signatures and archive hashes can vary. The [one-page initial fixture](../fixtures/packs/initial.primer) and [100-page demo](../fixtures/packs/demo.primer) share revision 1 for independent tests. The [positive vector](../contracts/vectors/positive.primer) is revision 2. All 45 other vector archives must fail. Their names identify the fault. Use `npm test` to exercise the Node verifier against every vector.
+Run `make fixtures` to rebuild the synthetic pages and test vectors. The art is deterministic. ECDSA signatures and archive hashes can vary. The [one-page initial fixture](../fixtures/packs/initial.primer) and [100-page demo](../fixtures/packs/demo.primer) share revision 1 for independent tests. The [positive vector](../contracts/vectors/positive.primer) is revision 2. All 45 other vector archives must fail. Their names identify the fault. Use `npm --prefix tooling/fixtures test` to exercise the Node verifier against every vector.

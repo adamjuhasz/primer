@@ -16,6 +16,6 @@ for package in platform-tools 'build-tools;35.0.0' 'platforms;android-36' emulat
   yes | sdkmanager --install "$package" >".local/logs/sdk-$package"
 done
 if [[ ${SDK_ONLY:-} != yes ]]; then
-  npm ci --prefix parent-tools
+  npm ci --prefix tooling/fixtures
   android/gradlew -p android :core:test
 fi

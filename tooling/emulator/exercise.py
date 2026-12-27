@@ -85,7 +85,7 @@ def check_reader_focus(d):
 
 def activate(d, path):
     require(path.is_file() and path.stat().st_size <= 60*1024*1024, 'Invalid TEST file')
-    subprocess.run(['node','parent-tools/src/cli.ts','verify','--pack',str(path)],check=True,timeout=30)
+    subprocess.run(['node','tooling/fixtures/src/verify.ts',str(path)],check=True,timeout=30)
     data=path.read_bytes()
     # Verified STORE profile has the manifest first, with no extra header fields.
     length=int.from_bytes(data[18:22],'little')
@@ -107,23 +107,6 @@ def demo(d):
     count = activate(d,path)
     shot(d,'demo')
     print(f'Active signed TEST manifest verified. Displaying page 1 of {count}.')
-
-def review_demo(d):
-    require(d.api==36,'Reserve API 36 for review roundtrip')
-    activate(d,PACK)
-    subprocess.run(['node','parent-tools/test/export-review.ts'],check=True,timeout=30)
-    require(activate(d,LOCAL/'reviewed-test.primer')==3,'Missing mock review output')
-    shot(d,'review0')
-    for page in range(1,4):
-        d.shell('input','tap','240','320')
-        time.sleep(.4)
-        mode='PAGE' if page<3 else 'END'
-        require(f'draw mode={mode} page={page} count=3' in trace(d),'Unexpected page')
-        shot(d,'review'+str(page))
-    # Explicitly restore only the retained verified demo after this test.
-    restart(d)
-    d.shell('run-as',PKG,'mkdir','files/rollback-test-book')
-    require(launch(d)[1:]==('0','100'),'Could not restore the retained demo')
 
 def restart(d):
     d.shell('am','force-stop',PKG)
@@ -364,10 +347,10 @@ def crashes(d):
 if __name__=='__main__':
     target=Device(os.getenv('SERIAL'))
     commands = {
-        'demo': demo, 'review-demo': review_demo, 'provision-kiosk': kiosk,
+        'demo': demo, 'provision-kiosk': kiosk,
         'test-emulator': exercise, 'bench-emulator': bench, 'test-kiosk': kiosk,
         'test-boots': cycles, 'test-crashes': crashes,
     }
-    if sys.argv[1] in ('demo', 'review-demo', 'test-emulator', 'bench-emulator'):
+    if sys.argv[1] in ('demo', 'test-emulator', 'bench-emulator'):
         require(target.serial in READER_PROFILES, 'Use a non-kiosk AVD for reader tests')
     commands[sys.argv[1]](target)

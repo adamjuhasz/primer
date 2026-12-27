@@ -1,6 +1,6 @@
 # PrimerOS
 
-PrimerOS is a finite, offline picture book for one Rabbit R1. The selected OS is a [stripped Haretic fork](haretic/README.md) with a native Kotlin reader as Home. The Mac handles adult review separately. **Development only.** Virtual tests use synthetic TEST art. Lockdown and recovery remain blocked. There is no flashable release.
+Primer runs as Home on a Rabbit R1 with Haretic. [Make and read a book on the R1](docs/R1_BOOK.md) in one native Kotlin app. The supervised connectedLab build supports local illustrations and optional direct OpenRouter generation. Reading stays offline. Run `make build-stock-lab` to build and inspect it. **Development only.** The installed test device uses a prebuilt Haretic release. The [Haretic fork](haretic/README.md) is a separate build experiment. No custom firmware is cleared for flashing or child use.
 
 ## Build the R1 components
 
@@ -16,13 +16,7 @@ Run `make demo-os` on this Apple Silicon Mac. It creates and opens **PrimerOS VM
 
 `make build-os` packages without opening. `make test-os` runs the virtual escape, recovery, rendering and signed book tests. The VM uses Go 1.26, Apple Virtualization and the pinned Linux kernel already on this Mac. The ISO is a virtual root filesystem. **Never flash it to an R1.** See [virtual Linux](docs/MINIMAL_OS.md) for the exact boundary and blockers.
 
-## Try the book on the Mac
-
-With the project-local toolchain set up, run `make virtual`. Use `make virtual PACK=/absolute/path/to/book.primer` for a different signed TEST book. Click a page to advance, use the wheel or arrow keys to move both ways, and press Space to simulate sleep or wake. Close normally to exit. This 480×640 desktop preview uses the signed TEST pack without installing an APK or connecting to a device. See [platform options and limits](docs/PLATFORM.md).
-
-On Apple Silicon, `make preview-mac` packages a local **PrimerOS Preview.app** with a small runtime, TEST public key and signed demo. It prints the new app path under `.local/preview/` after a decoder restart smoke test. Double-click to launch. Keep the bundle in its generated folder so its adjacent bookmark stays with it. No device or system installation is needed.
-
-## Run the native demo
+## Run the native Android demo
 
 Use an Apple Silicon Mac, JDK 17, Node 24.11.1, npm 11 and Python 3.11+. Set `PRIMER_JDK` to the JDK home if outside Homebrew's openjdk@17 location. Project-local SDK/AVDs, Gradle caches and logs live under ignored `.local/`. First setup downloads several GB. Only run bootstrap after approval to install dependencies and accept the applicable Android SDK licenses. It does not fetch firmware or touch an attached R1.
 
@@ -44,16 +38,13 @@ The installable debug APK lives in `android/app/build/outputs/apk/debug/app-debu
 make test-emulator SERIAL=emulator-5570
 make bench-emulator SERIAL=emulator-5570
 make stop SERIAL=emulator-5570
-make emulator SERIAL=emulator-5574 HEADLESS=yes
-make review-demo SERIAL=emulator-5574
-make stop SERIAL=emulator-5574
 ```
 
 Only one visible ADB target is accepted. A physical USB entry, another emulator, an unknown identity or a remote server override blocks execution. Start with no ADB targets. Startup waits for the specified local AVD to become online. Stop uses a guarded emulator console shutdown after sync. No snapshots or automated resets. Keep the project at the same path while using generated AVD descriptors. Never use broad connected Gradle tasks.
 
-## Adult studio
+## Offline TEST fixtures
 
-See [generation and review](docs/PARENT.md). The mock is local. TEST signatures give no production approval. After individual review and publication, use `make demo SERIAL=emulator-5574 PACK=/absolute/path/to/book.primer` on the non-kiosk API 36 AVD. The request must be a valid TEST pack. A stale revision cannot replace a different active collection. Reserve API 33 for the standard demo. `make fixtures` regenerates signed vectors and may change signature bytes. Checked-in fixtures are ready to use.
+The checked-in fixtures are ready to use. Run `make fixtures` to regenerate the synthetic book and signed test vectors. Signature bytes can change. To try a different signed TEST pack, use `make demo SERIAL=emulator-5574 PACK=/absolute/path/to/book.primer` on the non-kiosk API 36 AVD. A stale revision cannot replace a different active collection.
 
 ## Lockdown lab
 

@@ -123,7 +123,7 @@ def inspect(apk, lab):
             require(archive.read("assets/TEST.der") == key and
                     archive.read("assets/demo.primer") == pack.read_bytes(),
                     "Lab fixture mismatch")
-            subprocess.run(["node", "parent-tools/src/cli.ts", "verify", "--pack", pack], check=True)
+            subprocess.run(["node", "tooling/fixtures/src/verify.ts", pack], check=True)
         forbidden = [b"FaultApplication", b"test-crash-once", b"incoming.primer",
                      b"simulate-missing-key", b"restart-test-book", b"rollback-test-book",
                      b"OPENROUTER"]

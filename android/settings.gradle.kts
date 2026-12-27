@@ -9,4 +9,4 @@ rootProject.name = "PrimerOS"
 include(":app", ":core", ":content", ":policy")
 include(":probe")
 
-include(":virtual")
+include(":illustrations")

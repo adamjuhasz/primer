@@ -26,8 +26,8 @@ for row in (history.read_text().splitlines() if history.exists() else []):
     runs.append(run)
 
 junit={}
-for module in ('core','content','virtual'):
-    for file in Path(f'android/{module}/build/test-results/test').glob('TEST-*.xml'):
+for module,task in [('core','test'),('content','test'),('illustrations','testReleaseUnitTest')]:
+    for file in Path(f'android/{module}/build/test-results/{task}').glob('TEST-*.xml'):
         suite=ET.parse(file).getroot()
         junit[suite.get('name')]={k:suite.get(k) for k in ('timestamp','tests','skipped','failures','errors')}
 
@@ -35,6 +35,8 @@ artifacts=[Path('fixtures/packs/demo.primer'),Path('android/app/build/outputs/ap
            Path('android/app/build/outputs/apk/release/app-release-unsigned.apk'),
            Path('android/app/build/outputs/apk/fault/app-fault.apk'),
            Path('android/probe/build/outputs/apk/androidTest/debug/probe-debug-androidTest.apk')]
+artifacts.extend(Path(f'android/app/build/outputs/apk/{variant}/app-{variant}.apk')
+                 for variant in ('stockLab','stockFault','connectedLab'))
 metadata=artifacts[1].with_name('output-metadata.json')
 report=dict(at=datetime.now(timezone.utc).isoformat(),
             head=check_output(['git','rev-parse','HEAD'],text=True).strip(),

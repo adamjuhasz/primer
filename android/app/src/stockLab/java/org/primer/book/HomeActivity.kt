@@ -17,9 +17,12 @@ import android.os.UserManager
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.WindowInsets
+import android.widget.ImageView
+import android.window.OnBackInvokedDispatcher
 import org.primer.policy.Kiosk
 import primer.Event
-import primer.content.Book
+import primer.RecoveryBudget
+import primer.content.PageSource
 
 internal fun Context.lockedAndAwake(): Boolean {
     val policy = getSystemService(DevicePolicyManager::class.java)
@@ -40,6 +43,10 @@ class HomeActivity : Activity() {
     private var attempt = 0
 
     private val retry = Runnable { ensureReader() }
+    private val cooldown = Runnable {
+        pending = false
+        ensureReader()
+    }
     private val unlocked = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Intent.ACTION_USER_UNLOCKED) ensureReader()
@@ -48,6 +55,14 @@ class HomeActivity : Activity() {
 
     override fun onCreate(state: android.os.Bundle?) {
         super.onCreate(state)
+        // Keep a static, noninteractive book visible during crash recovery and backoff.
+        setContentView(ImageView(this).apply {
+            setImageResource(R.drawable.icon)
+            scaleType = ImageView.ScaleType.CENTER
+        })
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {}
+        }
         // The HOME process starts before credential-protected book storage is usable.
         val filter = IntentFilter(Intent.ACTION_USER_UNLOCKED)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(unlocked, filter, RECEIVER_NOT_EXPORTED)
@@ -77,6 +92,7 @@ class HomeActivity : Activity() {
 
     override fun onPause() {
         window.decorView.removeCallbacks(retry)
+        window.decorView.removeCallbacks(cooldown)
         resumed = false
         pending = false
         attempt++
@@ -93,13 +109,18 @@ class HomeActivity : Activity() {
             pending = true
             // Write the retry limit before launching. A failed write leaves the safe root visible.
             Thread({
-                val allowed = runCatching { reserveLaunch() }.getOrDefault(false)
+                val delay = runCatching { reserveLaunch() }.getOrNull()
                 runOnUiThread {
-                    if (allowed && generation == attempt && resumed && hasWindowFocus()) {
-                        runCatching {
-                            if (lockedAndAwake()) startActivity(Intent(this, BookActivity::class.java))
-                        }
-                    } else if (generation == attempt && allowed) pending = false
+                    if (generation != attempt || !resumed) return@runOnUiThread
+                    when {
+                        delay == null -> pending = false // No launch after storage failure.
+                        delay > 0 -> window.decorView.postDelayed(cooldown, delay)
+                        !hasWindowFocus() -> pending = false
+                        else -> pending = runCatching {
+                            check(lockedAndAwake())
+                            startActivity(Intent(this, BookActivity::class.java))
+                        }.isSuccess
+                    }
                 }
             }, "reader-budget").start()
         }
@@ -108,16 +129,19 @@ class HomeActivity : Activity() {
         runCatching { launch(Kiosk.enter(this, ::launch, allowPowerMenu = false)) }
     }
 
-    private fun reserveLaunch(): Boolean = synchronized(HomeActivity::class.java) {
+    private fun reserveLaunch(): Long = synchronized(HomeActivity::class.java) {
         val prefs = getSharedPreferences("recovery", MODE_PRIVATE)
         val now = SystemClock.elapsedRealtime()
         val boot = Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT)
         val start = prefs.getLong("start", -1L)
-        val fresh = prefs.getInt("boot", -1) != boot || now - start !in 0L until 60_000L
-        val count = if (fresh) 0 else prefs.getInt("count", 0)
-        if (count !in 0..2) return@synchronized false
-        prefs.edit().putInt("boot", boot).putLong("start", if (fresh) now else start)
-            .putInt("count", count + 1).commit()
+        val sameBoot = prefs.getInt("boot", -1) == boot
+        val count = prefs.getInt("count", 0)
+        val delay = RecoveryBudget.retryAfterMs(sameBoot, start, count, now)
+        if (delay > 0) return@synchronized delay
+        val fresh = !sameBoot || now - start >= RecoveryBudget.WINDOW_MS
+        check(prefs.edit().putInt("boot", boot).putLong("start", if (fresh) now else start)
+            .putInt("count", if (fresh) 1 else count + 1).commit())
+        0L
     }
 }
 
@@ -131,7 +155,12 @@ object Edition {
         KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT -> Event.WheelNext
         else -> null
     }
-    fun open(context: Context): Book = BundledBook.open(context)
+    fun open(context: Context): PageSource =
+        (context.applicationContext as? ReaderLibrary)?.approved() ?: BundledBook.open(context)
     fun fault(e: Exception) = Unit
     fun trace(line: String) = Unit
+}
+
+internal interface ReaderLibrary {
+    fun approved(): PageSource?
 }

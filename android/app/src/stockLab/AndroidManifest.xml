@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <application android:testOnly="true" android:name=".StockApplication">
+    <application android:testOnly="true" android:name="${stockApplication}">
         <activity android:name=".HomeActivity" android:exported="true"
             android:launchMode="singleTask" android:directBootAware="true"
             android:excludeFromRecents="true" android:lockTaskMode="if_whitelisted">
