@@ -77,7 +77,6 @@ private object Storage {
 
 /** Optional extension. Offline editions continue to use the original reducer unchanged. */
 internal interface GrowingStory : PageSource {
-    val limit: Int
     fun markFrame(page: Int, stage: String): Boolean
     fun requestNext(expected: Int, done: (Boolean) -> Unit): Boolean
 }
@@ -95,7 +94,7 @@ class BookActivity : Activity() {
         nextTapAt = now + 2000L
         val page = reader.index
         val token = ++turn
-        if (page + 1 == source.pageCount && source.pageCount < source.limit) {
+        if (page + 1 == source.pageCount) {
             waiting = true
             if (source.requestNext(page + 1) { success ->
                 if (!isDestroyed && book === source) {
@@ -187,7 +186,10 @@ class BookActivity : Activity() {
                 if (isDestroyed) return@post
                 position = pointer
                 book = loaded
-                reader = reader.reduce(Event.ImportCommitted(loaded?.pageCount ?: 0, start))
+                val growing = loaded is GrowingStory
+                val count = loaded?.pageCount ?: 0
+                val index = if (growing) start.coerceAtMost(maxOf(0, count - 1)) else start
+                reader = reader.copy(growing = growing).reduce(Event.ImportCommitted(count, index))
                 render()
             }
         }
@@ -271,7 +273,7 @@ class BookActivity : Activity() {
         val source = book as? GrowingStory
         if (source != null) {
             if (reader.count < source.pageCount) reader = reader.copy(count = source.pageCount)
-            if (event == Event.WheelNext && reader.index == reader.count - 1 && reader.count < source.limit) return@section
+            if (event == Event.WheelNext && reader.index == reader.count - 1) return@section
         }
         val now = SystemClock.elapsedRealtime()
         val before = reader.index

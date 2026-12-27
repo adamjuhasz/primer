@@ -17,11 +17,11 @@ sealed interface Event {
 
 data class Reader(
     val count: Int = 0, val index: Int = 0, val visible: Boolean = false,
-    val ready: Boolean = false, val loaded: Boolean = false,
+    val ready: Boolean = false, val loaded: Boolean = false, val growing: Boolean = false,
     val now: Long = 0, val last: Long? = null, val debounceMs: Long = 100,
     val accepted: Long = 0, val coalesced: Long = 0, val trims: Long = 0
 ) {
-    init { require(count in 0..100 && index in 0..count && debounceMs >= 0) }
+    init { require(count >= 0 && (growing || count <= 100) && index in 0..count && debounceMs >= 0) }
     val mode get() = when {
         !visible -> Mode.ASLEEP
         !loaded -> Mode.BOOT
@@ -43,7 +43,7 @@ data class Reader(
         else -> {
             val step = if (event == Event.WheelPrevious) -1 else 1
             val next = index + step
-            if (!visible || next !in 0..count || (index < count && !ready) ||
+            if (!visible || (growing && next == count) || next !in 0..count || (index < count && !ready) ||
                 (last != null && now - last < debounceMs)) copy(coalesced = coalesced + 1)
             else copy(index = next, ready = false, last = now, accepted = accepted + 1)
         }

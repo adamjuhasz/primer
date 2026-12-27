@@ -40,6 +40,20 @@ class ReaderTest {
         assertThrows(IllegalArgumentException::class.java) { r.reduce(Event.ImportCommitted(101)) }
     }
 
+    @Test fun ongoingReaderNeverNavigatesToTheEndCard() {
+        var reader = Reader(growing = true).reduce(Event.Resume).reduce(Event.ImportCommitted(1))
+        repeat(1200) { n ->
+            reader = reader.reduce(Event.DecodeSucceeded(n)).reduce(Event.ClockAdvance(200))
+            assertEquals(n, reader.index)
+            for (event in listOf(Event.Tap, Event.WheelNext)) {
+                assertEquals(Mode.PAGE, reader.reduce(event).mode)
+                assertEquals(n, reader.reduce(event).index)
+            }
+            reader = reader.copy(count = n + 2).reduce(Event.Tap)
+        }
+        assertEquals(1200, reader.index)
+    }
+
     @Test fun gesturesAndFailure() {
         val p = Pointer()
         p.down(1); p.down(2); assertFalse(p.up(1))

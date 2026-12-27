@@ -10,15 +10,15 @@ import java.util.Base64
 /** One record per exclusive billing slot. No HTTP headers, exception messages or raw envelopes. */
 internal class InferenceLog(
     private val dir: File, private val index: Int, private val part: String,
-    reserved: Int, quote: Int?
+    reserved: Int
 ) {
     companion object {
         private const val LIMIT = 24 * 1024
         private val stages = listOf("plan", "draw", "inspect")
         private fun slot(dir: File, index: Int, part: String) = File(dir, "$index-inference-$part.json")
 
-        fun rows(dir: File) = buildList {
-            for (index in 0 until PAGE_LIMIT) for (part in stages) {
+        fun rows(dir: File, indices: IntRange) = buildList {
+            for (index in indices) for (part in stages) {
                 val file = slot(dir, index, part)
                 if (file.isFile) {
                     val record = try {
@@ -40,7 +40,6 @@ internal class InferenceLog(
         addProperty("page", index + 1)
         addProperty("stage", part)
         addProperty("reservedMicrosUsd", reserved)
-        if (quote != null) addProperty("quoteMicrosUsd", quote)
         add("priceUsd", JsonNull.INSTANCE)
         add("latencyUs", JsonNull.INSTANCE)
         add("result", JsonNull.INSTANCE)
@@ -57,7 +56,7 @@ internal class InferenceLog(
 
     // Copy text in order, replacing each inline JPEG with its immutable private archive name.
     fun start(body: JsonObject) {
-        check(!started && index in 0 until PAGE_LIMIT && part in stages)
+        check(!started && index >= 0 && part in stages)
         row.addProperty("model", body["model"].asString)
         row.addProperty("route", body["provider"].asJsonObject["only"].asJsonArray.single().asString)
         if (part == "draw") {

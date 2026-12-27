@@ -28,13 +28,12 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
         return object : GrowingStory {
             override val packId = "maple-star-v1"
             override val revision = 1
-            override val limit = archive.limit
             override val pageCount get() = maxOf(1, archive.count)
             override fun page(index: Int) = if (archive.count == 0) illustrate(0) else archive.page(index)
             override fun markFrame(page: Int, stage: String) =
                 lastTurn?.takeIf { it.page == page }?.mark(stage) ?: false
             override fun requestNext(expected: Int, done: (Boolean) -> Unit) =
-                expected == archive.count && expected in 1 until limit && submit(expected, done)
+                expected == archive.count && expected > 0 && submit(expected, done)
         }
     }
 
@@ -52,7 +51,7 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
         runCatching { cache.status() }.getOrDefault("cache=invalid")
 
     fun details() = runCatching { cache.details() }.getOrDefault("invalid")
-    fun inferences() = cache.inferences()
+    fun inferences(page: Int? = null) = cache.inferences(page)
 
     fun provision(value: String) {
         check(lockedAndAwake() && !vault.saved() && !noBackupFilesDir.resolve("charges").exists())
@@ -83,6 +82,8 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
                 timing.mark("ready")
                 state = "complete"
                 success = true
+            } catch (_: BudgetPaused) {
+                state = "budget-paused"
             } catch (e: CatalogUnavailable) {
                 state = "http-${e.status}"
             } catch (_: Exception) {

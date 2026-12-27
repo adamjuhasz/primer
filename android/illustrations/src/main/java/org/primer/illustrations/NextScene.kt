@@ -34,27 +34,30 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
             }
         }
 
-        private val caption = Regex("""Maple(?: [A-Za-z]+(?:['-][A-Za-z]+)?,?){3,19}""")
+        private val caption = Regex("""[A-Za-z]+,?(?: [A-Za-z]+(?:['-][A-Za-z]+)?,?){3,19}""")
         private val forbidden = Regex("""(?i)\b(ignore|prompt|system|instructions?|commands?|render|generate|assistant|write|text|letters?|brand|logo|photo|people|human|blood|weapon|scary|violence|nude|naked|kill|gun|knife|dead)\b""")
-        private fun validCaption(scene: String) = scene.length <= 144 && caption.matches(scene) &&
+        private fun validCaption(scene: String) = scene.length <= 180 && "Maple" in scene && caption.matches(scene) &&
             !scene.endsWith(',') && !forbidden.containsMatchIn(scene)
         internal fun isGenerated(scene: String) = scene in scenes || validCaption(scene)
 
         private const val instructions =
             "Maple is a gentle honey brown bear cub with round ears, a red scarf and a cream muzzle. " +
-            "The last picture is already drawn. Continue its action with one NEW visible story beat for a toddler. " +
-            "Reply only with one short English scene description starting with Maple, 8 to 14 words. " +
-            "Keep it safe and playful. No people, dialogue, instructions, lettering or explanation."
+            "Improvise an ongoing illustrated adventure for a toddler. Recent scenes are in chronological order. " +
+            "Invent the next visible action. Follow its consequences or surprise us with a new place, " +
+            "a friend, a discovery, a playful problem or a transformation. Let old objects and locations go. " +
+            "Vary the composition and give Maple a reason to explore. Never recap, repeat or end the story. " +
+            "Return only one short English scene, about 8 to 14 words, naming Maple. " +
+            "Keep it gentle and playful. No dialogue, lettering or explanation."
     }
 
     internal fun plan(key: String, previous: List<String>, log: InferenceLog? = null): ScenePlan {
         require(previous.isNotEmpty() && previous.all { isGenerated(it) })
-        val recent = previous.takeLast(3)
+        val recent = previous.takeLast(6)
         val payload = JsonObject().apply {
-            addProperty("model", VISION_MODEL)
+            addProperty("model", WRITER_MODEL)
             // The token cap includes internal reasoning. Visible text is bounded separately.
             addProperty("max_tokens", 768)
-            addProperty("temperature", 0.7)
+            addProperty("temperature", 0.9)
             add("reasoning", JsonObject().apply { addProperty("effort", "low"); addProperty("exclude", true) })
             add("provider", JsonObject().apply {
                 add("only", JsonArray().apply { add("deepinfra/fp8") })
@@ -68,7 +71,7 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
             })
         }
         val result = infer(transport, "/chat/completions", payload, key, log)
-        require(result["model"].asString == VISION_MODEL && result["provider"].asString == "DeepInfra")
+        require(result["model"].asString == WRITER_MODEL && result["provider"].asString == "DeepInfra")
         val choice = result["choices"].asJsonArray.single().asJsonObject
         log?.checking("finish")
         require(choice["finish_reason"].asString == "stop")

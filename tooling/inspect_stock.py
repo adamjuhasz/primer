@@ -127,6 +127,10 @@ def inspect(apk, fault=False, connected=False):
             require(not any(marker in dex for marker in
                             (b"objects: array of up to", b"tight bounding box", b"Candidate to evaluate and locate")),
                     "Deferred annotation prompt in connected reader")
+            require(not any(marker in dex for marker in
+                        (b"Review the LAST picture", b"/endpoints", b"pricing-image",
+                         b"offline fixture received", b"offline-rejected-fixture")),
+                    "Unexpected review, pricing lookup or test transport")
             # Each short ASCII DEX string has a one-byte length and a NUL terminator.
             for literal in (b"https://openrouter.ai/api/v1", b"black-forest-labs/flux-3-image-klein",
                             b"deepseek/deepseek-v4.1-flash-1214"):

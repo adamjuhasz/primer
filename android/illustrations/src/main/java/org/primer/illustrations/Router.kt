@@ -8,7 +8,6 @@ import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
-import java.math.RoundingMode
 import java.net.URL
 import java.util.Base64
 import java.util.concurrent.Executors
@@ -108,26 +107,6 @@ internal fun ByteArray.json(): JsonObject {
 }
 
 class Router(private val transport: (String, ByteArray?, String?) -> ByteArray = ::request) {
-    fun quote(): Int {
-        val catalog = transport("/images/models/$MODEL/endpoints", null, null).json()
-        require(catalog["id"].asString == MODEL)
-        val endpoint = catalog.getAsJsonArray("endpoints").single {
-            it.asJsonObject["provider_tag"].asString == ROUTE
-        }.asJsonObject
-        // Multiple resolution tiers are normal. An unscoped fee or duplicate tier is not.
-        val price = endpoint.getAsJsonArray("pricing").single {
-            val row = it.asJsonObject
-            require(row["billable"].asString == "output_image" && row["unit"].asString == "image")
-            require(row["variant"].asJsonPrimitive.isString && row["variant"].asString.isNotBlank())
-            row["variant"].asString == RESOLUTION
-        }.asJsonObject
-        require(price["cost_usd"].asJsonPrimitive.isNumber)
-        val usd = price["cost_usd"].asString
-        require(usd.matches(Regex("""0\.[0-9]{1,12}""")))
-        return usd.toBigDecimal().movePointRight(6).setScale(0, RoundingMode.CEILING)
-            .intValueExact().also { require(it in 1..8_000) }
-    }
-
     internal fun draw(key: String, scene: String, hint: Refinement?, reference: ByteArray?, log: InferenceLog? = null): Receipt {
         val prompt = maplePrompt(scene) + hint?.suffix.orEmpty()
         return submit(key, prompt, reference, { it }, log)
@@ -147,7 +126,7 @@ class Router(private val transport: (String, ByteArray?, String?) -> ByteArray =
             } else {
                 validate(reference)
                 addProperty("prompt", "Use the provided image as the base. Illustrate the next story beat, one moment later. " +
-                    "Keep Maple, the setting and paper textures consistent. Change the action as described. $prompt")
+                    "Preserve Maple and the paper textures. Change the action, setting and composition to fit the new scene. $prompt")
                 val url = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(reference)
                 val part = JsonObject().apply {
                     addProperty("type", "image_url")

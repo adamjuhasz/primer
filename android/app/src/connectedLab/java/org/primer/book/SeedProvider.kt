@@ -29,7 +29,7 @@ class SeedProvider : ContentProvider() {
         if (mode == "r") {
             val name = requireNotNull(uri.lastPathSegment)
             checkCaller(uri, "inferences/$name")
-            check(name.matches(Regex("[0-5]-(raw|page)")))
+            check(name.matches(Regex("(0|[1-9][0-9]{0,8})-(raw|page)")))
             val dir = app.noBackupFilesDir.toPath().resolve("maple-star-v1")
             val image = dir.resolve(name)
             check(Files.isDirectory(dir, NOFOLLOW_LINKS)) { "Archive unavailable" }
@@ -70,10 +70,12 @@ class SeedProvider : ContentProvider() {
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
                        selectionArgs: Array<out String>?, sortOrder: String?): MatrixCursor {
-        if (uri.lastPathSegment == "inferences") {
-            checkCaller(uri, "inferences")
+        if (uri.pathSegments.firstOrNull() == "inferences") {
+            val page = if (uri.pathSegments.size == 1) null else
+                requireNotNull(uri.lastPathSegment?.toIntOrNull()).also { require(it > 0) }
+            checkCaller(uri, if (page == null) "inferences" else "inferences/$page")
             return MatrixCursor(arrayOf("inference")).apply {
-                app.inferences().forEach { addRow(arrayOf(it)) }
+                app.inferences(page).forEach { addRow(arrayOf(it)) }
             }
         }
         if (uri.lastPathSegment == "timing") {

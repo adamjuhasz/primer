@@ -14,15 +14,14 @@ class MapleBookTest {
     private val images by lazy {
         val pack = listOf("../../fixtures/packs/demo.primer", "fixtures/packs/demo.primer").map(::File).first { it.isFile }
         ZipFile(pack).use { zip ->
-            List(PAGE_LIMIT) { n ->
+            List(6) { n ->
                 zip.getInputStream(zip.getEntry("pages/page-00${n + 1}.jpg")).use { it.readBytes() }
             }
         }
     }
-    private fun data(n: Int) = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(images[n])
-    private val actions = listOf("discovers", "carries", "finds", "offers", "lifts", "hugs")
-    private val good = Verdict(true, true, true, true)
-    private var review: (Int) -> Verdict = { good }
+    private fun data(n: Int) = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(images[n % images.size])
+    private val actions = listOf("discovers", "carries", "finds", "offers", "lifts", "hugs", "tosses", "spins")
+    private var onDraw: () -> Unit = {}
     private val calls = mutableListOf<String>()
     private val prompts = mutableListOf<String>()
     private var timeout = ""
@@ -36,106 +35,94 @@ class MapleBookTest {
     }
 
     private fun answer(content: String, cost: String) =
-        """{"model":"$VISION_MODEL","provider":"DeepInfra","choices":[{"finish_reason":"stop","message":{"content":${JsonPrimitive(content)}}}],"usage":{"cost":$cost}}"""
+        """{"model":"$WRITER_MODEL","provider":"DeepInfra","choices":[{"finish_reason":"stop","message":{"content":${JsonPrimitive(content)}}}],"usage":{"cost":$cost}}"""
 
     private val writer = NextScene { path, bytes, key ->
         assertEquals("/chat/completions", path)
         paid("plan", key)
         val n = calls.count { it == "plan" }
         val history = requireNotNull(bytes).json()["messages"].asJsonArray.last().asJsonObject["content"].asString
-        assertEquals(minOf(n, 3), history.lines().size)
+        assertEquals(minOf(n, 6), history.lines().size)
         if (n == 1) assertEquals(SEED, history)
-        badPlan?.toByteArray() ?: answer("Maple ${actions[n]} a tiny golden star beneath a curling fern.", "0.000041").toByteArray()
+        badPlan?.toByteArray() ?: answer("Maple ${actions[n % actions.size]} a tiny golden star beneath a curling fern.", "0.000041").toByteArray()
     }
 
     private val router = Router { path, bytes, key ->
-        val id = "black-forest-labs/flux-3-image-klein"
-        when (path) {
-            "/images/models/$id/endpoints" -> """{"id":"$id","endpoints":[{"provider_tag":"black-forest-labs","pricing":[{"billable":"output_image","unit":"image","variant":"768","cost_usd":0.008}]}]}"""
-            "/images" -> {
-                paid("draw", key)
-                val body = requireNotNull(bytes).json()
-                val n = prompts.size
-                prompts.add(body["prompt"].asString)
-                if (n == 0) assertFalse(body.has("input_references"))
-                else assertEquals(data(n - 1), body["input_references"].asJsonArray.single().asJsonObject["image_url"].asJsonObject["url"].asString)
-                """{"data":[{"b64_json":"${data(n).substringAfter(',')}"}],"usage":{"cost":$drawCost}}"""
-            }
-            else -> throw AssertionError(path)
-        }.toByteArray()
+        assertEquals("/images",path)
+        paid("draw", key)
+        onDraw()
+        val body = requireNotNull(bytes).json()
+        val n = prompts.size
+        prompts.add(body["prompt"].asString)
+        if (n == 0) assertFalse(body.has("input_references"))
+        else assertEquals(data(n - 1), body["input_references"].asJsonArray.single().asJsonObject["image_url"].asJsonObject["url"].asString)
+        """{"data":[{"b64_json":"${data(n).substringAfter(',')}"}],"usage":{"cost":$drawCost}}""".toByteArray()
     }
 
-    private val vision = Vision { path, bytes, key ->
-        when (path) {
-            "/models/$VISION_MODEL/endpoints" -> """{"data":{"id":"$VISION_MODEL","architecture":{"input_modalities":["image"]},"endpoints":[{"tag":"deepinfra/fp8","pricing":{"prompt":"0.000000098","completion":"0.000000294"}}]}}"""
-            "/chat/completions" -> {
-                paid("inspect", key)
-                val n = calls.count { it == "inspect" } - 1
-                val content = requireNotNull(bytes).json()["messages"].asJsonArray.single().asJsonObject["content"].asJsonArray
-                val urls = content.mapNotNull { it.asJsonObject["image_url"]?.asJsonObject?.get("url")?.asString }
-                assertEquals(if (n == 0) listOf(data(0)) else listOf(data(0), data(n)), urls)
-                answer(review(n).encode(), "0.00008105")
-            }
-            else -> throw AssertionError(path)
-        }.toByteArray()
-    }
-
-    private fun open(convert: (ByteArray) -> ByteArray = { it }) = MapleBook(temp.root, convert, vision, router, writer)
+    private fun open(convert: (ByteArray) -> ByteArray = { it }) = MapleBook(temp.root, convert, router, writer)
     private fun MapleBook.next(index: Int = count) = advance(index, { "fake" }, { true }, {})
     private fun fails(block: () -> Unit) = assertThrows(Exception::class.java) { block() }
 
-    @Test fun onePagePerRequestUsesPreviousImageAndFirstReviewAnchorAndRestoresPagesOffline() {
+    @Test fun keepsGoingBeyondSixAndOneHundredWithOnlyWriterAndImageCalls() {
         val book = open()
-        review = { n ->
-            assertEquals(n, book.count)
-            assertEquals(n, open().count)
-            if (n == 0) good.copy(consistent = false) else good
-        }
-        assertEquals(6, book.limit)
-        repeat(book.limit) { n ->
+        repeat(102) { n ->
             book.next()
             assertEquals(n + 1, book.count)
-            assertArrayEquals(images[n], book.page(n))
-            assertEquals("pages=${n+1}/6 pending=false spendMicros=${8082 + 8123 * n}", book.status())
+            assertArrayEquals(images[n % images.size], book.page(n))
+            assertEquals("pages=${n+1} pending=false spendMicros=${8000 + 8041 * n} budgetMicros=10000000", book.status())
             fails { book.next(n) }
         }
         assertEquals(maplePrompt(SEED), prompts.first())
-        val second = "Maple carries a tiny golden star beneath a curling fern"
-        assertTrue(prompts[1].endsWith(maplePrompt(second) + Refinement.BEAR.suffix))
-        assertFalse(prompts[2].contains(Refinement.BEAR.suffix))
         val reopened = open { throw AssertionError("unexpected conversion") }
         assertEquals(book.status(), reopened.status())
-        assertTrue(reopened.details().startsWith("1=$SEED "))
-        repeat(6) { n ->
-            reopened.page(n).fill(0)
-            assertArrayEquals(images[n], reopened.page(n))
-        }
-        fails { reopened.next() }
-        assertEquals(listOf("draw", "inspect") + List(5) { listOf("plan", "draw", "inspect") }.flatten(), calls)
+        assertEquals(20, reopened.inferences().size)
+        assertEquals(1, reopened.inferences(1).size)
+        assertEquals(2, reopened.inferences(101).size)
+        assertArrayEquals(images.first(), reopened.page(0))
+        assertArrayEquals(images.last(), reopened.page(101))
+        assertEquals(listOf("draw") + List(101) { listOf("plan", "draw") }.flatten(), calls)
     }
 
-    @Test fun unsafePageIsWithheldAndNeverRegenerated() {
-        review = { if (it == 0) good else good.copy(safe = false) }
+    @Test fun budgetPausesBeforeWriterAndSurvivesRestartAndResumesAtHigherLimit() {
+        fun limited() = MapleBook(temp.root, { it }, router, writer, 17499)
+        limited().next()
+        repeat(2) { assertThrows(BudgetPaused::class.java) { limited().next() } }
+        assertEquals(listOf("draw"), calls)
+        assertArrayEquals(images[0], limited().page(0))
         open().next()
-        repeat(3) { fails { open().next() } }
-        val book = open()
-        assertEquals("pages=1/6 pending=false spendMicros=16205", book.status())
-        assertArrayEquals(images[0], book.page(0))
-        fails { book.page(1) }
-        assertEquals(listOf("draw", "inspect", "plan", "draw", "inspect"), calls)
+        assertEquals(2,open().count)
+        assertEquals(listOf("draw","plan","draw"), calls)
     }
 
-    @Test fun lostDrawCannotBeRepurchased() = lostResponse("draw", 16123)
-    @Test fun lostReviewCannotBeRepurchased() = lostResponse("inspect", 17623)
+    @Test fun previousEditionRetainsItsProofAndInspectionCharge() {
+        open().next()
+        val dir = File(temp.root, "maple-star-v1")
+        val json = """{"safe":true,"consistent":true,"scene":true,"framed":true,"bear":null,"objects":[]}"""
+        val hash = java.security.MessageDigest.getInstance("SHA-256")
+        hash.update("0|$SEED|$json|".toByteArray())
+        val proof = Base64.getUrlEncoder().withoutPadding().encodeToString(hash.digest(images.first()))
+        assertTrue(File(dir,"0-commit").delete())
+        File(dir,"0-review").writeText("$proof\n$json")
+        File(dir,"0-bill-inspect").writeText("done 81")
+        val restored = open()
+        assertEquals(1, restored.count)
+        assertArrayEquals(images[0],restored.page(0))
+        assertTrue(restored.status().contains("spendMicros=8081 "))
+        restored.next()
+        assertTrue(open().status().contains("spendMicros=16122 "))
+        assertEquals(listOf("draw","plan","draw"), calls)
+    }
+
+    @Test fun lostDrawCannotBeRepurchased() = lostResponse("draw", 16041)
     @Test fun lostPlanCannotBeRepurchased() {
         open().next()
         timeout = "plan"
         fails { open().next() }
-        assertEquals("pages=1/6 pending=true spendMicros=9582",open().status())
+        assertEquals("pages=1 pending=true spendMicros=9500 budgetMicros=10000000",open().status())
         open().next()
-        assertEquals("pages=2/6 pending=false spendMicros=17664",open().status())
+        assertEquals("pages=2 pending=false spendMicros=17500 budgetMicros=10000000",open().status())
         assertEquals(1,calls.count { it == "plan" })
-        assertTrue(open().details().contains("lifting up a tiny golden star"))
+        assertTrue(open().details().contains("changes the adventure"))
     }
 
     private fun lostResponse(stage: String, total: Int) {
@@ -147,28 +134,26 @@ class MapleBookTest {
         timeout = ""
         fails { open().next() }
         assertEquals(first, calls)
-        assertEquals("pages=1/6 pending=true spendMicros=$total", open().status())
+        assertEquals("pages=1 pending=true spendMicros=$total budgetMicros=10000000", open().status())
     }
 
     @Test fun losingReadinessBetweenStagesPreservesThePlanAndDrawing() {
         open().next()
-        for (stop in listOf("drawing", "screening")) {
-            var ready = true
-            fails { open().advance(1, { "fake" }, { ready }, { if (it == stop) ready = false }) }
-            assertEquals(1, open().count)
-            assertEquals(if (stop == "drawing") "plan" else "draw", calls.last())
-        }
+        var ready = true
+        fails { open().advance(1, { "fake" }, { ready }) { if (it == "drawing") ready = false } }
+        assertEquals(1, open().count)
+        assertEquals("plan", calls.last())
         open().next()
         assertEquals(2, open().count)
-        assertEquals(listOf("draw", "inspect", "plan", "draw", "inspect"), calls)
+        assertEquals(listOf("draw", "plan", "draw"), calls)
     }
 
     @Test fun failedNormalizationCanResumeFromPaidRawBytes() {
         fails { open { error("decoder interrupted") }.next() }
-        assertEquals("pages=0/6 pending=false spendMicros=8000", open().status())
+        assertEquals("pages=0 pending=false spendMicros=8000 budgetMicros=10000000", open().status())
         open().next()
         assertArrayEquals(images[0], open().page(0))
-        assertEquals(listOf("draw", "inspect"), calls)
+        assertEquals(listOf("draw"), calls)
     }
 
     @Test fun staleAdvanceAndFailedReadinessCannotCharge() {
@@ -178,23 +163,24 @@ class MapleBookTest {
         assertTrue(calls.isEmpty())
         book.next()
         fails { book.next(0) }
-        assertEquals(listOf("draw", "inspect"), calls)
+        assertEquals(listOf("draw"), calls)
     }
 
-    @Test fun overQuoteBlocksAnotherOrder() {
+    @Test fun excessiveChargeBlocksAnotherOrder() {
         drawCost = "0.008001"
         repeat(2) { fails { open().next() } }
         assertEquals(listOf("draw"), calls)
-        assertEquals("pages=0/6 pending=true spendMicros=8000", open().status())
+        assertEquals("pages=0 pending=true spendMicros=8000 budgetMicros=10000000", open().status())
     }
 
-    @Test fun tamperedPageBlocksItselfAndFollowingPagesWithoutRepurchase() {
+    @Test fun tamperedImageCannotBeReadOrSentAsReference() {
         val book = open()
-        repeat(3) { book.next() }
+        repeat(2) { book.next() }
         val before = calls.toList()
         File(temp.root, "maple-star-v1/1-page").writeBytes(images[0])
         val reopened = open()
-        assertEquals(1, reopened.count)
+        assertEquals(2, reopened.count)
+        fails { reopened.page(1) }
         assertArrayEquals(images[0], reopened.page(0))
         fails { reopened.next() }
         assertEquals(before, calls)
@@ -204,7 +190,7 @@ class MapleBookTest {
         val book = open()
         repeat(6) { book.next() }
         val rows = open().inferences()
-        assertEquals(17, rows.size)
+        assertEquals(11, rows.size)
         val records = rows.map { it.toByteArray().json() }
         assertEquals(calls, records.map { it["stage"].asString })
         for ((i, record) in records.withIndex()) {
@@ -215,29 +201,23 @@ class MapleBookTest {
             assertFalse(rows[i].contains("base64,"))
             assertFalse(rows[i].contains("Authorization"))
         }
-        val plan = records[2]
+        val plan = records[1]
         assertEquals(2, plan["page"].asInt)
-        assertEquals(VISION_MODEL, plan["model"].asString)
+        assertEquals(WRITER_MODEL, plan["model"].asString)
         assertTrue(plan["prompt"].asJsonArray.first().asJsonObject["content"].asString.contains("8 to 14"))
         assertEquals(SEED, plan["prompt"].asJsonArray.last().asJsonObject["content"].asString)
         assertEquals("Maple carries a tiny golden star beneath a curling fern.", plan["result"].asString)
         assertEquals(41, plan["accountedMicrosUsd"].asInt)
-        val draw = records[3]
+        val draw = records[2]
         assertEquals(prompts[1], draw["prompt"].asString)
         assertEquals("0-page", draw["reference"].asString)
-        assertEquals(8000, draw["quoteMicrosUsd"].asInt)
+        assertFalse(draw.has("quoteMicrosUsd"))
         assertEquals("0.008", draw["priceUsd"].asString)
         val image = draw["result"].asJsonObject
         assertEquals("1-raw", image["image"].asString)
         assertEquals(images[1].size, image["bytes"].asInt)
         assertArrayEquals(java.security.MessageDigest.getInstance("SHA-256").digest(images[1]),
             Base64.getDecoder().decode(image["sha256Base64"].asString))
-        val check = records[4]
-        val parts = check["prompt"].asJsonArray.single().asJsonObject["content"].asJsonArray
-        assertEquals(listOf("0-page","1-page"), parts.filter { it.isJsonObject }.map { it.asJsonObject["image"].asString })
-        assertEquals(good.encode(), check["result"].asString)
-        assertEquals("0.00008105".toBigDecimal(), check["priceUsd"].asBigDecimal)
-        assertEquals(82, check["accountedMicrosUsd"].asInt)
     }
 
     @Test fun rejectedReplyKeepsVisibleTextAndExactReportedCostAcrossLocalRecovery() {
@@ -253,8 +233,8 @@ class MapleBookTest {
         assertEquals(1500, record["reservedMicrosUsd"].asInt)
         assertFalse(record.has("accountedMicrosUsd"))
         open().next()
-        assertEquals(rejected, open().inferences()[2])
-        assertEquals(5, open().inferences().size)
+        assertEquals(rejected, open().inferences()[1])
+        assertEquals(3, open().inferences().size)
     }
 
     @Test fun transportFailureRecordsUnknownPriceAndNeverLogsExceptionText() {
@@ -284,7 +264,7 @@ class MapleBookTest {
     @Test fun crashDuringCallLeavesStartedRecordAndBlocksRepurchase() {
         class ProcessDeath : Error()
         val book = open()
-        review = {
+        onDraw = {
             val started = open().inferences().last().toByteArray().json()
             assertEquals("started", started["outcome"].asString)
             assertTrue(started["priceUsd"].isJsonNull && started["latencyUs"].isJsonNull)
@@ -294,11 +274,11 @@ class MapleBookTest {
         val reopened = open()
         assertEquals("started", reopened.inferences().last().toByteArray().json()["outcome"].asString)
         fails { reopened.next() }
-        assertEquals(listOf("draw", "inspect"), calls)
+        assertEquals(listOf("draw"), calls)
     }
 
     @Test fun corruptDiagnosticDoesNotHideOtherRowsOrChangeBilling() {
-        open().next()
+        repeat(2) { open().next() }
         val status = open().status()
         val last = open().inferences().last()
         File(temp.root, "maple-star-v1/0-inference-draw.json").writeText("malformed")

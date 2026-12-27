@@ -216,29 +216,4 @@ class IllustrationsTest {
         fails { router.draw("fake", scene, null, ByteArray(Book.MAX_PAGE + 1)) }
         assertEquals(1 + Refinement.entries.size, requests.size)
     }
-
-    @Test fun liveQuoteRejectsPricingChanges() {
-        val id = "black-forest-labs/flux-3-image-klein"
-        fun tier(price: String, variant: String = "768") =
-            """{"billable":"output_image","unit":"image","variant":"$variant","cost_usd":$price}"""
-        fun quote(pricing: String, route: String = "black-forest-labs", model: String = id) = Router { path, body, key ->
-            assertNull(body)
-            assertNull(key)
-            assertEquals("/images/models/$id/endpoints", path)
-            """{"id":"$model","endpoints":[{"provider_tag":"$route","pricing":[$pricing]}]}""".toByteArray()
-        }.quote()
-        val normal = tier("0.008")
-        val large = tier("0.009", "1k")
-        assertEquals(8000, quote("$large,$normal"))
-        assertEquals(7001, quote(tier("0.0070001")))
-        fails { quote(normal, "other") }
-        fails { quote(normal, model = "other") }
-        fails { quote(large) }
-        fails { quote("$normal,$normal") }
-        fails { quote("$normal," + normal.replace("output_image", "request")) }
-        fails { quote("$normal," + normal.replace(""""variant":"768",""", "")) }
-        for (price in listOf("0.008001", "0.008000000001", "-1", "null", "0.0", "\"0.008\"", """0.007,"variant":"HD"""")) {
-            fails { quote(tier(price)) }
-        }
-    }
 }

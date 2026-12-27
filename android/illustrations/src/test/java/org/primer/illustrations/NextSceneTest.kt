@@ -14,16 +14,16 @@ class NextSceneTest {
     private val selection = "Maple carries the tiny golden star across a mossy log."
     private val scene = selection.removeSuffix(".")
     private fun response(content: String = selection) =
-        """{"model":"$VISION_MODEL","provider":"DeepInfra","choices":[{"finish_reason":"stop","message":{"content":${JsonPrimitive(content)}}}],"usage":{"is_byok":false,"cost":0.0000401}}"""
+        """{"model":"$WRITER_MODEL","provider":"DeepInfra","choices":[{"finish_reason":"stop","message":{"content":${JsonPrimitive(content)}}}],"usage":{"is_byok":false,"cost":0.0000401}}"""
     private fun planner(json: String) = NextScene { _, _, _ -> json.toByteArray() }
     private fun fails(block: () -> Unit) = assertThrows(Exception::class.java) { block() }
 
-    @Test fun textOnlyRequestContainsFixedInstructionsAndThreeRecentScenes() {
+    @Test fun textOnlyRequestContainsFixedInstructionsAndRecentScenes() {
         val planner = NextScene { path, body, key ->
             assertEquals("/chat/completions", path)
             assertEquals("fake-secret", key)
             val raw = requireNotNull(body).decodeToString()
-            assertFalse(raw.contains("fake-secret") || raw.contains("image_url") || raw.contains(history.first()))
+            assertFalse(raw.contains("fake-secret") || raw.contains("image_url"))
             val payload = body.json()
             assertEquals("deepseek/deepseek-v4.1-flash-1214", payload["model"].asString)
             assertEquals(768, payload["max_tokens"].asInt)
@@ -42,7 +42,7 @@ class NextSceneTest {
             for (phrase in listOf("Maple", "honey brown bear cub", "round ears", "red scarf", "cream muzzle")) {
                 assertTrue(instructions.contains(phrase))
             }
-            assertEquals(history.takeLast(3).joinToString("\n"), messages.last()["content"].asString)
+            assertEquals(history.takeLast(6).joinToString("\n"), messages.last()["content"].asString)
             response().toByteArray()
         }
         assertEquals(ScenePlan(scene, 41), planner.plan("fake-secret", history))
@@ -56,6 +56,13 @@ class NextSceneTest {
         val other = planner(response("Maple tiptoes past the sleeping owl.")).plan("fake", previous)
         assertEquals("Maple tiptoes past the sleeping owl", other.scene)
         fails { planner(response()).plan("fake", previous) }
+    }
+
+    @Test fun allowsNewSettingsAndFriendsWithoutRequiringTheNameFirst() {
+        val beat = "Beyond the clouds, a sky whale carries Maple to a floating carnival"
+        assertEquals(beat, planner(response("$beat.")).plan("fake", history).scene)
+        assertTrue(maplePrompt(beat).contains(beat))
+        assertFalse(maplePrompt(beat).contains("woodland"))
     }
 
     @Test fun invalidHistoryStopsBeforeTransport() {
@@ -78,7 +85,7 @@ class NextSceneTest {
     @Test fun rejectsUntrustedOrOverBudgetResponses() {
         val ok = response()
         for (bad in listOf(
-            ok.replace(VISION_MODEL, "other"), ok.replace("DeepInfra", "other"),
+            ok.replace(WRITER_MODEL, "other"), ok.replace("DeepInfra", "other"),
             ok.replace("stop", "length"), ok.replace("\"message\":{", "\"message\":{\"tool_calls\":[],"),
             ok.replace("\"message\":{", "\"message\":{\"refusal\":\"denied\","),
             ok.replace("false", "true"), ok.replace("0.0000401", "0.001501"),
