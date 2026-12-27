@@ -1,0 +1,49 @@
+# R1 installation and rollback validation · 2026-12-27 UTC
+
+**Flash blocked.** The supported update path cannot authenticate this build. The available restore archive predates Haretic and would write a locked security configuration. The physical R1 remained in its running OS throughout this check. No device writes, mode changes, live restore or USB download-agent session took place.
+
+## Inputs and scope
+
+- REAL_R1, guarded USB reads on Haretic 20261222-1654 nightly, Android 17, user 0. Battery 95%, USB powered, 32.5 °C at initial check. Slot A, unlocked, boot complete, A/B with no virtual A/B. Haretic is the current working system. Primer is the device owner, HOME resolves to Primer, and lock task is LOCKED.
+- The live boot vbmeta digest matched the first 5,120 bytes of the [matching Haretic release](https://github.com/haretic/release/releases/tag/haretic-20261222-1654-nightly) vbmeta image, consistent with the reported size. This check does not cover every partition.
+- HOST candidate `.local/do/hosts/build-20261227-194123-target_files.zip`, SHA-256 `0126971432937981e8c35e3509c58e62d05315c1d2d2e2b0ba25ed4c34514149`. Development keys. The kernel, boot command line and embedded device tree match the bvN archive byte for byte. Ramdisk and vbmeta differ. The first 44,528 bytes of DTBO match, but the complete padded images differ. The A/B target list excludes DTBO and includes boot, product, system, system_ext, vbmeta and vendor.
+- Read-only retrieval of both live logical partition maps succeeded. Boot-control queries did not establish slot retry counters or a successful-boot flag. No privileged access was attempted.
+
+## Installation checks
+
+| Check | Result |
+| --- | --- |
+| Live storage | Both metadata views have the same extents. The four B logical partitions have no allocated blocks. B cannot currently boot an independent copy of Android. |
+| Linux host layout rehearsal | PASS for space only. Used the builder's lpmake with 8,792,064,000 bytes, 65,536-byte metadata, 3 metadata slots, and two 4 GiB groups. Compared all eight simulated extents with the captured A offsets and candidate sizes. A offsets and lengths remained exact. B's 922,046,464 bytes fit without overlap. The temporary metadata file was deleted. |
+| Haretic 1.0.1 package parser | Rejected the exact PrimerOS build as expected. Target-files is an Android build intermediate. It lacks the Haretic installer manifest and full sparse super image, and has no OTA payload. |
+| [Android A/B update](https://source.android.com/docs/core/ota/ab) | The active update engine uses the system OTA trust store. SHA-256 of the sole DER SubjectPublicKeyInfo is `7c2ab2324da0fda156f1b0ee840ebe1c2847aef9d75638eb421964752a72c8b0`. The development system and boot ramdisk each trust only `ef57b690165cb561b5026922c00d2d6574e8b184fa7d161e076f06e06e6d35db`. An OTA signed with our development key would lack a trusted signature. No OTA was submitted. |
+| Shared Android data | apksigner verified framework-res and SystemUI with certificate SHA-256 prefix `189e062bee59968c49` live and `c8a2e9bccf597c2fb6` in the candidate. Primer also changes signer from `471068a648f9` to `63397b19d522`. No compatible signing lineage or device-owner migration is verified. Preserving slot A alone cannot guarantee preservation of shared data. |
+
+## Recovery rehearsal
+
+Ran `python3 -I -u tooling/device/rehearse_recovery.py` with Python 3.14 on Apple Silicon, exit 0. The [host harness](../tooling/device/rehearse_recovery.py) loads four hash-pinned modules from [installer 1.0.1](https://github.com/haretic/installer/tree/c2789ca83119308fe85ca81d7c760f3f9dc59316/haretic_installer). The USB driver is replaced with a constants-only stub and exception type. A memory buffer returns the last simulated write for immediate readback. Firmware copy sources and LK padding are synthetic. The real source GPT and archive provide offsets and input data. The harness neither persists a disk image nor runs a boot.
+
+Local prerequisites are the pinned stable-flow.py, stable-package.py and stable-r1.py under .local/install-review, sparse.py under .local/do/rollout, the pinned target ZIP above, the nightly bvN archive and its verified extracted sibling under .local/install-review/mac-1.0.1, and exactly one private installer backup in the Mac's Application Support directory. Keep these inputs outside Git.
+
+| HOST exercise | Observed |
+| --- | --- |
+| Original backup | Independent session log and backup identity comparison passed. Checksums, inventory, restore order, GPT and 50 decompressed image hashes passed. |
+| [Restore](https://github.com/haretic/installer/blob/c2789ca83119308fe85ca81d7c760f3f9dc59316/haretic_installer/flow.py#L481-L511) | Simulated 9,456,164,864 bytes across 38 writable partitions. Order, byte counts and hashes matched. Final writes were boot_a, boot_b and para. Both preloaders, GPTs and protected identity/calibration partitions were excluded. |
+| Wrong identity or wrong boot partition size | Both refused before any simulated write. |
+| Matching Haretic package | Verified the pinned archive and six unpacked image hashes. A deliberately corrupted first readback stopped the update at super. |
+| [Haretic update](https://github.com/haretic/installer/blob/c2789ca83119308fe85ca81d7c760f3f9dc59316/haretic_installer/flow.py#L391-L475) | Simulated 2,498,475,949 bytes in 16 partitions, including **both LK bootloader copies**, shared super, boot_a and the boot record. No independent preservation of A. |
+| Haretic clean install | Simulated 2,706,726,829 bytes in 22 partitions. Also clears metadata and the first 64 MiB of userdata, putting encrypted data at risk of permanent loss. |
+
+The backup records an earlier locked rabbitOS installation. The saved seccfg parses as **locked** and the saved boot control record has a valid checksum and selects A. Restoring this archive writes seccfg and both LK copies. A successful replay of bytes cannot establish that the device would subsequently boot or still accept a recovery connection. Archived AVB fingerprints identify slot A system/product build 20261203023309, vendor 20261224173213 and DTBO 20261203021328. These are component identifiers, insufficient to select a public replacement firmware. The archived B components predate A. See the [first installation record](HARETIC_INSTALL_REVIEW.md).
+
+## What is recoverable today
+
+- Reverified both private export manifests with shasum. They cover 42 page images and 42 originals, plus available inference records. The APK saved under .local/do/rollout matches the live reader SHA-256 `c739b72ca784187b199b969a4dfe9772a2f7715b9e1679af75e3b855581cf02e`. The original firmware archive excludes userdata. These exports cannot restore enrollment, Android Keystore secrets, Wi-Fi or app state.
+- Final read-only check passed for the same Haretic build, slot A, reader hash, device owner, HOME, lockdown and power policy. The provider reported 42 pages, no pending request and a stored credential. No credential was read.
+- Evidence in ignored .local/do/rollout includes stock.log, stock-layout.log, slot0.txt, slot1.txt, layout.log and simulation.log. Do not publish the backup, identifiers or private book data.
+
+## Conditions to revisit the flash
+
+1. Obtain a supported installation path preserving the working bootloader and recovery access. An in-place upgrade needs a trusted payload plus compatible platform and reader signing or a supported data migration. Repackaging the ZIP alone cannot satisfy this.
+2. Establish a current Haretic recovery point and prove that restoration is reachable independently of the new Android system. Rehearse failed boot and recovery on spare hardware before relying on that route. Any data-destructive alternative requires separate consideration of key, Wi-Fi, ownership and book reprovisioning.
+3. Validate the actual install artifact and rollback on matching hardware, including authenticated USB after cold boot. Require working HOME, owner enrollment, LOCKED, Wi-Fi, reader recovery and power controls before deployment. No hardware recovery, child-use or production gate passed by simulation.
