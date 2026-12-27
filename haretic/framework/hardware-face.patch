@@ -1,0 +1,230 @@
+diff --git a/services/core/Android.bp b/services/core/Android.bp
+index b930156ffeca3cbcb5c11fc7e0610916d45d08fc..7ce5d205b8911ed77d0abb053a71ebabd9645ba7 100644
+--- a/services/core/Android.bp
++++ b/services/core/Android.bp
+@@ -192,7 +192,6 @@ java_library_static {
+     ],
+ 
+     static_libs: [
+-        "LMOFaceServer",
+         "android.frameworks.vibrator-V1-java", // AIDL
+         "android.frameworks.devicestate-V1-java", // AIDL
+         "android.hardware.authsecret-V1.0-java",
+diff --git a/services/core/java/com/android/server/biometrics/sensors/face/FaceService.java b/services/core/java/com/android/server/biometrics/sensors/face/FaceService.java
+index 184037c0d9cd2f48b7c7489bfcdfa3b24eb412b5..a34791f70533fe01be5e857628c33a544edc0b6d 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/face/FaceService.java
++++ b/services/core/java/com/android/server/biometrics/sensors/face/FaceService.java
+@@ -72,7 +72,6 @@ import com.android.server.biometrics.sensors.ClientMonitorCallbackConverter;
+ import com.android.server.biometrics.sensors.LockoutResetDispatcher;
+ import com.android.server.biometrics.sensors.LockoutTracker;
+ import com.android.server.biometrics.sensors.face.aidl.FaceProvider;
+-import com.android.server.libremobileos.FaceUnlockHelper;
+ 
+ import java.io.FileDescriptor;
+ import java.io.PrintWriter;
+@@ -664,14 +663,6 @@ public class FaceService extends SystemService {
+                 FaceSensorConfigurations faceSensorConfigurations) {
+             super.registerAuthenticators_enforcePermission();
+ 
+-            if (FaceUnlockHelper.useSoftwareFace(getContext())) {
+-                FaceUnlockHelper.register(getContext(), props -> mRegistry.registerAll(
+-                        () -> List.of(mFaceProviderFunction.getFaceProvider(
+-                                new Pair<>(FaceUnlockHelper.INSTANCE, props),
+-                                false /* resetLockoutRequiresChallenge */))));
+-                return;
+-            }
+-
+             if (!faceSensorConfigurations.hasSensorConfigurations()) {
+                 Slog.d(TAG, "No face sensors to register.");
+                 return;
+diff --git a/services/core/java/com/android/server/biometrics/sensors/face/aidl/FaceProvider.java b/services/core/java/com/android/server/biometrics/sensors/face/aidl/FaceProvider.java
+index 0bf8794aec9766248da897f781c09030ab8d09e3..095e1f478c0c7b0859b595b3ae952db3b0861c70 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/face/aidl/FaceProvider.java
++++ b/services/core/java/com/android/server/biometrics/sensors/face/aidl/FaceProvider.java
+@@ -36,6 +36,7 @@ import android.hardware.biometrics.face.virtualhal.IVirtualHal;
+ import android.hardware.face.Face;
+ import android.hardware.face.FaceAuthenticateOptions;
+ import android.hardware.face.FaceEnrollOptions;
++import android.hardware.face.FaceSensorConfigurations;
+ import android.hardware.face.FaceSensorPropertiesInternal;
+ import android.hardware.face.IFaceServiceReceiver;
+ import android.os.Binder;
+@@ -77,7 +78,6 @@ import com.android.server.biometrics.sensors.SensorList;
+ import com.android.server.biometrics.sensors.face.ServiceProvider;
+ import com.android.server.biometrics.sensors.face.UsageStats;
+ import com.android.server.biometrics.sensors.face.hidl.HidlToAidlSensorAdapter;
+-import com.android.server.libremobileos.FaceUnlockHelper;
+ 
+ import org.json.JSONArray;
+ import org.json.JSONException;
+@@ -176,7 +176,7 @@ public class FaceProvider implements IBinder.DeathRecipient, ServiceProvider {
+             boolean resetLockoutRequiresChallenge) {
+         this(context, biometricStateCallback, authenticationStateListeners, props, halInstanceName,
+                 lockoutResetDispatcher, biometricContext, null /* daemon */,
+-                BiometricHandlerProvider.getInstance(), FaceUnlockHelper::getIFace,
++                BiometricHandlerProvider.getInstance(), FaceSensorConfigurations::getIFace,
+                 resetLockoutRequiresChallenge,
+                 false /* testHalEnabled */);
+     }
+diff --git a/services/core/java/com/android/server/biometrics/sensors/face/aidl/Sensor.java b/services/core/java/com/android/server/biometrics/sensors/face/aidl/Sensor.java
+index 3c187c5aaeeb82acde5846aca0776ebba8d5f7b3..35659018cd67b058368cd9d8c379f772df88eb58 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/face/aidl/Sensor.java
++++ b/services/core/java/com/android/server/biometrics/sensors/face/aidl/Sensor.java
+@@ -60,7 +60,6 @@ import com.android.server.biometrics.sensors.StartUserClient;
+ import com.android.server.biometrics.sensors.StopUserClient;
+ import com.android.server.biometrics.sensors.UserSwitchProvider;
+ import com.android.server.biometrics.sensors.face.FaceUtils;
+-import com.android.server.libremobileos.FaceUnlockHelper;
+ 
+ import java.util.ArrayList;
+ import java.util.HashMap;
+@@ -337,7 +336,7 @@ public class Sensor {
+      * Returns true if the sensor hardware is detected.
+      */
+     public boolean isHardwareDetected(String halInstanceName) {
+-        if (mTestHalEnabled || FaceUnlockHelper.INSTANCE.equals(halInstanceName)) {
++        if (mTestHalEnabled) {
+             return true;
+         }
+         return ServiceManager.checkService(
+diff --git a/services/core/java/com/android/server/libremobileos/FaceUnlockHelper.java b/services/core/java/com/android/server/libremobileos/FaceUnlockHelper.java
+deleted file mode 100644
+index 54dcffb58ec4eb217e473c8a86c154d1f72ed6cd..0000000000000000000000000000000000000000
+--- a/services/core/java/com/android/server/libremobileos/FaceUnlockHelper.java
++++ /dev/null
+@@ -1,135 +0,0 @@
+-/**
+- * Copyright (C) 2024-2026 The LibreMobileOS Foundation
+- *
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *      http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-package com.android.server.libremobileos;
+-
+-import static android.hardware.biometrics.BiometricAuthenticator.TYPE_FACE;
+-
+-import android.content.Context;
+-import android.hardware.biometrics.BiometricManager.Authenticators;
+-import android.hardware.biometrics.IBiometricService;
+-import android.hardware.biometrics.face.IFace;
+-import android.hardware.biometrics.face.SensorProps;
+-import android.hardware.face.FaceSensorConfigurations;
+-import android.hardware.fingerprint.FingerprintManager;
+-import android.hardware.fingerprint.FingerprintSensorPropertiesInternal;
+-import android.hardware.fingerprint.IFingerprintAuthenticatorsRegisteredCallback;
+-import android.os.Environment;
+-import android.os.RemoteException;
+-import android.os.ServiceManager;
+-import android.util.Slog;
+-
+-import com.android.internal.R;
+-import com.android.server.biometrics.BiometricHandlerProvider;
+-import com.android.server.biometrics.Utils;
+-
+-import com.libremobileos.faceunlock.server.FaceHal;
+-
+-import java.io.File;
+-import java.util.List;
+-import java.util.function.Consumer;
+-
+-/** Registers LMODroid's software face HAL on devices without a face HAL of their own. */
+-public final class FaceUnlockHelper {
+-    private static final String TAG = "FaceUnlockHelper";
+-
+-    public static final String INSTANCE = "lmodroid";
+-    private static final String FQ_NAME = IFace.DESCRIPTOR + "/" + INSTANCE;
+-
+-    private static volatile FaceHal sHal;
+-
+-    private FaceUnlockHelper() {}
+-
+-    /** Whether there's no face HAL but the face feature, so our HAL should be used. */
+-    public static boolean useSoftwareFace(Context context) {
+-        if (Utils.isFaceVirtualEnabled(context)) return false;
+-        for (String instance : ServiceManager.getDeclaredInstances(IFace.DESCRIPTOR)) {
+-            if (!"virtual".equals(instance)) return false;
+-        }
+-        for (String config : context.getResources().getStringArray(
+-                R.array.config_biometric_sensors)) {
+-            final String[] fields = config.split(":");
+-            if (fields.length == 3 && fields[1].trim().equals(String.valueOf(TYPE_FACE))) {
+-                return false;
+-            }
+-        }
+-        return true;
+-    }
+-
+-    /**
+-     * Gives our sensor's props to the registrar once the fingerprint sensors are registered,
+-     * so its ID can't collide with theirs.
+-     */
+-    public static void register(Context context, Consumer<SensorProps[]> registrar) {
+-        final FingerprintManager fingerprintManager =
+-                context.getSystemService(FingerprintManager.class);
+-        if (fingerprintManager == null) {
+-            registerWithFreeId(context, registrar);
+-            return;
+-        }
+-        fingerprintManager.addAuthenticatorsRegisteredCallback(
+-                new IFingerprintAuthenticatorsRegisteredCallback.Stub() {
+-                    @Override
+-                    public void onAllAuthenticatorsRegistered(
+-                            List<FingerprintSensorPropertiesInternal> sensors) {
+-                        BiometricHandlerProvider.getInstance().getFaceHandler().post(
+-                                () -> registerWithFreeId(context, registrar));
+-                    }
+-                });
+-    }
+-
+-    /** The face HAL behind a FaceProvider's instance name. */
+-    public static IFace getIFace(String fqName) {
+-        return FQ_NAME.equals(fqName) ? sHal : FaceSensorConfigurations.getIFace(fqName);
+-    }
+-
+-    // The HIDL version's framework state was in settings_face.xml; an AIDL sensor's FaceUtils
+-    // uses settings_face_<id>.xml, and the cleanup at boot would remove faces it doesn't list.
+-    private static void moveLegacyEnrollments(int sensorId) {
+-        final File[] users = new File(Environment.getDataSystemDirectory(), "users")
+-                .listFiles(File::isDirectory);
+-        if (users == null) return;
+-        for (File dir : users) {
+-            final File legacy = new File(dir, "settings_face.xml");
+-            final File current = new File(dir, "settings_face_" + sensorId + ".xml");
+-            if (legacy.exists() && !current.exists() && !legacy.renameTo(current)) {
+-                Slog.w(TAG, "Can't move " + legacy + " to " + current);
+-            }
+-        }
+-    }
+-
+-    private static void registerWithFreeId(Context context, Consumer<SensorProps[]> registrar) {
+-        final IBiometricService biometricService = IBiometricService.Stub.asInterface(
+-                ServiceManager.getService(Context.BIOMETRIC_SERVICE));
+-        if (biometricService == null) {
+-            Slog.e(TAG, "No BiometricService, not registering the face sensor");
+-            return;
+-        }
+-        int sensorId = 0;
+-        try {
+-            while (biometricService.getCurrentStrength(sensorId) != Authenticators.EMPTY_SET) {
+-                sensorId++;
+-            }
+-        } catch (RemoteException e) {
+-            Slog.e(TAG, "Can't find a free sensor ID", e);
+-            return;
+-        }
+-        Slog.i(TAG, "Registering the software face sensor with ID " + sensorId);
+-        moveLegacyEnrollments(sensorId);
+-        sHal = new FaceHal(context, sensorId);
+-        registrar.accept(sHal.getSensorProps());
+-    }
+-}

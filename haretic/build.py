@@ -1,6 +1,5 @@
 """Build the host-testable subset of PrimerOS. No repo sync, signing or device I/O."""
 import argparse
-import base64
 import hashlib
 import json
 import os
@@ -23,8 +22,16 @@ MAKE = 'build/make'
 SOURCES = json.loads((HERE / 'sources.json').read_text())
 PINS = SOURCES['projects']
 SNIPPETS = {
-    'protobuf.bp': ('prebuilts/misc', 'protobuf_vendorcompat/Android.bp',
-        '304c776673d1396ac77b3d5e3cfd8f6058dc589cd638554f956f3d11a023ced5'),
+    'face/Android.bp': (FRAMEWORK, 'services/core/Android.bp',
+        'c5ab00e2ea3b3edd06d18e5d1d871c5001953a5a48ba1bd1433cdb1b662fbb5e'),
+    'face/FaceService.java': (FRAMEWORK, 'services/core/java/com/android/server/biometrics/sensors/face/FaceService.java',
+        '55ec814602c3dd5fee930a647a2f7259f5e26640a277a17ef86445bd86a11b6f'),
+    'face/FaceProvider.java': (FRAMEWORK, 'services/core/java/com/android/server/biometrics/sensors/face/aidl/FaceProvider.java',
+        '76a09c5c0bffd716133bcf7ac73057016e109536d50aa8931cadfee310370291'),
+    'face/Sensor.java': (FRAMEWORK, 'services/core/java/com/android/server/biometrics/sensors/face/aidl/Sensor.java',
+        '46b797787038c98efda25ae8c20e592d6823a8d3e459f6d2c59f12fd71f616bb'),
+    'face/FaceUnlockHelper.java': (FRAMEWORK, 'services/core/java/com/android/server/libremobileos/FaceUnlockHelper.java',
+        'fd58d74f492ce3249c9b9d3244da04f035bf42661e19c08d3cc2ea2786e9ab3d'),
     'build-make/base_system.mk': (MAKE, 'target/product/base_system.mk',
         'b06fc13b0948afec30d76a47eeaa12e1762254d50c5a223c86d71e56819ab980'),
     'sdk.mk': ('vendor/lineage', 'config/lineage_sdk_common.mk',
@@ -63,12 +70,8 @@ def prepare(fetch):
         source = PINS[project]
         if fetch and not target.exists():
             url = 'https://raw.githubusercontent.com/{repository}/{revision}/'.format(**source) + path
-            if project == 'prebuilts/misc':
-                url = 'https://android.googlesource.com/{repository}/+/{revision}/'.format(**source) + path + '?format=TEXT'
             with urlopen(url, timeout=30) as stream:
                 data = stream.read(131072)
-            if project == 'prebuilts/misc':
-                data = base64.b64decode(data, validate=True)
             check(sha(data) == digest, f'Bad download {name}')
             target.parent.mkdir(parents=True, exist_ok=True)
             with target.open('xb') as output:

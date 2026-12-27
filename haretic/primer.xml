@@ -18,4 +18,6 @@
   <extend-project name="haretic/android_hardware_interfaces" path="hardware/interfaces" revision="e638e85de8481ccdc783d034a017cdeea0816c81" upstream="refs/heads/lineage-24.0" />
   <extend-project name="platform/prebuilts/misc" path="prebuilts/misc" revision="be7c3a630b5dc5eb3260035d77a81b2f322754f8" upstream="refs/tags/android-17.0.0_r1" />
   <extend-project name="LineageOS/android_hardware_lineage_compat" path="hardware/lineage/compat" revision="f94b92825fe40b51ad03cc000abea3405ed148f4" upstream="refs/heads/lineage-24.0" />
+  <project name="LineageOS/android_external_libdisplay-info-upstream" path="external/libdisplay-info-upstream" revision="dffa9dee319f956c94a2cb4a853f9d55ff84a560" upstream="refs/heads/lineage-24.0" />
+  <project name="LineageOS/android_prebuilts_mesa-build-dep" path="prebuilts/mesa-build-dep" revision="d68b27515a9298010c945f44353d5aec6c53eedd" upstream="refs/heads/lineage-24.0" />
 </manifest>

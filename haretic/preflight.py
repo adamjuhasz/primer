@@ -7,9 +7,8 @@ import subprocess
 import sys
 
 BUNDLE = Path(__file__).resolve().parent
-PATCHES = {'prebuilts/misc': ['protobuf.patch'],
-           'device/rabbit/r1': ['device.patch'], 'build/make': ['platform.patch'],
-           'frameworks/base': ['framework/primer.patch', 'immersive/primer-immersive.patch',
+PATCHES = {'device/rabbit/r1': ['device.patch'], 'build/make': ['platform.patch'],
+           'frameworks/base': ['framework/primer.patch', 'framework/hardware-face.patch', 'immersive/primer-immersive.patch',
                                'power/primer-power.patch', 'watchdog/heartbeat.patch']}
 WATCHDOG = ('PrimerWatchdog.java', 'RebootGuard.java')
 

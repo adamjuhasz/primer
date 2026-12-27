@@ -30,6 +30,22 @@ all:
 
 
 class Product(unittest.TestCase):
+    def test_omitted_components(self):
+        selection = (DEVICE / 'haretic_r1.mk').read_text().splitlines()
+        skipped = next(line for line in selection if line.startswith('PRODUCT_SOURCE_ROOT_DIRS +='))
+        for subtree in ('device/rabbit/r1/apps', 'device/rabbit/r1/tunnels', 'prebuilts/misc/protobuf_vendorcompat'):
+            self.assertIn('-' + subtree, skipped.split())
+        service = ROOT / 'frameworks/base/services/core'
+        self.assertNotIn('LMOFaceServer', (service / 'Android.bp').read_text())
+        server = service / 'java/com/android/server'
+        self.assertFalse((server / 'libremobileos/FaceUnlockHelper.java').exists())
+        face = server / 'biometrics/sensors/face'
+        self.assertIn('super.registerAuthenticators_enforcePermission();',
+                      (face / 'FaceService.java').read_text())
+        self.assertIn('FaceSensorConfigurations::getIFace',
+                      (face / 'aidl/FaceProvider.java').read_text())
+        self.assertNotIn('FaceUnlockHelper', (face / 'aidl/Sensor.java').read_text())
+
     def test_lunch_choice(self):
         self.assertEqual((DEVICE / 'AndroidProducts.mk').read_text().splitlines()[-1],
                          'COMMON_LUNCH_CHOICES := haretic_r1-cp2a-user')
