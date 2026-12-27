@@ -55,3 +55,7 @@
 
 - Correct the earlier inference about lack of a pre-unlock export. The locked fastboot finding does not address Haretic's separate USB download-mode backup. Prefer a dedicated backup-only session with a private same-unit archive. Avoid a public downgrade, the vendor web restore and manual partition writes as shortcuts.
 - The [stable installer review](HARETIC_INSTALL_REVIEW.md) found two LK replacements on the first-install path, and restoration can also write the saved security configuration. Both require explicit review before hardware use. Neither a source audit nor a matching checksum establishes that the unit will remain recoverable.
+
+## 2026-12-27 UTC · Post-install baseline
+
+The observed installation already used the upstream Haretic nightly. Keep that installation as the first target for the [post-install configuration](STOCK_HARETIC.md). Check setup and enrollment support before account creation. Retain the system drivers and prefer an independently signed, updatable Primer Home and reader with lock task. The current stockLab is test-only. Its two-process heartbeat does not provide whole-device reboot. Keep the independent OS build available for platform changes if the real controls or failure recovery require them. Child use remains blocked.
