@@ -49,8 +49,10 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
             "and show what it leads to. Skip the steps in between. A whole journey can happen offscreen. " +
             "Show Maple already doing something surprising at the destination, solving a playful problem, " +
             "or discovering what a new friend or magical object can do. Make the change obvious in one picture. " +
-            "Avoid tiny movements, repeated discoveries and pose changes. Never recap, repeat or end the story. " +
-            "Return only one short English scene, about 8 to 14 words, naming Maple. " +
+            "If the last pages were journeys, show what happens on arrival. If a problem was solved, " +
+            "let a new adventure grow from the result. Vary the activity. Avoid tiny steps and repeated " +
+            "discoveries. Never recap, repeat or end the story. " +
+            "Return only one short English scene, about 8 to 14 words, starting with Maple and a verb. " +
             "Keep it gentle and playful. No dialogue, lettering or explanation."
     }
 

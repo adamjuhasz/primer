@@ -235,3 +235,7 @@ This also deploys the previous local app changes for ongoing generation without 
 ## 2026-12-27 UTC · Story pacing update
 
 REAL_R1 · Verified the idle Haretic R1 on USB 122, owner and previous APK 73a5b0e9… with backup at .local/r1-session/before-leaps.apk. Applied the signed test update with temporary test-admin removal and re-enrollment. Verified installed SHA-256 0517fe3fde4a98aeebba5d31eb9b84ec9fb7e485327e8f798f24715656a8427a, owner, LOCKED, Home and foreground BookActivity. Story 0, eight pages, key present, no pending charge and USD 0.068020 recorded both before and after. No firmware change or additional model request. Log .local/r1-session/leap-install.log.
+
+## 2026-12-27 UTC · Evaluated prompts installed
+
+REAL_R1 · Same USB 122 Haretic test unit. Verified idle, trusted digest, backup .local/r1-session/before-pacing.apk, owner and policy. Applied the signed test update using temporary test-admin removal, in-place replacement and re-enrollment. Installed SHA-256 4ca1adabb6ef58e22a9eb01864fca67838b1991a5123ad4eed3058955359c87d. Verified owner, Home, LOCKED and focused BookActivity. Eight pages on story 0, stored credential, USD 0.068020 recorded and no pending request before and after. No firmware change or automatic story turn. The earlier USB side-button helper expired. The new output was evaluated on the host. See .local/pacing/install.log.

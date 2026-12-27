@@ -3,6 +3,16 @@ package org.primer.illustrations
 internal const val SEED = "discovering a tiny golden star beneath a curling fern"
 internal const val MOSS_SEED = "Moss discovers a floating blue bubble in a sunlit meadow"
 internal fun character(scene: String) = if (Regex("""\bMoss\b""").containsMatchIn(scene)) "Moss" else "Maple"
+
+internal fun continuationPrompt(scene: String): String {
+    require(NextScene.isGenerated(scene))
+    val hero = character(scene)
+    return "New picture book page. Show this action clearly: $scene. " +
+        "Use the reference for $hero's character design and cut-paper texture only. " +
+        "Rebuild the entire background, pose and camera angle for this event. " +
+        "Show one large readable action, a clear silhouette and a simple setting. No lettering or borders."
+}
+
 internal fun maplePrompt(scene: String): String {
     require(NextScene.isGenerated(scene))
     if (character(scene) == "Moss") return "Original tactile cut-paper picture book, portrait 3:4. " +

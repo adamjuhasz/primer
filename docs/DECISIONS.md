@@ -174,3 +174,7 @@ The owner removed the USD 10 allowance. Remove cumulative and per-call threshold
 ## 2026-12-27 UTC · Larger story steps
 
 - Give DeepSeek one continuity constraint and room for a substantial jump. Carry one thread from the latest scene into a major visible event, skipping setup and travel. Keep the existing five-scene history, low reasoning and one short description. Klein previously received “one moment later”, which could discourage a time jump. Keep the last JPEG for character and paper continuity while letting the new description determine the setting, props and action. No additional generation passes.
+
+## 2026-12-27 UTC · Evaluated page-turn prompts
+
+- Adopt writer K and image direction B from [the pacing evaluation](PACING_EVAL.md). Reward a strong linked event across a sequence, usable responses and visual movement. Preserve five scene prompts, one prior JPEG per continuation, no reference for seeds and no extra network stages. Keep the existing caption validator. The writer's preference for a named subject followed by a verb does not invalidate cached scenes with other sentence structures.

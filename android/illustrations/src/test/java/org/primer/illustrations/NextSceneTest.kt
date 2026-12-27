@@ -63,7 +63,9 @@ class NextSceneTest {
                 val brief = messages.first().asJsonObject["content"].asString
                 assertTrue(brief.contains("major new event on every page"))
                 assertTrue(brief.contains("one thread from the latest scene"))
-                assertTrue(brief.contains("naming $hero"))
+                assertTrue(brief.contains("starting with $hero and a verb"))
+                assertTrue(brief.contains("show what happens on arrival"))
+                assertTrue(brief.contains("let a new adventure grow from the result"))
                 assertEquals(seed, messages.last().asJsonObject["content"].asString)
                 response(beat).toByteArray()
             }

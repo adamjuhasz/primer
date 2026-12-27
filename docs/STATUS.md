@@ -278,3 +278,8 @@ Local artifacts under bench/results/primer-images/ include the offline index.htm
 
 - HOST · d5c553c plus changes. `make test-host lint build-stock-lab` passed. 68 JVM tests passed (12 core, 11 content, 45 illustrations), including both characters, the scene leap and the image reference. Verified the packaged DEX contains the new directions and excludes the previous immediate-moment constraint. Build output android/app/build/outputs/apk/connectedLab/app-connectedLab.apk. Log .local/r1-session/story-leaps.log.
 - REAL_R1 · Installed and checked on USB 122. See HARDWARE_SESSION.md. No paid test turn. Actual model pacing remains to be assessed during reading. Hardware gates unchanged.
+
+## 2026-12-27 UTC · Paid prompt evaluation and update
+
+- HOST · 124510d plus changes. [Evaluation](PACING_EVAL.md) across 597 OpenRouter calls cost USD 0.8460948932 reported, with no missing prices. Saved a private side-by-side HTML report and usage CSV. Verified the selected request strings for both characters. `make test-host lint build build-stock-lab test-haretic evidence` returned 0 with 69 JVM tests (12 core, 11 content, 46 illustrations). Output android/app/build/outputs/apk/connectedLab/app-connectedLab.apk. See .local/pacing/suite.log.
+- REAL_R1 · Signed update installed and owner lock verified on USB 122. Eight cached pages retained. No paid device turn. No new emulator result or change to child-use gates. Independent Haretic build seen at 56% and left running.
