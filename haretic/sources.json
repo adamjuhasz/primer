@@ -12,6 +12,10 @@
       "repository": "haretic/android_frameworks_libs_systemui",
       "revision": "07ae347cb49ef78fdb13b51d97fa6d6539d06d53"
     },
+    "external/libmonet": {
+      "repository": "haretic/android_external_libmonet",
+      "revision": "e3a53c4cb3e853fc6d576e4c7e912325400f1ee7"
+    },
     "vendor/lineage": {
       "repository": "haretic/android_vendor_lineage",
       "revision": "d9d726ea94f2d785b85d5f2ab9bc93542e3bcd58"

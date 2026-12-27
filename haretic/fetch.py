@@ -19,11 +19,13 @@ def main():
     projects = sources["projects"]
     manifest = ET.parse(HERE / "primer.xml")
     entries = [item for item in manifest.getroot() if item.tag in ('project', 'extend-project')]
-    # Haretic's framework calls SchemeHaretic, absent in the inherited Lineage library.
+    # SchemeHaretic and TonalPalette.shifted must be selected together.
     removed = [item.attrib for item in manifest.findall('remove-project')]
-    if removed != [{'name': 'LineageOS/android_frameworks_libs_systemui',
-                    'path': 'frameworks/libs/systemui'}]:
-        raise SystemExit("Unexpected SystemUI project replacement")
+    if removed != [
+        {'name': 'LineageOS/android_frameworks_libs_systemui', 'path': 'frameworks/libs/systemui'},
+        {'name': 'platform/external/libmonet', 'path': 'external/libmonet'},
+    ]:
+        raise SystemExit("Unexpected theme project replacements")
     if len(entries) + len(removed) != len(manifest.getroot()):
         raise SystemExit("Unexpected manifest directive")
     pins = {element.attrib["path"]: {"repository": element.attrib["name"],
