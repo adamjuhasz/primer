@@ -30,6 +30,10 @@ class IllustrationsTest {
             assertEquals("fake", key)
             val request = requireNotNull(body).decodeToString()
             assertTrue(request.contains(story[calls.size].prompt))
+            for (field in listOf(""""model":"meta/muse-image-2"""", """"only":["meta"]""",
+                """"n":1""", """"resolution":"768"""", """"aspect_ratio":"3:4"""", """"output_format":"jpeg"""")) {
+                assertTrue(request.contains(field))
+            }
             assertTrue(request.contains(""""allow_fallbacks":false"""))
             assertTrue(request.contains(""""data_collection":"deny""""))
             calls.add(request)
@@ -120,6 +124,19 @@ class IllustrationsTest {
         assertEquals("pages=5/6 pending=true spendMicros=240000", book.status())
     }
 
+    @Test fun museCacheDoesNotOverwriteOrRebillAnotherProvider() {
+        File(dir.root, "charge-0").writeText("pending 40000")
+        val legacy = book.status()
+        var calls = 0
+        repeat(2) {
+            val muse = Book(Book.museDirectory(dir.root))
+            muse.generateMissing({ 10000 }, { calls++; Receipt(image, "0.01") }) {}
+            assertEquals("pages=6/6 pending=false spendMicros=60000", muse.status())
+        }
+        assertEquals(6, calls)
+        assertEquals(legacy, book.status())
+    }
+
     @Test fun failedDecodeReusesThePaidResponseOffline() {
         val raw = byteArrayOf(4, 5, 6)
         val first = Book(dir.root) { error("local decoder failed") }
@@ -138,11 +155,11 @@ class IllustrationsTest {
         fun quote(price: String) = Router { path, body, key ->
             assertNull(body)
             assertNull(key)
-            if (path == "/models") """{"data":[{"id":"recraft/recraft-v4.1-flash-v2"}]}""".toByteArray()
-            else """{"id":"recraft/recraft-v4.1-flash-v2","endpoints":[{"provider_tag":"recraft","pricing":[{"billable":"output_image","unit":"image","cost_usd":$price}]}]}""".toByteArray()
+            if (path == "/models") """{"data":[{"id":"meta/muse-image-2"}]}""".toByteArray()
+            else """{"id":"meta/muse-image-2","endpoints":[{"provider_tag":"meta","pricing":[{"billable":"output_image","unit":"image","cost_usd":$price}]}]}""".toByteArray()
         }.quote()
-        assertEquals(7000, quote("0.007"))
-        for (price in listOf("0.007001", "0.040001", "0.11", "-1", "null", "0.0", """0.02,"variant":"HD"""")) {
+        assertEquals(10000, quote("0.01"))
+        for (price in listOf("0.010001", "0.040001", "0.11", "-1", "null", "0.0", """0.02,"variant":"HD"""")) {
             fails { quote(price) }
         }
     }

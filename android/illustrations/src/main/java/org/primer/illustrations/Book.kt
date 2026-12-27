@@ -69,6 +69,8 @@ private fun validate(data: ByteArray) {
 }
 
 class Book(private val root: File, private val convert: (ByteArray) -> ByteArray = { it }) {
+    // The model belongs to the cache identity. A previous provider's receipts
+    // and uncertain requests stay intact and can never be charged here.
     private fun source(index: Int) = File(root, "source-$index")
     private fun page(index: Int) = File(root, "page-$index")
     private fun charge(index: Int) = File(root, "charge-$index")
@@ -170,6 +172,10 @@ class Book(private val root: File, private val convert: (ByteArray) -> ByteArray
     }
 
     companion object {
+        fun museDirectory(parent: File): File = File(parent, "pip-muse-image-2-v1").also {
+            check(it.isDirectory || it.mkdir() || it.isDirectory)
+        }
+
         const val MAX_PAGE = 512 * 1024
         const val MAX_MICROS = 40_000
         private val ENTRY = Regex("""(pending|reserved|done) ([0-9]{1,5})""")

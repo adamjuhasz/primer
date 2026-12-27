@@ -10,7 +10,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** All six local pictures are immediately readable. Each cached replacement has the same page index. */
 class ConnectedApplication : StockApplication(), ReaderLibrary {
-    private val cache by lazy { Book(noBackupFilesDir) { raw -> normalize(raw) { state = it }.also { state = "caching" } } }
+    private val previous by lazy { Book(noBackupFilesDir) }
+    private val cache by lazy { Book(Book.museDirectory(noBackupFilesDir)) { raw -> normalize(raw) { state = it }.also { state = "caching" } } }
     private val vault by lazy { Vault(noBackupFilesDir) }
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -22,7 +23,8 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
         override val packId = "pip-pocket-moon-1"
         override val revision = 1
         override val pageCount = story.size
-        override fun page(index: Int) = runCatching { cache.image(index) }.getOrNull() ?: illustrate(index)
+        override fun page(index: Int) = runCatching { cache.image(index) }.getOrNull()
+            ?: runCatching { previous.image(index) }.getOrNull() ?: illustrate(index)
     }
 
     override fun onActivityResumed(activity: Activity) {
@@ -47,10 +49,14 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
         generate()
     }
 
-    private fun generate() {
-        if (!running.compareAndSet(false, true)) return
+    // Only an explicit shell request can start this fixed job. No generation on
+    // wake, process recovery, navigation, app install or network reconnection.
+    fun generate() {
+        check(vault.saved() && running.compareAndSet(false, true))
+        state = "starting"
         worker.execute {
             try {
+                check(lockedAndAwake())
                 val router = Router()
                 var tested = false
                 cache.generateMissing({

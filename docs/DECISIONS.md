@@ -101,3 +101,9 @@ The earlier self-termination-only design failed a real process freeze. Android c
 ## 2026-12-27 UTC · Fixed prompts, no review
 
 Supersedes on-device review. The owner chose a fixed six-scene book without an editor or approval gate and expressly limited live generation. Replace the editor with a shell-only write-once provisioning pipe. Use a local rendering for every missing scene. Keep the edition identity stable so image replacement does not move the bookmark. Persist the bounded raw response before decoding. Never resubmit a reserved scene on decoder failure. Preserve the first run's costs in full. After the owner declined further spending, remove generation from resume entirely. Future fresh provisioning selects Recraft V4.1 Flash V2 and enforces USD 0.007 maximum per quote. No re-provisioning, new model request or automatic spending on this unit. Fixed prompts cannot guarantee safe images, so keep the unit supervised.
+
+## 2026-12-27 UTC · Meta Muse Image 2
+
+The owner specified the second Muse model with a USD 10 ceiling. Use the exact `meta/muse-image-2` ID, Meta route only, JPEG, 3:4 and resolution tier 768. The entire six-page job is quoted at USD 0.06. Accept at most USD 0.01 per output. There is no reason to request multiple candidates or use the remainder of the ceiling. Increase the HTTP response timeout for paid image requests while keeping a hard deadline, durable local reservations and no automatic billing retries.
+
+A new model needs its own cache namespace so that the previous provider's incomplete batch cannot interfere with the new one. The original cache remains a read-only fallback underneath the Muse edition. A shell-UID, DUMP-protected insert for the one fixed job lets an authorized operator use the existing Keystore credential without exporting or re-entering it. Wake, reboot, reader actions and installs do not trigger it. The reader and Home remain the only activities.

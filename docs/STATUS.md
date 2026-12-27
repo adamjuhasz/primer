@@ -41,7 +41,7 @@
 | H02 | PASS_HOST | 1,000 seeded events, no bound violation. Four core JUnit tests include burst, ending and simulated lifecycle replay. |
 | H03 | PASS_HOST | TEST signatures valid for 1 and 100 pages. All 45 shared invalid vectors rejected in Node and JVM. |
 | H04 | PASS_HOST | Previous valid pointer survives simulated interruptions before commit, disk-full rejection, corrupt/stale slot tests. Eleven importer JUnit tests. |
-| H05 | PARTIAL | Retired review workflow by owner request. Nine host cache, budget and provider tests. Six live requests, four generated pages cached, two local fallbacks. |
+| H05 | PARTIAL | Retired review workflow by owner request. Ten host tests and six of six live Muse Image 2 pages cached. Adult content review removed by owner request. |
 | H06 | PASS_HOST | Eight Python model and trace tests. Synthetic baseline yields 1.10, 3.17 and 7.27 days. No R1 current observations. |
 | H07 | PASS_HOST | Four emulator guard tests plus physical dry-run test. Ten additional checks for live Home, the window matrix and failure cleanup. Reject wrong or multiple transports, USB, symlinks and ambiguous paths. |
 | H08 | PASS_HOST | Built binary inspection, one launcher activity, no permissions, test trust, debug or fault ingress in unsigned release. Release placeholder only. |
@@ -204,3 +204,8 @@ The owner retired the Mac app and review pipeline. Earlier Studio results are hi
 
 - REAL_R1 · See [live run](HARDWARE_SESSION.md). The editor was removed. One shared key provisioned privately, six V4 submissions, four cached network images, two local drawings and no retries. Final offline reader build 4f514ad1… restored the same pixels and retained its lock. No new model purchases. The [62-model list](pricing/OpenRouter.md) and [CSV](pricing/OpenRouter.csv) use public catalog dates and endpoint rates grouped by unit.
 - HOST · `make test-host lint build build-stock-lab evidence` passed on 363fe93 plus this worktree. See .local/r1-session/pip-suite.log. Nine illustration tests with no failures or skips, including lost response, offline recovery, pricing, cache corruption, bounds and duplicate protection. connectedLab lint reported zero errors and six warnings. Inspection checks setup permissions, no editor, same signer, and excludes embedded credentials. H05 and hardware gates remain incomplete. The separate full build was running at 43% at 08:00 UTC.
+
+## 2026-12-27 UTC · Muse Image 2 on the R1
+
+- HOST · d1b3a4d plus Muse changes. `make test-host build-stock-lab` and `make lint build test-haretic evidence` passed. Ten illustration library JUnit tests, including model and route, JPEG and portrait settings, price cap, namespace isolation, cached replay and uncertain billing. Connected lint zero errors and six warnings. Logs in .local/r1-session/fixed-build.log and muse-suite.log. No source or secret uploaded.
+- REAL_R1 · [Muse run](HARDWARE_SESSION.md) verified six of six cached images, USD 0.06 recorded out of USD 10 authorized, forward and reverse navigation and reopening on page one without additional charges. Installed artifact android/app/build/outputs/apk/connectedLab/app-connectedLab.apk SHA-256 f57ad5d25ffad836d8005bd386f180e2b1995a702bd1f719d67cf639fae028f4. The separate Haretic build remained active at 43% at 08:04 UTC. Supervised validation only.

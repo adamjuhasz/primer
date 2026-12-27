@@ -24,7 +24,7 @@ class SeedProvider : ContentProvider() {
     }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        checkCaller(uri, "pip-six-flash-v2")
+        checkCaller(uri, "pip-six-muse-image-2")
         check(mode == "w" && !app.noBackupFilesDir.resolve("router.bin").exists())
         check(receiving.compareAndSet(false, true))
         val (read, write) = ParcelFileDescriptor.createPipe()
@@ -61,7 +61,12 @@ class SeedProvider : ContentProvider() {
         checkCaller(uri, "status")
         return MatrixCursor(arrayOf("summary")).apply { addRow(arrayOf(app.status())) }
     }
-    override fun insert(uri: Uri, values: ContentValues?): Uri = throw UnsupportedOperationException()
+    override fun insert(uri: Uri, values: ContentValues?): Uri {
+        checkCaller(uri, "generate-muse-image-2")
+        check(values != null && values.size() == 1 && values.getAsString("book") == "pip-six-v1")
+        app.generate()
+        return uri
+    }
     override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?): Int =
         throw UnsupportedOperationException()
     override fun delete(uri: Uri, selection: String?, args: Array<out String>?): Int =

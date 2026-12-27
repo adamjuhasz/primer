@@ -14,8 +14,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
 
-private const val MODEL = "recraft/recraft-v4.1-flash-v2"
-private const val ROUTE = "recraft"
+private const val MODEL = "meta/muse-image-2"
+private const val ROUTE = "meta"
 private const val MAX_IMAGE = 8 * 1024 * 1024
 private const val MAX_BODY = 12 * 1024 * 1024
 private val deadlines = Executors.newSingleThreadScheduledExecutor()
@@ -35,10 +35,10 @@ class CatalogUnavailable(val status: Int) : java.io.IOException()
 
 private fun request(path: String, body: ByteArray?, key: String?): ByteArray {
     val conn = URL("https://openrouter.ai/api/v1/images$path").openConnection() as HttpsURLConnection
-    val timer = deadlines.schedule({ conn.disconnect() }, 60, TimeUnit.SECONDS)
+    val timer = deadlines.schedule({ conn.disconnect() }, if (body == null) 35 else 165, TimeUnit.SECONDS)
     try {
         conn.connectTimeout = 10000
-        conn.readTimeout = 45000
+        conn.readTimeout = if (body == null) 20_000 else 150_000
         conn.useCaches = false
         conn.instanceFollowRedirects = false
         if (body != null) {
@@ -108,7 +108,7 @@ class Router(private val transport: (String, ByteArray?, String?) -> ByteArray =
         val usd = price["cost_usd"].asString
         require(usd.matches(Regex("""0\.[0-9]{1,12}""")))
         return usd.toBigDecimal().movePointRight(6).setScale(0, RoundingMode.CEILING)
-            .intValueExact().also { require(it in 1..7_000) }
+            .intValueExact().also { require(it in 1..10_000) }
     }
 
     fun generate(key: String, prompt: String, normalize: (ByteArray) -> ByteArray): Receipt {
@@ -118,6 +118,8 @@ class Router(private val transport: (String, ByteArray?, String?) -> ByteArray =
             addProperty("prompt", prompt)
             addProperty("n", 1)
             addProperty("aspect_ratio", "3:4")
+            addProperty("resolution", "768")
+            addProperty("output_format", "jpeg")
             addProperty("response_format", "b64_json")
             add("provider", JsonObject().apply {
                 add("only", com.google.gson.JsonArray().apply { add(ROUTE) })
