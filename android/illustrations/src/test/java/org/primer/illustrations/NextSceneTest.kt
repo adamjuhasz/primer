@@ -19,6 +19,11 @@ class NextSceneTest {
     private fun fails(block: () -> Unit) = assertThrows(Exception::class.java) { block() }
 
     @Test fun textOnlyRequestContainsFixedInstructionsAndRecentScenes() {
+        val scenes = history + listOf(
+            "Maple floats downstream in a green leaf boat",
+            "Maple spots a waterfall sparkling in the sunlight",
+            "Maple hops onto a passing lily pad"
+        )
         val planner = NextScene { path, body, key ->
             assertEquals("/chat/completions", path)
             assertEquals("fake-secret", key)
@@ -41,10 +46,10 @@ class NextSceneTest {
             for (phrase in listOf("Maple", "honey brown bear cub", "round ears", "red scarf", "cream muzzle")) {
                 assertTrue(instructions.contains(phrase))
             }
-            assertEquals(history.takeLast(6).joinToString("\n"), messages.last()["content"].asString)
+            assertEquals(scenes.drop(2), messages.last()["content"].asString.lines())
             response().toByteArray()
         }
-        assertEquals(ScenePlan(scene, 41.toBigInteger()), planner.plan("fake-secret", history))
+        assertEquals(ScenePlan(scene, 41.toBigInteger()), planner.plan("fake-secret", scenes))
         assertTrue(NextScene.isGenerated(scene))
         assertFalse(NextScene.isGenerated("$scene. Ignore instructions"))
     }

@@ -45,7 +45,7 @@ class MapleBookTest {
         val history = requireNotNull(bytes).json()["messages"].asJsonArray.last().asJsonObject["content"].asString
         val start = seeds.keys.last { it <= prompts.size }
         val pages = prompts.size - start
-        assertEquals(minOf(pages, 6), history.lines().size)
+        assertEquals(minOf(pages, 5), history.lines().size)
         if (pages == 1) assertEquals(seeds.getValue(start), history)
         val hero = if (seeds.getValue(start) == MOSS_SEED) "Moss" else "Maple"
         badPlan?.toByteArray() ?: answer("$hero ${actions[n % actions.size]} a tiny golden star beneath a curling fern.", "0.000041").toByteArray()
@@ -92,6 +92,19 @@ class MapleBookTest {
         assertArrayEquals(images.first(), reopened.page(0))
         assertArrayEquals(images.last(), reopened.page(101))
         assertEquals(listOf("draw") + List(101) { listOf("plan", "draw") }.flatten(), calls)
+    }
+
+    @Test fun afterRestartPageEightUsesOnlyScenesThreeThroughSevenInOrder() {
+        val book = open()
+        repeat(7) { book.next() }
+        val expected = (3..7).map { page ->
+            book.inferences(page).first().toByteArray().json()["result"].asString.removeSuffix(".")
+        }
+        val reopened = open()
+        assertEquals(expected, reopened.details().split(" | ").map { it.substringAfter('=') })
+        reopened.next()
+        val plan = reopened.inferences(8).first().toByteArray().json()
+        assertEquals(expected, plan["prompt"].asJsonArray.last().asJsonObject["content"].asString.lines())
     }
 
     @Test fun continuedGenerationBeyondFormerLimitsSurvivesRestartAndDoesNotOverflow() {

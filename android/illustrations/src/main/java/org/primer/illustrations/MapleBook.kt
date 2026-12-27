@@ -57,7 +57,7 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
     }
     fun details(): String {
         val snapshot = pages
-        return (maxOf(0, snapshot.size - 6) until snapshot.size).joinToString(" | ") {
+        return (maxOf(0, snapshot.size - NextScene.HISTORY_SIZE) until snapshot.size).joinToString(" | ") {
             "${it + 1}=${snapshot[it].scene}"
         }
     }
@@ -183,7 +183,7 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
             else {
                 progress("writing")
                 paid(n, "plan", ready) { log ->
-                    val plan = writer.plan(key(), pages.takeLast(6).map { it.scene }, log)
+                    val plan = writer.plan(key(), pages.takeLast(NextScene.HISTORY_SIZE).map { it.scene }, log)
                     log.checking("archive")
                     sceneFile.writeSafely(plan.scene.toByteArray())
                     plan.micros

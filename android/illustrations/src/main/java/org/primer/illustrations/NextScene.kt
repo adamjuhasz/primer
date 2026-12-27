@@ -9,6 +9,8 @@ internal data class ScenePlan(val scene: String, val micros: BigInteger?)
 /** A single short visual beat. No chat history, tap coordinates or user-authored prompts. */
 class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArray = ::request) {
     companion object {
+        internal const val HISTORY_SIZE = 5
+
         // Validate existing cached beats from the original slot-based planner.
         private val actions = mapOf(
             "carry" to "carrying", "discover" to "discovering", "hop" to "hopping with",
@@ -58,7 +60,7 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
             .replace("Maple", "Moss")
             .replace("honey brown bear cub with round ears, a red scarf and a cream muzzle",
                 "teal dinosaur with sunny yellow back plates and a cream belly")
-        val recent = previous.takeLast(6)
+        val recent = previous.takeLast(HISTORY_SIZE)
         val payload = JsonObject().apply {
             addProperty("model", WRITER_MODEL)
             // The token cap includes internal reasoning. Visible text is bounded separately.

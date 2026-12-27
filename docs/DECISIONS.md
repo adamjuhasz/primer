@@ -162,3 +162,7 @@ The owner removed the USD 10 allowance. Remove cumulative and per-call threshold
 
 - Supersedes local opening art in the preceding entry. Use the existing page-zero generation path on initial setup and every new story. The seed is a text description and fixed character/style prompt. Klein receives no image, previous story context or DeepSeek output for this page. Only later pages reference the preceding normalized JPEG in the same story. Keep earlier cached books and receipts.
 - Run resets on the existing generation worker. A request already sent can finish in the old archive. Avoid starting another stage for a superseded page. Keep the previous story selected until the new seed is verified and the original reader session is still active. Keep a completed but unpublished response for the next explicit reset. A lost response retains its pending receipt and blocks a second purchase. The authorized diagnostic reader can inspect the next story ID for this case.
+
+## 2026-12-27 UTC · Five prompts for DeepSeek
+
+- The writer receives the five most recent committed scene prompts from the current story, oldest first, including the seed while it remains in that window. Pass the scene text once per page. Keep Klein’s repeated visual styling and JPEG out of the writer history. A shared constant bounds the archive lookup, outbound message and scene diagnostic. Older images and inference logs remain in storage. A new story starts with its own seed.
