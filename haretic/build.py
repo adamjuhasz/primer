@@ -126,7 +126,8 @@ def stage(root):
             expected = run('git', 'rev-parse', PINS[DEVICE]['revision']+':'+name, cwd=repo)
             check(expected == run('git', 'hash-object', device/name, cwd=device), f'Changed input {name}')
     build_branding(root)
-    shutil.copyfile(root/'bootanimation.zip', device/'primer/bootanimation.zip')
+    for name in ('bootanimation.zip', 'shutdownanimation.zip'):
+        shutil.copyfile(root/name, device/'primer'/name)
     shutil.copyfile(APK, device/'primer/PrimerBook.apk')
     return device
 
@@ -166,7 +167,8 @@ def package(output):
         files['watchdog/'+name] = (HERE/'watchdog'/name).read_bytes()
     files['PrimerBook.apk'] = APK.read_bytes()
     files['Primer-Boot.png'] = (ROOT/'Primer-Boot.png').read_bytes()
-    files['bootanimation.zip'] = (output/'bootanimation.zip').read_bytes()
+    for name in ('bootanimation.zip', 'shutdownanimation.zip'):
+        files[name] = (output/name).read_bytes()
     for name in ('BootPixels.java', 'boot.py', 'early.py'):
         files['branding/'+name] = (HERE/'branding'/name).read_bytes()
     for apk in output.glob('*.apk'):

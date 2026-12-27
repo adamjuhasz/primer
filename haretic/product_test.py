@@ -71,8 +71,9 @@ class Product(unittest.TestCase):
         self.assertEqual(selector, 'ro.product.bootanim.file=primer.zip')
         # Lineage defines both default animation targets even on this minimal product.
         self.assertCountEqual(media.split(), [
-            'device/rabbit/r1/primer/bootanimation.zip:product/media/' + name + '.zip'
-            for name in ('primer', 'userspace-reboot', 'shutdownanimation')])
+            'device/rabbit/r1/primer/bootanimation.zip:product/media/primer.zip',
+            'device/rabbit/r1/primer/bootanimation.zip:product/media/userspace-reboot.zip',
+            'device/rabbit/r1/primer/shutdownanimation.zip:product/media/shutdownanimation.zip'])
         self.assertEqual(health, 'r1 linaro-libpm true perfmgr-lineage')
         self.assertEqual(peripherals, 'apex-mainline_common default-aidl mainline mainline')
         apps = set(packages.split())

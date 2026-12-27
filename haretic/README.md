@@ -20,7 +20,7 @@ The output is `.local/haretic/PrimerOS-source.zip`. It excludes the lab APK, TES
 
 ## Primer artwork
 
-The root `Primer-Icon.png` supplies the regular and round adaptive icon in all Android variants. Gradle copies it into generated resources. `make test-haretic` follows the compiled manifest and drawable references and compares decoded pixels with the original. The boot picture is a separate opaque 480×640 `Primer-Boot.png`. Normal and dark startup, userspace reboot and shutdown all use the same silent frame.
+The root `Primer-Icon.png` supplies the regular and round adaptive icon in all Android variants. Gradle copies it into generated resources. `make test-haretic` follows the compiled manifest and drawable references and compares decoded pixels with the original. The supplied `bootanimation.zip` plays at startup in both themes and on userspace reboot. The early splash uses its first frame. Shutdown uses its last frame, which must exactly match `Primer-Boot.png`.
 
 To reproduce both boot formats offline, use an empty output directory and the unmodified logo file from the pinned Haretic nightly. Skip the last command if the private nightly is unavailable.
 
@@ -88,6 +88,7 @@ git -C frameworks/base apply "$BUNDLE/power/primer-power.patch"
 git -C frameworks/base apply "$BUNDLE/watchdog/heartbeat.patch"
 cp "$BUNDLE/watchdog/PrimerWatchdog.java" "$BUNDLE/watchdog/RebootGuard.java" frameworks/base/services/core/java/com/android/server/wm/
 cp "$BUNDLE/bootanimation.zip" device/rabbit/r1/primer/bootanimation.zip
+cp "$BUNDLE/shutdownanimation.zip" device/rabbit/r1/primer/shutdownanimation.zip
 cp "$BUNDLE/PrimerBook.apk" device/rabbit/r1/primer/PrimerBook.apk
 ```
 

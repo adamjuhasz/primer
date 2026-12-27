@@ -94,7 +94,8 @@ def verify(root, package, reader, usb=False, branding=None):
             files['product'].append('etc/build.prop')
             for filename in ('primer', 'userspace-reboot', 'shutdownanimation'):
                 relative = 'media/' + filename + '.zip'
-                check(archive.read('PRODUCT/' + relative) == branding.read_bytes(),
+                source = branding.with_name('shutdownanimation.zip') if filename == 'shutdownanimation' else branding
+                check(archive.read('PRODUCT/' + relative) == source.read_bytes(),
                       'Unexpected artwork ' + relative)
                 files['product'].append(relative)
             check(not any('com.android.bootanimation' in path and '/apex/' in path for path in names),

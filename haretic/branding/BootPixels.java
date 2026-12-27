@@ -1,21 +1,36 @@
 import java.awt.image.BufferedImage;
 import java.io.BufferedOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.zip.ZipFile;
 import javax.imageio.ImageIO;
 
-/** Export the original, unscaled pixels for the MediaTek splash container. */
+/** Decode every supplied frame and export the first for the MediaTek splash. */
 class BootPixels {
     public static void main(String[] args) throws Exception {
-        BufferedImage frame = ImageIO.read(Path.of(args[0]).toFile());
-        if (frame == null || frame.getWidth() != 480 || frame.getHeight() != 640) {
-            throw new IllegalArgumentException("Expected the exact 480 x 640 boot screen");
+        try (ZipFile zip = new ZipFile(args[0])) {
+            var entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                var entry = entries.nextElement();
+                if (entry.getName().equals("desc.txt")) continue;
+                try (InputStream stream = zip.getInputStream(entry)) {
+                    BufferedImage frame = ImageIO.read(stream);
+                    if (frame == null || frame.getWidth() != 480 || frame.getHeight() != 640
+                            || frame.getColorModel().hasAlpha()) {
+                        throw new IllegalArgumentException("Invalid frame " + entry.getName());
+                    }
+                    if (entry.getName().equals("part0/0000.png")) export(frame, Path.of(args[1]));
+                }
+            }
         }
-        try (OutputStream rgb = new BufferedOutputStream(Files.newOutputStream(Path.of(args[1])))) {
+    }
+
+    static void export(BufferedImage frame, Path path) throws Exception {
+        try (OutputStream rgb = new BufferedOutputStream(Files.newOutputStream(path))) {
             for (int y = 0; y < 640; y++) for (int x = 0; x < 480; x++) {
                 int pixel = frame.getRGB(x, y);
-                if ((pixel >>> 24) != 255) throw new IllegalArgumentException("Expected opaque art");
                 rgb.write(pixel >> 16);
                 rgb.write(pixel >> 8);
                 rgb.write(pixel);
