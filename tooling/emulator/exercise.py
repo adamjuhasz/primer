@@ -11,6 +11,13 @@ from guard import Device, ROOT, LOCAL, FAULT_PROFILES, READER_PROFILES
 
 PKG = 'org.primer.book'
 ACTIVITY = PKG+'/.BookActivity'
+STOCK_HOME = PKG+'/.HomeActivity'
+
+
+def home_component(serial):
+    return STOCK_HOME if serial == 'emulator-5602' else ACTIVITY
+
+
 APK = ROOT/'android/app/build/outputs/apk'
 PACK = ROOT/'fixtures/packs/demo.primer'
 OUT = LOCAL/'evidence'
@@ -212,19 +219,31 @@ def verify_kiosk(d):
                    '-c','android.intent.category.HOME')
     status = [s.strip() for s in state.splitlines() if 'mLockTaskModeState' in s or 'ResumedActivity:' in s]
     print('HOME',home.splitlines()[-1],status,flush=True)
-    require(ACTIVITY in home and 'mLockTaskModeState=LOCKED' in state and focused(d),'No verified locked HOME')
+    require(home.splitlines()[-1] == home_component(d.serial) and 'mLockTaskModeState=LOCKED' in state,
+            'No verified locked HOME')
+    if d.serial == 'emulator-5602':
+        resumed = [line for line in state.splitlines() if 'ResumedActivity:' in line]
+        current = [line for line in d.shell('dumpsys', 'window', 'displays').splitlines()
+                   if 'mCurrentFocus=' in line]
+        require(len(resumed) == len(current) == 1
+                and re.search(r'\bu0 org\.primer\.book/\.BookActivity(?:\s|})', resumed[0])
+                and re.search(r'\bu0 org\.primer\.book/org\.primer\.book\.BookActivity}', current[0]),
+                'Expected exactly one focused and resumed BookActivity')
+    else:
+        require(focused(d), 'Reader does not own focus')
 
-def home_task(state):
+def home_task(state, serial=None):
     # A preferred HOME intent can resolve correctly while Quickstep still owns
     # the live HOME task. Only trust the actual visible root after a cold boot.
+    component = home_component(serial)
     return any('type=home' in line and 'visible=true' in line and
-               re.search(r'(?:A=\d+:|I=)org\.primer\.book(?:/\.BookActivity)?(?:\s|})', line)
+               re.search(r'(?:A=\d+:org\.primer\.book|I=' + re.escape(component) + r')(?:\s|})', line)
                for line in state.splitlines())
 
 
 def verify_booted_reader(d):
     verify_kiosk(d)
-    require(home_task(d.shell('dumpsys','activity','activities')), 'Reader is not the live HOME task')
+    require(home_task(d.shell('dumpsys','activity','activities'), d.serial), 'Reader is not the live HOME task')
     require(re.search(r'draw mode=(PAGE|END) page=\d+ count=100\b', trace(d)), 'Missing boot draw')
 
 

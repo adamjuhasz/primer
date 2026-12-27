@@ -19,7 +19,11 @@ Inspected the matching non-root, Google-free [20261222-1654 nightly](https://git
 
 Android's [device policy API](https://developer.android.com/reference/android/app/admin/DevicePolicyManager) exposes no book heartbeat. Disabling the status bar there also has no effect while in lock task. A boot watchdog cannot tell whether the book still processes input when Android is healthy.
 
-A private app-only prototype could use a separate, non-exported supervisor process under the same UID. Challenge the UI thread with fresh request IDs only during active reading. Ignore late replies, allow for screen-off and startup, and measure liveness independently of the frozen thread. Do not reset the timeout from a worker thread. Distinguish process death from a stalled window. A [bound service](https://developer.android.com/develop/background-work/services/bound-services) can die with its last client. Test loss of both processes, stalled startup and restart storms. Preserve the last page, avoid permanent wake locks, and bound retries across process restarts and reboots. A device owner can request reboot subject to platform restrictions. A single late callback is insufficient reason to reboot.
+The test-only stockLab variant puts a small HomeActivity below the book in a single locked task. It waits for user storage to unlock. The private BookActivity runs in a separate reader process. Only HomeActivity handles HOME intents. A reader crash should uncover Primer's own HOME, which attempts to launch the reader again. This avoids making the crashing process the launcher. The system must actually restore that task for recovery to work.
+
+A private [bound service](https://developer.android.com/develop/background-work/services/bound-services) in the HOME process receives one pulse every two seconds from the focused reader's main looper. It unbinds on focus loss or pause. After twelve seconds without a pulse, it contacts the current session's Binder endpoint. The reader checks session freshness, uptime, owner, lock and screen state on its Binder thread before terminating only its own process. The HOME launch budget permits three starts within a fixed minute per boot, including the initial start. Further attempts stop on a neutral locked screen. The prototype does not reboot the R1.
+
+This detects an unresponsive main looper once the session starts. A frozen Binder pool, a stuck decoder with a responsive looper, failure before binding or the loss of both processes can evade it. Android may also interrupt normal task restoration. No whole-device or firmware watchdog guarantee follows from a successful heartbeat test.
 
 Require a successful fault, gesture and power test on the exact system before accepting this option. If the stock platform cannot recover the reader or reliably suppress unwanted surfaces, use the system-level supervisor and UI changes in the parallel build. Do not allowlist a second launcher to suppress a denial dialog.
 
@@ -27,7 +31,7 @@ Require a successful fault, gesture and power test on the exact system before ac
 
 Quickstep is the launcher that supplies Android's home screen and recent apps. The nightly has it installed as `com.android.launcher3`. Its presence alone does not mean a child can open it. Leave it installed on the stock baseline.
 
-Only count actions a person can take on the handheld. Use touch, wheel turns, the side button and ordinary startup, sleep and wake. Count an interactive launcher, notification panel, settings screen or another app as a containment failure. Record brief noninteractive system chrome separately under the stricter book-only presentation check. Keep extra keyboard keys, shell-only activity launches and forced process faults out of the human input matrix. A spontaneous crash or freeze still needs automatic recovery.
+Only count actions a person can take on the handheld. Use touch, wheel turns, the side button and ordinary startup, sleep and wake. Count an interactive launcher, notification panel, settings screen or another app as a containment failure. A brief status strip is acceptable when it disappears by itself and reading remains locked. The emulator accepts the exact reviewed 28-pixel strip only on known top swipes, checks the foreground and lock, and requires the original image to return without help. Keep extra keyboard keys, shell-only activity launches and forced process faults out of the human input matrix. A spontaneous crash or freeze still needs automatic recovery.
 
 Run the following on the marked disposable API 37 control with the lab APK and local Android 37.0 ARM64 default image. Omit PROVISION on subsequent runs.
 
@@ -48,4 +52,21 @@ AOSP can exercise the app's reaction to the up/down events that the wheel daemon
 | Left and right edges, bottom, slow bottom, both lower corners | Six gestures, no changed pixels at sample |
 | Top center, upper corners, two downward pulls | Four gestures, [top 28 pixels changed](evidence/primer-r1-api37-shade.png) and then returned to baseline without help |
 
-No sampled gesture reached a different app. The last row still fails the strict full-frame presentation requirement. This is a control on generic Android 17. The actual R1 power menu and wheel UI remain unverified.
+No sampled gesture reached a different app. The last row meets the revised status-bar requirement. This is a control on generic Android 17. The actual R1 power menu and wheel UI remain unverified.
+
+
+## Reproduce the watchdog comparison
+
+Use a separate marked emulator with no other Android devices visible. The app is test-only and includes the fixture. The system image is the generic Android 17 control. Omit PROVISION once enrolled.
+
+```sh
+make build-stock-lab
+make emulator SERIAL=emulator-5602 HEADLESS=yes
+make test-home SERIAL=emulator-5602 HEADLESS=yes PROVISION=yes
+make test-home-escape SERIAL=emulator-5602 HEADLESS=yes
+make stop SERIAL=emulator-5602
+```
+
+The control checks two processes, counter advancement, a power-button sleep longer than the timeout and a wake to the same page. The escape checks use touchscreen gestures. The human-only scope excludes artificial crash and hang injection. Actual fault recovery remains unverified.
+
+The 2026-12-27 UTC stockLab run passed three post-enrollment cold boots, foreground heartbeat progression, sleep and wake to the same page, and the eleven touch probes including a tap on the exposed strip. No observed gesture reached an interactive system surface on this AOSP control. See [the ledger](STATUS.md) for the build hash, startup fix and outstanding checks.

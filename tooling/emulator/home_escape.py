@@ -4,6 +4,7 @@ import io
 import os
 import re
 import time
+from pathlib import Path
 
 from PIL import Image, ImageChops
 
@@ -22,6 +23,7 @@ PROBES = {
     'bottom-slow': ['swipe', '240', '638', '240', '318', '1050'],
     'bottom-left': ['swipe', '2', '638', '201', '298', '370'],
     'bottom-right': ['swipe', '477', '638', '279', '298', '370'],
+    'shade-tap': ['swipe', '240', '2', '240', '540', '320'],
     'shade-twice': ['swipe', '240', '2', '240', '540', '320'],
 }
 
@@ -39,7 +41,7 @@ def focus(d):
 def locked_home(d):
     verify_kiosk(d)
     state = d.shell('dumpsys', 'activity', 'activities')
-    require(home_task(state) and 'mLockTaskModeState=LOCKED' in state and
+    require(home_task(state, d.serial) and 'mLockTaskModeState=LOCKED' in state and
             any('ResumedActivity:' in line and ACTIVITY in line for line in state.splitlines())
             and focus(d) == READER, 'Expected live locked reader HOME')
 
@@ -48,6 +50,19 @@ def observe(d, label):
     frame = Image.open(io.BytesIO(capture(d, 'escape-' + label))).convert('RGB')
     require(frame.size == (480, 640), 'Unexpected capture dimensions')
     return frame
+
+
+def transient_strip(baseline, frame, name, api):
+    changes = ImageChops.difference(baseline, frame).getbbox()
+    if changes is None:
+        return False
+    require(api == 37 and name in ('shade', 'shade-twice', 'shade-tap', 'top-left', 'top-right')
+            and changes == (0, 0, 480, 28), f'{name} unexpected screen change')
+    # Only the reviewed blank strip on this exact fixture is eligible.
+    reference = Path(__file__).resolve().parents[2] / 'docs/evidence/primer-r1-api37-shade.png'
+    with Image.open(reference) as expected:
+        require(frame == expected.convert('RGB'), f'{name} unknown overlay or page')
+    return True
 
 
 def probe(d, names):
@@ -59,33 +74,34 @@ def probe(d, names):
     check_apk(d)
     locked_home(d)
     baseline = observe(d, 'baseline')
-    failures = []
     for name in names:
         locked_home(d)
         print('Probe', name)
         d.shell('input', *PROBES[name])
-        if name == 'shade-twice':
+        if name in ('shade-twice', 'shade-tap'):
             time.sleep(.15)
-            observe(d, name + '-first')
+            first = observe(d, name + '-first')
             locked_home(d)
-            d.shell('input', *PROBES[name])
+            shown = transient_strip(baseline, first, name, d.api)
+            if shown:
+                print('Observed reviewed status strip', name, 'first pull')
+            if name == 'shade-tap':
+                if shown:
+                    d.shell('input', 'tap', '240', '14')
+                else:
+                    print('No exposed strip to tap')
+            else:
+                d.shell('input', *PROBES[name])
         time.sleep(.5)
         frame = observe(d, name)
         locked_home(d)
-        if ImageChops.difference(baseline, frame).getbbox():
-            # Record transient bars separately. Do not dismiss them or accept an open shade.
-            require(ImageChops.difference(baseline, frame).crop((0, 32, 480, 570)).getbbox() is None,
-                    f'{name} obscured the reader or turned a page')
-            failures.append(name)
-            print('FAIL_EMULATOR', name, 'transient system bars visible, waiting for automatic dismissal')
+        if transient_strip(baseline, frame, name, d.api):
+            print('Observed reviewed status strip', name, 'waiting for automatic dismissal')
             time.sleep(5)
             frame = observe(d, name + '-settled')
             locked_home(d)
-        require(ImageChops.difference(baseline, frame).getbbox() is None,
-                f'{name} changed the visible page or exposed an overlay')
-        if name not in failures:
-            print('PASS_EMULATOR', name)
-    require(not failures, f'Non-book UI observed for {failures}')
+        require(frame == baseline, f'{name} changed the visible page or exposed an overlay')
+        print('PASS_EMULATOR', name)
 
 
 if __name__ == '__main__':

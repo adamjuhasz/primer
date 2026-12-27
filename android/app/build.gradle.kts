@@ -33,6 +33,12 @@ android {
             versionNameSuffix = "-appliance"
             manifestPlaceholders["labOnly"] = "false"
         }
+        create("stockLab") {
+            initWith(getByName("appliance"))
+            matchingFallbacks += "release"
+            signingConfig = signingConfigs.getByName("debug")
+            versionNameSuffix = "-stock-lab"
+        }
         create("lab") {
             initWith(getByName("appliance"))
             matchingFallbacks += "release"
@@ -41,6 +47,7 @@ android {
             manifestPlaceholders["labOnly"] = "true"
         }
     }
+    sourceSets["stockLab"].java.srcDir("src/lab/java")
     sourceSets["lab"].java.srcDir("src/appliance/java")
     sourceSets["lab"].manifest.srcFile("src/appliance/AndroidManifest.xml")
 }
@@ -49,6 +56,7 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":content"))
     add("applianceImplementation", project(":policy"))
+    add("stockLabImplementation", project(":policy"))
     add("labImplementation", project(":policy"))
     debugImplementation(project(":policy"))
     add("faultImplementation", project(":policy"))
@@ -71,4 +79,5 @@ val labBook by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("lab-assets"))
 }
 android.sourceSets["lab"].assets.srcDir(layout.buildDirectory.dir("lab-assets"))
-tasks.matching { it.name == "preLabBuild" }.configureEach { dependsOn(labBook) }
+android.sourceSets["stockLab"].assets.srcDir(layout.buildDirectory.dir("lab-assets"))
+tasks.matching { it.name == "preLabBuild" || it.name == "preStockLabBuild" }.configureEach { dependsOn(labBook) }

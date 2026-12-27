@@ -26,6 +26,7 @@ run_task() {
       android/gradlew -p android :core:test :content:test :virtual:test :app:testDebugUnitTest ;;
     lint) npm --prefix parent-tools run lint; android/gradlew -p android :app:lintDebug :policy:lintDebug :app:lintRelease; git diff --check ;;
     build) android/gradlew -p android :app:assembleFault :app:assembleDebug :app:assembleDebugAndroidTest :probe:assembleDebug :probe:assembleDebugAndroidTest :app:assembleRelease; python3 tooling/inspect_apk.py ;;
+    build-stock-lab) android/gradlew -p android :app:assembleStockLab :app:lintStockLab ;;
     fetch-haretic) python3 haretic/build.py --fetch ;;
     build-haretic|test-haretic)
       android/gradlew -p android --offline :app:assembleAppliance :app:assembleLab :app:lintAppliance :app:lintLab

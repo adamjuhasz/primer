@@ -8,11 +8,21 @@ import zipfile
 from datetime import datetime, timezone
 
 from PIL import Image, ImageChops, ImageStat
-from exercise import ACTIVITY, APK, OUT, PACK, PKG, awake, focused, home_task, require, verify_kiosk
+from exercise import ACTIVITY, APK, OUT, PACK, PKG, awake, focused, home_component, home_task, require, verify_kiosk
 from guard import Device, HARETIC_LABS
 
 ADMIN = PKG + '/org.primer.policy.PrimerAdmin'
 LAB = APK / 'lab/app-lab.apk'
+STOCK_LAB = APK / 'stockLab/app-stockLab.apk'
+
+
+def lab_apk(d):
+    require(d.serial in HARETIC_LABS and d.name == f'primer-r1-api{d.api}' + HARETIC_LABS[d.serial],
+            'Expected disposable HOME profile')
+    if d.serial == 'emulator-5602':
+        require(d.api == 37, 'Expected API 37 stock control')
+        return STOCK_LAB
+    return LAB
 
 
 def capture(d, label):
@@ -58,7 +68,7 @@ def check_apk(d):
     require(len(paths) == 1 and re.fullmatch(r'package:/data/app/[a-zA-Z0-9_~=/.-]+/base.apk', paths[0]),
             'Expected one installed base APK')
     remote = d.shell('sha256sum', paths[0][8:]).split()[0]
-    require(remote == hashlib.sha256(LAB.read_bytes()).hexdigest(), 'Lab binary mismatch')
+    require(remote == hashlib.sha256(lab_apk(d).read_bytes()).hexdigest(), 'Lab binary mismatch')
     print('Installed lab SHA-256', remote, flush=True)
 
 
@@ -66,7 +76,7 @@ def live_home(d):
     verify_kiosk(d)
     state = d.shell('dumpsys', 'activity', 'activities')
     resumed = [line for line in state.splitlines() if 'ResumedActivity:' in line]
-    require(home_task(state) and len(resumed) == 1 and ACTIVITY in resumed[0],
+    require(home_task(state, d.serial) and len(resumed) == 1 and ACTIVITY in resumed[0],
             'Expected exactly one resumed book HOME')
 
 
@@ -109,13 +119,13 @@ def setup(d):
                 'Fresh lab only, requires PROVISION=yes')
         awake(d)
         if not apps:
-            require(b'Success' in d.run('install','--no-incremental','-t',str(LAB),timeout=60),
+            require(b'Success' in d.run('install','--no-incremental','-t',str(lab_apk(d)),timeout=60),
                     'Lab install failed')
         check_apk(d)
         reply = d.shell('dpm','set-device-owner',ADMIN)
         print(reply, flush=True)
         require('Success' in reply and lab_owner(d), 'Owner refused')
-        require('Status: ok' in d.shell('am','start','-W','-n',ACTIVITY), 'Initial start failed')
+        require('Status: ok' in d.shell('am','start','-W','-n',home_component(d.serial)), 'Initial start failed')
         time.sleep(3)
         # The explicit admin launch establishes persistent HOME. Android can still
         # classify this as a standard task. Keep it inside supervised enrollment.
@@ -124,7 +134,7 @@ def setup(d):
         state = d.shell('dumpsys','activity','activities')
         resumed = [line for line in state.splitlines() if 'ResumedActivity:' in line]
         require(len(resumed) == 1 and ACTIVITY in resumed[0], 'Unexpected enrollment foreground')
-        print('Supervised enrollment only. Live HOME before boot:', home_task(state), flush=True)
+        print('Supervised enrollment only. Live HOME before boot:', home_task(state, d.serial), flush=True)
         d.stop()
         d.boot()
         time.sleep(4)
@@ -142,6 +152,32 @@ def setup(d):
     live_home(d)
 
 
+def check_heartbeat(d, awake=True):
+    require(d.serial == 'emulator-5602', 'Expected stock lab')
+    def sample():
+        return d.shell('dumpsys', 'activity', 'service', PKG + '/.HeartbeatService')
+    if not awake:
+        # Stay off for longer than the watchdog timeout, without sending a wake event.
+        time.sleep(13)
+        require(sample().startswith('No services match: ' + PKG + '/.HeartbeatService'),
+                'Watchdog is still bound in sleep')
+        require('mWakefulness=Asleep' in d.shell('dumpsys','power'), 'Unexpected wake')
+        print('Watchdog unbound at 13-second sleep check', flush=True)
+        return
+    def count():
+        found = re.findall(r'Primer heartbeat armed=true beats=(\d+)', sample())
+        require(len(found) == 1, 'No active heartbeat')
+        return int(found[0])
+    main = d.shell('pidof', PKG)
+    reader = d.shell('pidof', PKG + ':reader')
+    require(main.isdecimal() and reader.isdecimal() and main != reader, 'Expected distinct processes')
+    before = count()
+    time.sleep(2.6)
+    after = count()
+    require(0 < before < after, 'Reader heartbeat did not advance')
+    print('Reader and HOME separate, foreground heartbeat', before, 'to', after, flush=True)
+
+
 def test(d):
     setup(d)
     with zipfile.ZipFile(PACK) as archive:
@@ -157,6 +193,8 @@ def test(d):
             print(label, 'expected page', page, 'mean absolute RGB error', error, flush=True)
             require(max(error) < 2, 'Frame differs from expected book page')
         check('boot',1)
+        if d.serial == 'emulator-5602':
+            check_heartbeat(d)
         for code, page in [('DOWN',2),('UP',1)]:
             d.shell('input','keyevent','KEYCODE_DPAD_'+code)
             check(code,page)
@@ -167,11 +205,15 @@ def test(d):
         try:
             time.sleep(.8)
             require('mWakefulness=Asleep' in d.shell('dumpsys','power'), 'No sleep')
+            if d.serial == 'emulator-5602':
+                check_heartbeat(d, awake=False)
         finally:
             if 'mWakefulness=Asleep' in d.shell('dumpsys', 'power'):
                 d.shell('input','keyevent','KEYCODE_POWER')
         time.sleep(1)
         check('wake',2)
+        if d.serial == 'emulator-5602':
+            check_heartbeat(d)
         d.shell('input','keyevent','KEYCODE_DPAD_UP')
         check('reset',1)
 
