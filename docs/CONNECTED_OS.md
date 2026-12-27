@@ -140,3 +140,30 @@ patch --batch --fuzz=0 -p1 < /work/inputs/hosts-v1/maintenance.patch
 ```
 
 Build connectedOs locally, sign with the existing private connected engineering signer and verify with inspect_reader.py. Replace only device/rabbit/r1/primer/PrimerBook.apk with that verified APK. Release keys are unnecessary for this development build. Run the normal incremental build and check-vintf-all. The expected reader SHA-256 for the repaired build is `5463ede63ca9af1063b3a0a3b39d4879f110b62025535aec61a9a9a27d1bcaf6`. Run the partition checks and the USB inspector with `--host-management`. Verify actual key management on a supervised unit before depending on it.
+
+## Wi-Fi setup during installation from a Mac
+
+The private clean installer runs [primer_wifi.py](../tooling/device/primer_wifi.py) twice. It checks the profile and matching Keychain entry before commencing the install. After a successful PrimerOS install and restart it waits up to five minutes for authenticated USB, checks the exact target and build, enables Wi-Fi if necessary and requests one saved connection with auto-join. It expects Android to report both the chosen SSID and validated Wi-Fi Internet. Complete this step before owner enrollment. Simulation, a failed flash and a Haretic restore never run the connection step.
+
+The profile lives at `~/Library/Application Support/PrimerOS/install.json` on the Mac. Use a private directory (0700) and a regular file owned by the current user (0600). This example shows the fields. Replace the placeholders with previously verified digests for the specific unit and build.
+
+```json
+{
+  "ssid": "Example home network",
+  "security": "wpa3",
+  "serial_sha256": "<64 lowercase hex characters>",
+  "vbmeta_sha256": "<64 lowercase hex characters>"
+}
+```
+
+Use `wpa2` or `wpa3` for a personal network. The serial digest covers the exact ADB serial without a trailing newline. The build digest covers the signed vbmeta data, excluding partition padding, for this unchained image. Keep these pins when changing the network. Review them before switching targets. A different SSID uses a different Keychain entry.
+
+Run these from the checkout root as needed.
+
+| Command | Purpose |
+| --- | --- |
+| `python3 tooling/device/primer_wifi.py --set-password` | Enter or replace the selected network's password at the hidden macOS prompt. The service is `org.primer.install.wifi`, keyed by SSID. The Mac's own saved network entry stays unchanged. |
+| `python3 tooling/device/primer_wifi.py --check` | Check file permissions, fields and Keychain metadata without accessing a device or reading the password. |
+| `python3 tooling/device/primer_wifi.py --apply` | In an approved USB session, retry Wi-Fi only on the already installed system. No firmware change or reset. |
+
+The credential stays out of the JSON, image, Git, host command line and tool output. The helper supplies it to Android over authenticated USB using standard input. Android receives and saves it. An already validated connection skips the secret lookup. A changed transport during credential access aborts the operation. No password is sent to a device that fails the identity, boot, USB, shell or image checks. A setup failure after flashing returns 20 from the private wrapper. Retry network setup only. The physical device still needs to demonstrate connection and automatic reconnection after reboot.
