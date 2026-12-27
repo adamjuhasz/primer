@@ -33,7 +33,25 @@ def digest(stream):
     return result.digest()
 
 
-def verify(root, package, reader):
+def check_daemon(tools, module, work):
+    """Check the normal boot service inside the APEX, independently of recovery."""
+    apex = work / 'daemon.apex'
+    extracted = work / 'daemon'
+    command = [tools / 'deapexer', '--debugfs_path', tools / 'debugfs_static',
+               '--fsckerofs_path', tools / 'fsck.erofs']
+    subprocess.run([*command, 'decompress', '--copy-if-uncompressed',
+                    '--input', module, '--output', apex], check=True)
+    subprocess.run([*command, 'extract', apex, extracted], check=True)
+    binary = extracted / 'bin/adbd'
+    service = extracted / 'etc/init.rc'
+    check(binary.resolve() == binary and binary.read_bytes()[:4] == b'\x7fELF', 'Bad ADB daemon')
+    check(service.resolve() == service and
+          re.search(r'^service adbd /apex/com\.android\.adbd/bin/adbd\s', service.read_text(), re.M),
+          'Missing APEX service declaration')
+    print('PASS_HOST normal boot ADB daemon and init service')
+
+
+def verify(root, package, reader, usb=False):
     check(os.getuid() != 0, 'Use the unprivileged build account')
     tools = root / 'out/host/linux-x86/bin'
     avb = tools / 'avbtool'
@@ -65,13 +83,20 @@ def verify(root, package, reader):
         check(sorted(re.findall(r'^\s+Partition Name:\s+(\w+)$', details, re.M)) ==
               sorted((*PARTITIONS, 'boot', 'dtbo')), 'Unexpected protected partitions')
         subprocess.run([avb, 'verify_image', '--image', vbmeta, '--key', key], check=True)
+        files = {name: list(paths) for name, paths in FILES.items()}
+        if usb:
+            modules = [path for path in names if re.fullmatch(
+                r'SYSTEM/apex/com\.android\.adbd(?:@\d+)?\.c?apex', path)]
+            check(len(modules) == 1, 'Missing or ambiguous ADB module')
+            files['system'].extend(['priv-app/Shell/Shell.apk', modules[0][len('SYSTEM/'):]])
+            files['product'].append('etc/security/adb_keys')
         for name in PARTITIONS:
             check(props[name + '_fs_type'] == 'erofs', 'Expected EROFS')
             with tempfile.TemporaryDirectory() as tmp:
                 dest = Path(tmp) / 'partition'
                 subprocess.run([fsck, '--extract=' + str(dest), '--no-preserve', images / (name + '.img')],
                                check=True)
-                for relative in FILES[name]:
+                for relative in files[name]:
                     # system.img includes the root filesystem in this product.
                     path = (dest / "system" if name == "system" else dest) / relative
                     check(path.resolve() == path and path.is_file(), 'Bad extracted path ' + relative)
@@ -80,7 +105,9 @@ def verify(root, package, reader):
                         check(digest(local) == expected, 'Payload mismatch ' + relative)
                     if reader and relative.endswith('PrimerBook.apk'):
                         check(hashlib.sha256(reader.read_bytes()).digest() == expected, 'Wrong APK')
-                print('PASS_HOST EROFS', name, *FILES[name], flush=True)
+                    if usb and relative.startswith('apex/'):
+                        check_daemon(tools, path, Path(tmp))
+                print('PASS_HOST EROFS', name, *files[name], flush=True)
     print('PASS_HOST partition integrity with DEVELOPMENT trust only. No hardware or recovery test.')
 
 
@@ -89,5 +116,6 @@ if __name__ == '__main__':
     parser.add_argument('android', type=Path)
     parser.add_argument('target_files', type=Path)
     parser.add_argument('--reader', type=Path)
+    parser.add_argument('--usb', action='store_true', help='Check maintenance payloads inside images')
     args = parser.parse_args()
-    verify(args.android.resolve(), args.target_files.resolve(), args.reader)
+    verify(args.android.resolve(), args.target_files.resolve(), args.reader, args.usb)

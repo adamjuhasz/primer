@@ -85,3 +85,23 @@ The Mac holds two private sets of parts outside Git. The folder names below are 
 To recover the completed connected build, verify and unpack the baseline first. Before running a build, verify and unpack the delta into the same fresh /work. Skip the source-editing script above when using both archives. It expects the original baseline. The overlay contains the already changed source, signed APK, compiler intermediates, logs and connected target files. It does not remove stale paths. Compare the restored tree with the NUL-separated relative paths in delta/paths.zst and investigate unexpected paths before resuming. Both layers were decompressed locally and the changed files were compared on the builder. A full restore to a new machine and a rebuild there remain untested.
 
 For another incremental check in the restored environment, run `/work/build.sh resume` as builder and `m -j5 check-vintf-all` after lunch in the same environment. Confirm that the ZIP contains the expected signed reader. A full OS build is only needed for framework or system changes. Continue supervised UI testing on prebuilt Haretic with the matching connectedLab signer while the custom system is unvalidated.
+
+## Authenticated USB maintenance build
+
+The next private engineering profile starts from the completed connected checkpoint. On fresh data the default USB function is ADB. The user build keeps Android's authentication and privilege drop. It restores the standard normal-boot adbd APEX and the privileged Shell package. The previous ZIP carried the recovery daemon only. Developer Options stays off by default, the Settings app is absent and the reader's existing kiosk policy is unchanged. Keep the device owner restriction on USB file transfer. A blanket debugging restriction would also prevent this maintenance channel.
+
+Use the Mac's active ADB server keystore path reported by `adb server-status`. A different server home can use another identity even on the same Mac. Supply only the corresponding public .pub file for each authorized host. Keep all public identity files in the private build workspace and the private keys on their originating hosts. The staging tool removes hostname comments, validates the key encodings, sorts them and deduplicates them. Its output is installed as /product/etc/security/adb_keys and is read through Android's existing /adb_keys link. No host account information or device serial is required. A host with its private key can control the device. Use supervised maintenance only.
+
+Run the following as builder from /work/inputs/usb-v1 on the verified connected checkpoint. Repeat the .pub argument for additional computers, with one public key per file. Replacing an embedded key requires a new signed image. Keep the unmodified private checkpoint for future enrollment changes.
+
+```sh
+python3 usb_maintenance.py /work/android maintenance.pub
+flock -n /work/.sync.lock python3 usb_maintenance.py /work/android maintenance.pub --apply
+/work/build.sh resume
+```
+
+For verification use `python3 haretic/linux/check_partition_images.py ANDROID_TREE TARGET_FILES --usb --reader SIGNED_APK` on Linux. On the Mac source tooling/env.sh and run `python3 haretic/inspect_usb.py TARGET_FILES --pub HOST.pub` with a separate --pub for each enrolled computer. Also run the connected and independent release checks above. The USB inspector verifies the archive and compiled components. It cannot establish runtime USB operation.
+
+The normal adbd challenge still runs. The framework rejects requests to enroll a new key without opening the SystemUI trust dialog. This policy does not erase previously trusted user keys. Persistent USB state can also override the default on an update. Check existing device state before deployment. There is no configured wireless debugging endpoint. Upstream adbd can fall back to a network listener if USB FunctionFS is absent. Verify listener state on the actual R1, including after restarting without a USB cable.
+
+Before relying on this build, test a fresh offline boot under adult supervision. Check that the intended host gets a non-root shell with no prompt, a never-enrolled host stays unauthorized, no trust dialog appears, and Settings and Developer Options cannot open. Verify HOME, device-owner enrollment and LOCKED task state after restart. Recheck the USB gadget, power-off and recovery path before child use.
