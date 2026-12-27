@@ -64,6 +64,7 @@ From a clean tree with all dependencies present, set `BUNDLE` to the absolute pa
 (cd "$BUNDLE" && sha256sum -c SHA256SUMS)
 python3 "$BUNDLE/preflight.py" .
 git -C device/rabbit/r1 apply "$BUNDLE/device.patch"
+git -C prebuilts/misc apply "$BUNDLE/protobuf.patch"
 git -C build/make apply "$BUNDLE/platform.patch"
 git -C frameworks/base apply "$BUNDLE/framework/primer.patch"
 git -C frameworks/base apply "$BUNDLE/immersive/primer-immersive.patch"
@@ -71,6 +72,14 @@ git -C frameworks/base apply "$BUNDLE/power/primer-power.patch"
 git -C frameworks/base apply "$BUNDLE/watchdog/heartbeat.patch"
 cp "$BUNDLE/watchdog/PrimerWatchdog.java" "$BUNDLE/watchdog/RebootGuard.java" frameworks/base/services/core/java/com/android/server/wm/
 cp "$BUNDLE/PrimerBook.apk" device/rabbit/r1/primer/PrimerBook.apk
+```
+
+Use the pinned tree's product-selection function to avoid Lineage's automatic roomservice downloads. The Android 17 source tree has two Protobuf 21.12 vendor compatibility providers. The small namespace patch keeps Lineage's ARM and ARM64 modules visible globally while isolating AOSP's ARM-only pair. Select the supported Ninja backend. Siso failed to load its generated main.star with an absolute out directory on our Linux host.
+
+```sh
+export SOONG_NINJA=ninja GOMAXPROCS=6 GOMEMLIMIT=20GiB
+source build/envsetup.sh
+_lunch_meat haretic_r1 cp2a user && m -j5 target-files-package
 ```
 
 Keep the product identifier `haretic_r1` for the upstream Health product and SOC checks. Use the checked-out tree's release configuration, user variant only. Build target files with the Android build system. Never substitute a mock Health selector, skip integrity checks, reuse a generic image, or run Haretic's device installer. The default development certificate allows local build experiments only. Require dedicated release certificates and owner-controlled trust before release.

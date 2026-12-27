@@ -67,6 +67,14 @@
     "hardware/interfaces": {
       "repository": "haretic/android_hardware_interfaces",
       "revision": "e638e85de8481ccdc783d034a017cdeea0816c81"
+    },
+    "prebuilts/misc": {
+      "repository": "platform/prebuilts/misc",
+      "revision": "be7c3a630b5dc5eb3260035d77a81b2f322754f8"
+    },
+    "hardware/lineage/compat": {
+      "repository": "LineageOS/android_hardware_lineage_compat",
+      "revision": "f94b92825fe40b51ad03cc000abea3405ed148f4"
     }
   },
   "frameworkFiles": {

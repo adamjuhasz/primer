@@ -1,5 +1,6 @@
 """Build the host-testable subset of PrimerOS. No repo sync, signing or device I/O."""
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -22,6 +23,8 @@ MAKE = 'build/make'
 SOURCES = json.loads((HERE / 'sources.json').read_text())
 PINS = SOURCES['projects']
 SNIPPETS = {
+    'protobuf.bp': ('prebuilts/misc', 'protobuf_vendorcompat/Android.bp',
+        '304c776673d1396ac77b3d5e3cfd8f6058dc589cd638554f956f3d11a023ced5'),
     'build-make/base_system.mk': (MAKE, 'target/product/base_system.mk',
         'b06fc13b0948afec30d76a47eeaa12e1762254d50c5a223c86d71e56819ab980'),
     'sdk.mk': ('vendor/lineage', 'config/lineage_sdk_common.mk',
@@ -60,8 +63,12 @@ def prepare(fetch):
         source = PINS[project]
         if fetch and not target.exists():
             url = 'https://raw.githubusercontent.com/{repository}/{revision}/'.format(**source) + path
+            if project == 'prebuilts/misc':
+                url = 'https://android.googlesource.com/{repository}/+/{revision}/'.format(**source) + path + '?format=TEXT'
             with urlopen(url, timeout=30) as stream:
                 data = stream.read(131072)
+            if project == 'prebuilts/misc':
+                data = base64.b64decode(data, validate=True)
             check(sha(data) == digest, f'Bad download {name}')
             target.parent.mkdir(parents=True, exist_ok=True)
             with target.open('xb') as output:
