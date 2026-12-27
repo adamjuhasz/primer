@@ -1,10 +1,13 @@
-"""Offline validation for the private PrimerOS 194123 development installer.
+"""Offline validation for the private PrimerOS development installers.
 
 Check actual installer input against the target files. Reject sparse holes in
 any authenticated logical image, even if those bytes are supposed to be zero.
 No hardware interface is loaded. A conventional install would still touch LK.
 """
+import argparse
+from dataclasses import dataclass
 import hashlib
+from pathlib import Path
 import struct
 from zipfile import ZipFile
 
@@ -15,6 +18,33 @@ TARGET_SHA = "0126971432937981e8c35e3509c58e62d05315c1d2d2e2b0ba25ed4c34514149"
 SUPER_SHA = "e8cf0551b625ac6e57d11586bdac5ec5834c60523e4d8902fbdd74d2fefc35fe"
 SUPER_SIZE = 8792064000
 PARTS = ("system", "system_ext", "product", "vendor")
+
+
+@dataclass(frozen=True)
+class Build:
+    archive: Path
+    target: Path
+    archive_sha: str
+    target_sha: str
+    super_sha: str
+
+
+BASE = Build(STAGED, TARGET,
+             "971942b8b33e44370a1efa1478243c335136f8334690c9d0b548e3e54933208a",
+             TARGET_SHA, SUPER_SHA)
+POWER = Build(
+    LOCAL / "do/power/primeros-20261227-212806-dev-clean-only.tar.xz",
+    LOCAL / "do/power/build-20261227-212806-target_files.zip",
+    "1a8104047a998fbdbbaf9155f4bb2c31dfe1692d96d05b48421983512007d096",
+    "86487659d3bab76ace7e1cec97208a2bde4ec3089d4d83980b5e06ccd7360f1c",
+    "0f07c51a9f0c2827427e0eb2615cd3bd0d9a87ca8ad8f111a355b20c7893eec8",
+)
+
+
+def selected_build():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--power-hold", action="store_true", help="Check the 10-second shutdown build")
+    return POWER if parser.parse_args().power_hold else BASE
 
 
 def digest(data):
@@ -89,9 +119,9 @@ def verify_super(api, pkg, target):
         require(next(runs, None) is None and not stream.read(1))
 
 
-def verify_inputs(api, pkg):
-    require(sha(STAGED) == "971942b8b33e44370a1efa1478243c335136f8334690c9d0b548e3e54933208a")
-    require(sha(TARGET) == TARGET_SHA)
+def verify_inputs(api, pkg, build=BASE):
+    require(Path(pkg.path) == build.archive and sha(build.archive) == build.archive_sha)
+    require(sha(build.target) == build.target_sha)
     require(sha(RELEASE) == "4b45e42a83d2e534eff1d27bb004bf392ef88c1e56768c0f7f6189c57e86b545")
     official = api.package.Package(str(RELEASE))
     require(pkg.checked() and not (pkg.root or pkg.gapps or pkg.aosp))
@@ -102,8 +132,8 @@ def verify_inputs(api, pkg):
         if key in ("lk", "logo", "dtbo"):
             require(actual == official.manifest["images"][key]["sha256"])
         if key == "super":
-            require(actual == SUPER_SHA)
-    with ZipFile(TARGET) as target:
+            require(actual == build.super_sha)
+    with ZipFile(build.target) as target:
         for name in ("boot", "vbmeta"):
             require(pkg.read(name) == target.read("IMAGES/" + name + ".img"))
         _, hashes = api.flow.avb_parse(pkg.read("vbmeta"))
@@ -183,7 +213,8 @@ def simulate_preservation(api, pkg, storage=None):
 
 if __name__ == "__main__":
     installer = pinned_installer()
-    package = installer.package.Package(str(STAGED))
-    verify_inputs(installer, package)
+    build = selected_build()
+    package = installer.package.Package(str(build.archive))
+    verify_inputs(installer, package, build)
     simulate(installer, package)
     simulate_preservation(installer, package)

@@ -8,7 +8,7 @@ from hashlib import sha256
 import os
 from tempfile import TemporaryFile
 
-from check_clean_install import STAGED, simulate_preservation, verify_inputs
+from check_clean_install import selected_build, simulate_preservation, verify_inputs
 from clean_policy import CHANGES
 from rehearse_recovery import RELEASE, pinned_installer, require
 
@@ -101,6 +101,7 @@ def exercise(api, package):
 
 if __name__ == "__main__":
     installer = pinned_installer()
-    staged = installer.package.Package(str(STAGED))
-    verify_inputs(installer, staged)
+    build = selected_build()
+    staged = installer.package.Package(str(build.archive))
+    verify_inputs(installer, staged, build)
     exercise(installer, staged)

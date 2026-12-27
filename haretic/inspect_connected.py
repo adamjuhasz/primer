@@ -117,7 +117,7 @@ def warnings(archive):
         print("WARNING vbmeta flags or unsigned header")
 
 
-def inspect(archive, tools, expected_apk):
+def inspect(archive, tools, expected_apk, *, require_power_hold=False):
     checked(archive, 16 << 30)
     print("Target-files ZIP CRC verified")
     warnings(archive)
@@ -161,6 +161,8 @@ def inspect(archive, tools, expected_apk):
         checked(services, 256 << 20)
         relay = {"ro.primer.side_click", "org.primer.book.SIDE_CLICK", "notifyPrimerSideClick",
                  "PrimerWatchdog", "Primer UI heartbeat timeout", "RebootGuard", "schedulePing"}
+        if require_power_hold:
+            relay.update({"trackPrimerPowerHold", "mPrimerPowerOff", "mPrimerPowerLock"})
         missing.update("services.jar " + marker for marker in relay - dex_markers(services, relay))
     check_overlays(archive, tools, missing)
     settings = [value for name in archive.namelist() if name.endswith("/build.prop")
@@ -175,10 +177,12 @@ def main():
     parser.add_argument("target_files", type=Path)
     parser.add_argument("--tools", type=Path, default=SDK)
     parser.add_argument("--expected-apk", type=Path, help="Exact signed preprocessed input")
+    parser.add_argument("--require-power-hold", action="store_true",
+                        help="Reject older services.jar builds without the shutdown handler")
     args = parser.parse_args()
     try:
         with zipfile.ZipFile(args.target_files) as archive:
-            inspect(archive, args.tools, args.expected_apk)
+            inspect(archive, args.tools, args.expected_apk, require_power_hold=args.require_power_hold)
     except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError,
             zipfile.BadZipFile) as error:
         sys.exit(f"FAIL: {error}")

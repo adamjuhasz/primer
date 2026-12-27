@@ -84,11 +84,65 @@
      <integer name="config_lastBatteryWarningLevel">-1</integer>
 --- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
 +++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
-@@ -1351,6 +1351,37 @@
-                 UserHandle.USER_CURRENT) != 0;
-     }
+@@ -1320,6 +1320,7 @@
+     private String mWheelSideButtonHeldOn;
  
-+    // Observe the wheel button without changing the system's power-key handling.
+     private final Runnable mWheelSideButtonHeldLong = () -> {
++        if (SystemProperties.getBoolean("ro.primer.side_click", false)) return;
+         // Still the app it went down on, whose menu the hold may have opened: a hold that went
+         // back, from an app to the home screen, was not a hold on the home screen
+         final WindowState focus = mDefaultDisplayFocus;
+@@ -1349,6 +1350,81 @@
+         return LineageSettings.Secure.getIntForUser(mContext.getContentResolver(),
+                 LineageSettings.Secure.WHEEL_SIDE_BUTTON_WAKE_DOUBLE, 0,
+                 UserHandle.USER_CURRENT) != 0;
++    }
++
++    // Primer owns the hold in system_server, even while waking or recovering the book.
++    private static final long PRIMER_SHUTDOWN_MS = 10_000;
++    private final Object mPrimerPowerLock = new Object();
++    private int mPrimerPowerDevice;
++    private Runnable mPrimerPowerOff;
++
++    private void trackPrimerPowerHold(KeyEvent event, boolean gesture) {
++        final int device = event.getDeviceId();
++        if (device < 0 || !SystemProperties.getBoolean("ro.primer.side_click", false)) {
++            return;
++        }
++        synchronized (mPrimerPowerLock) {
++            if (mPrimerPowerOff != null && device != mPrimerPowerDevice) {
++                return;
++            }
++            final boolean down = event.getAction() == KeyEvent.ACTION_DOWN && !event.isCanceled();
++            if (down && event.getRepeatCount() != 0) {
++                return; // Never extend the deadline on key repeat.
++            }
++            if (mPrimerPowerOff != null) {
++                mHandler.removeCallbacks(mPrimerPowerOff);
++                mPrimerPowerOff = null;
++            }
++            if (!down || gesture || event.isLongPress()) {
++                return;
++            }
++            mPrimerPowerDevice = device;
++            mPrimerPowerOff = new Runnable() {
++                @Override
++                public void run() {
++                    synchronized (mPrimerPowerLock) {
++                        // A release or a fresh press can race an already dequeued callback.
++                        if (mPrimerPowerOff != this) return;
++                        mPrimerPowerOff = null;
++                    }
++                    if (!ActivityManager.isUserAMonkey()) {
++                        mWindowManagerFuncs.shutdown(false);
++                    }
++                }
++            };
++            mHandler.postAtTime(mPrimerPowerOff, event.getDownTime() + PRIMER_SHUTDOWN_MS);
++        }
++    }
++
++    // Short clicks still require the awake, focused reader.
 +    private long mPrimerSideDown = -1;
 +
 +    private void notifyPrimerSideClick(KeyEvent event, boolean interactiveAndAwake) {
@@ -117,12 +171,32 @@
 +                .putExtra("down", down)
 +                .putExtra("up", up);
 +        mHandler.post(() -> mContext.sendBroadcastAsUser(click, UserHandle.CURRENT));
-+    }
-+
+     }
+ 
      private void interceptPowerKeyUp(KeyEvent event, boolean canceled) {
-         mHandler.removeCallbacks(mWheelSideButtonHeldLong);
-         mWheelSideButtonHeldOn = null;
-@@ -5997,6 +6028,8 @@
+@@ -1807,6 +1883,10 @@
+     }
+ 
+     private void powerLongPress(long eventTime) {
++        if (SystemProperties.getBoolean("ro.primer.side_click", false)) {
++            mPowerKeyHandled = true;
++            return; // No Back, assistant or power menu before the shutdown deadline.
++        }
+         if (isWheelSideButtonInput()) {
+             mPowerKeyHandled = true;
+             if (wheelFocusedWindowSelects()) {
+@@ -5611,6 +5691,10 @@
+         final boolean canceled = event.isCanceled();
+         final int displayId = event.getDisplayId();
+         final boolean isInjected = (policyFlags & WindowManagerPolicy.FLAG_INJECTED) != 0;
++        // Observe both edges before a focused window or gesture can consume the key.
++        if (keyCode == KeyEvent.KEYCODE_POWER && !isInjected) {
++            trackPrimerPowerHold(event, isKeyGestureTriggered);
++        }
+         final boolean longPress = (event.getFlags() & KeyEvent.FLAG_LONG_PRESS) != 0;
+ 
+         // If screen is off then we treat the case where the keyguard is open but hidden
+@@ -5997,6 +6081,8 @@
                  // Any activity on the power button stops the accessibility shortcut
                  result &= ~ACTION_PASS_TO_USER;
                  isWakeKey = false; // wake-up will be handled separately

@@ -10,6 +10,9 @@ class SideClick {
 
     static class KeyEvent {
         static final int ACTION_DOWN = 0;
+        static final int KEYCODE_POWER = 26;
+        int device;
+        int getDeviceId() { return device; }
         int action;
         int getAction() { return action; }
         int repeats;
@@ -58,6 +61,35 @@ class SideClick {
 
     static class Handler {
         void post(Runnable task) { task.run(); }
+        Runnable pending;
+        long deadline;
+        void postAtTime(Runnable task, long time) {
+            if (pending != null) throw new AssertionError("overlapping holds");
+            pending = task;
+            deadline = time;
+        }
+        void removeCallbacks(Runnable task) {
+            if (pending == task) pending = null;
+        }
+        void advance(long time) {
+            if (pending == null || time < deadline) return;
+            Runnable task = pending;
+            pending = null;
+            task.run();
+        }
+    }
+
+    static class ActivityManager {
+        static boolean monkey;
+        static boolean isUserAMonkey() { return monkey; }
+    }
+    int shutdowns;
+    final WindowManagerFuncs mWindowManagerFuncs = new WindowManagerFuncs();
+    class WindowManagerFuncs {
+        void shutdown(boolean confirm) {
+            if (confirm) throw new AssertionError("unexpected dialog");
+            shutdowns++;
+        }
     }
 
     final Policy mDefaultDisplayPolicy = new Policy();
@@ -79,15 +111,27 @@ class SideClick {
 
 @METHOD@
     boolean injected, gesture;
-    int downs, ups;
+    int downs, ups, keyCode = KeyEvent.KEYCODE_POWER;
     void interceptPowerKeyDown(KeyEvent event, boolean awake, boolean triggered) { downs++; }
     void interceptPowerKeyUp(KeyEvent event, boolean canceled) { ups++; }
+    boolean mPowerKeyHandled;
+    int upstreamActions;
+    void powerLongPress() {
+@LONG_PRESS@
+        upstreamActions++;
+    }
+    void wheelHint() {
+@WHEEL_HINT@
+        upstreamActions++;
+    }
 
     void route(KeyEvent event, boolean interactiveAndAwake) {
         boolean down = event.action == KeyEvent.ACTION_DOWN;
         boolean canceled = event.isCanceled();
         boolean isInjected = injected;
         boolean isKeyGestureTriggered = gesture;
+@HOLD@
+        if (keyCode != KeyEvent.KEYCODE_POWER) return;
 @ROUTE@
     }
 
@@ -166,8 +210,90 @@ class SideClick {
         }
     }
 
+    void testHold() {
+        SystemProperties.enabled = false;
+        powerLongPress();
+        wheelHint();
+        if (mPowerKeyHandled || upstreamActions != 2) throw new AssertionError("stock actions");
+        SystemProperties.enabled = true;
+        powerLongPress();
+        wheelHint();
+        if (!mPowerKeyHandled || upstreamActions != 2) throw new AssertionError("hold shortcut");
+        KeyEvent e = new KeyEvent();
+        // The R1 keypad may be Android's built-in keyboard (id zero).
+        e.device = 0;
+        route(e, false);
+        Runnable stale = mHandler.pending;
+        mHandler.advance(e.down + 9999);
+        if (stale == null || shutdowns != 0) throw new AssertionError("early shutdown");
+        e.up = e.down + 9999;
+        e.action = 1;
+        route(e, true);
+        if (mHandler.pending != null || sent != null) throw new AssertionError("early release");
+
+        e.down += 11000;
+        e.action = 0;
+        route(e, true);
+        stale.run();
+        e.repeats = 1;
+        e.held = true;
+        route(e, true);
+        e.device = 2;
+        e.action = 1;
+        route(e, true);
+        if (shutdowns != 0 || mHandler.deadline != e.down + 10000) throw new AssertionError();
+        mHandler.advance(e.down + 10000);
+        mHandler.advance(e.down + 20000);
+        e.device = 0;
+        e.up = e.down + 20000;
+        route(e, true);
+        if (shutdowns != 1 || sent != null) throw new AssertionError("continuous hold");
+
+        e = new KeyEvent();
+        e.device = 5;
+        route(e, false);
+        e.canceled = true;
+        e.action = 1;
+        route(e, true);
+        mHandler.advance(e.down + 10000);
+        if (shutdowns != 1 || mHandler.pending != null) throw new AssertionError("cancel");
+        e.canceled = false;
+        e.action = 0;
+        mDefaultDisplayFocus = null;
+        for (int i = 0; i < 6; i++) {
+            injected = i == 0;
+            gesture = i == 1;
+            e.device = i == 2 ? -1 : 5;
+            SystemProperties.enabled = i != 3;
+            keyCode = i == 4 ? 24 : KeyEvent.KEYCODE_POWER;
+            ActivityManager.monkey = i == 5;
+            route(e, true);
+            mHandler.advance(e.down + 10000);
+            if (shutdowns != 1) throw new AssertionError("unexpected shutdown " + i);
+        }
+        ActivityManager.monkey = false;
+        route(e, false);
+        mHandler.advance(e.down + 10000);
+        if (shutdowns != 2) throw new AssertionError("sleeping without reader");
+    }
+
+    void testMultipleClicks() {
+        KeyEvent e = new KeyEvent();
+        for (int i = 0; i < 3; i++) {
+            e.down += 200;
+            e.up = e.down + 90;
+            release(e, true);
+            if (sent == null || mHandler.pending != null) throw new AssertionError("click " + i);
+            sent = null;
+        }
+        mHandler.advance(e.down + 11000);
+        if (shutdowns != 0) throw new AssertionError("accumulated holds");
+    }
+
     public static void main(String[] args) {
         new SideClick().test();
-        System.out.println("PASS side click policy");
+        new SideClick().testHold();
+        new SideClick().testMultipleClicks();
+        System.out.println("PASS side click policy and continuous 10-second power-off");
     }
 }

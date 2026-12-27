@@ -1,6 +1,6 @@
 # Connected Haretic engineering build
 
-This is the integrated R1 experiment. The app on the existing Haretic nightly still uses connectedLab. The two APKs have different signers and task structures. Never use the OS APK as a direct update to that installation.
+This is the integrated R1 experiment. The separate app for the Haretic nightly uses connectedLab. The two APKs have different signers and task structures. Never use the OS APK as a direct update to that installation.
 
 ## What boots
 
@@ -8,7 +8,17 @@ The dedicated variant has a single HOME activity, BookActivity. The OS watchdog 
 
 The reader shares the connected story, cache, key vault, on-device inference logging and Firefly sound. There is no embedded API key or test book. Only INTERNET is requested. The DUMP-protected shell setup provider runs in the reader process and checks UID 2000. It accepts one credential and supports setup status and timing. Archive and inference export are compiled out. The device-owner receiver requires BIND_DEVICE_ADMIN. The reader waits for credential storage to unlock, active ownership, persistent HOME and a real locked task. An unauthorized HOME cannot provision itself.
 
-The incremental delta adds the native registered-only side-click relay, enables its product property, sets short-press behavior to zero and defaults the five-press shortcut off as configured on the supervised R1. Existing system settings can override product defaults. Sleeping wake presses, injected input, held or canceled presses and non-reader sessions must not count. The relay preserves power-key processing. The wheel taskbar remains disabled. The kiosk disallows global actions while locked. The input overlay and OS framework have not run on physical hardware.
+The incremental delta adds the native registered-only side-click relay, enables its product property, sets short-press behavior to zero and defaults the five-press shortcut off as configured on the supervised R1. Existing system settings can override product defaults. Sleeping wake presses, injected input, held or canceled presses and non-reader sessions must not count. Short clicks preserve the normal wake path. The wheel taskbar remains disabled. The kiosk disallows global actions while locked. The input overlay and OS framework have not run on physical hardware.
+
+## Hold the side button for 10 seconds to shut down
+
+On the PrimerOS shutdown build, hold the R1 side button continuously for ten seconds. Android requests an orderly power-off without a confirmation dialog. Releasing earlier cancels the timer. Short presses still wake a sleeping R1 and only short clicks in the active reader can reset the story. The ten-second action also works independently of reader focus by design. Neither a stuck kernel nor a frozen system server can be recovered by this software timer.
+
+The implementation belongs to Android's PhoneWindowManager in [the power patch](../haretic/power/primer-power.patch). It is enabled by the Primer product property. The framework observes down and up before focused-window routing, skips the intermediate long-press action and wheel hint, and uses Android uptime for the deadline. The kiosk keeps its existing restrictions. The book receives no shutdown permission. The Haretic nightly, the connectedLab APK and PrimerOS build 194123 lack this change.
+
+For a fresh source checkout apply the power patch as described in [the build instructions](../haretic/README.md). For the private 194123 checkpoint, the incremental patch is in `.local/do/power/hold.patch`. Check the input PhoneWindowManager.java SHA-256 against `c7a3a576b0f0ab038423f54650b07c5b3c02eb307340f2724e914d43227bcb3d`. After applying the incremental patch under frameworks/base, require `f62fb3bf6e9ebe806d2394f75c816def5dfb3a5ab9624d36c1107b283d69463b`. Rebuild target files and run check-vintf-all. The Mac image inspection command takes `--require-power-hold` for this build.
+
+Physical validation remains pending. On a supervised, booted PrimerOS unit with no active installer or storage operation, verify a short wake, three brief clicks, a nine-second release without a menu, a continuous ten-second hold to orderly shutdown, then normal boot and locked HOME. Verify a hold beginning with the screen off separately. Disconnect USB for the power-off observation to exclude charger-driven startup. ADB key injection is excluded by design.
 
 ## Reproduce the engineering checks
 

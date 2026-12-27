@@ -77,9 +77,21 @@ def test(root):
     (root / "Regression.java").write_text(harness)
     java = Path(os.environ["JAVA_HOME"]) / "bin" if "JAVA_HOME" in os.environ else Path()
     policy = (root / POLICY).read_text()
-    start = policy.index("    private long mPrimerSideDown")
+    start = policy.index("    private static final long PRIMER_SHUTDOWN_MS")
     end = policy.index("    private void interceptPowerKeyUp(", start)
     harness = (HERE / "SideClick.java.in").read_text()
+    hold = policy.index("        if (keyCode == KeyEvent.KEYCODE_POWER && !isInjected) {")
+    hold_end = policy.index("        final boolean longPress =", hold)
+    if hold >= policy.index("&& powerKeyHeldByFocusedWindow(event,"):
+        raise SystemExit("Shutdown must observe power before focused window routing")
+    harness = harness.replace("@HOLD@", policy[hold:hold_end])
+    # Only stub the downstream Haretic actions. Exercise both early-return guards.
+    for name, marker, boundary in (
+        ("LONG_PRESS", "    private void powerLongPress(long eventTime) {", "        if (isWheelSideButtonInput())"),
+        ("WHEEL_HINT", "    private final Runnable mWheelSideButtonHeldLong = () -> {", "        // Still the app"),
+    ):
+        offset = policy.index(marker) + len(marker)
+        harness = harness.replace("@" + name + "@", policy[offset:policy.index(boundary, offset)])
     route = policy.index("                notifyPrimerSideClick(event, interactiveAndAwake")
     route_end = policy.index("                break;", route)
     harness = harness.replace("@METHOD@", policy[start:end])
