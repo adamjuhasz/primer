@@ -15,7 +15,9 @@ REVISION = "deae936a3562542ec9cdba9b676e2d9b4d480539"
 BASE = f"https://raw.githubusercontent.com/haretic/android_frameworks_base/{REVISION}"
 DIALOG = "packages/SystemUI/src/com/android/systemui/globalactions/GlobalActionsDialogLite.java"
 CONFIG = "packages/SystemUI/res/values/config.xml"
+POLICY = "services/core/java/com/android/server/policy/PhoneWindowManager.java"
 FILES = {
+    "PhoneWindowManager.java": (POLICY, "7e473a951711d41b27c2f802153fc34c13ad323d367b6d5696bf68ec61be0a8b"),
     "GlobalActionsDialogLite.java": (DIALOG, "f6def3b833e2f8c4462ebba45aa27f0feea75a042bceacce212a7cee5b271d9a"),
     "SystemUI-config.xml": (CONFIG, "3c9fb4065ca902b32342ad1a775036f1466172bf781bacd8cf686e5f99887bbf"),
 }
@@ -74,6 +76,13 @@ def test(root):
         harness = harness.replace("@" + key + "@", code)
     (root / "Regression.java").write_text(harness)
     java = Path(os.environ["JAVA_HOME"]) / "bin" if "JAVA_HOME" in os.environ else Path()
+    policy = (root / POLICY).read_text()
+    start = policy.index("    private long mPrimerSideDown")
+    end = policy.index("    private void interceptPowerKeyUp(", start)
+    harness = (HERE / "SideClick.java.in").read_text()
+    (root / "SideClick.java").write_text(harness.replace("@METHOD@", policy[start:end]))
+    subprocess.run([java / "javac", "SideClick.java"], cwd=root, check=True)
+    subprocess.run([java / "java", "SideClick"], cwd=root, check=True)
     subprocess.run([java / "javac", "Regression.java"], cwd=root, check=True)
     subprocess.run([java / "java", "Regression"], cwd=root, check=True)
 

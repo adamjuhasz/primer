@@ -1,8 +1,13 @@
 package org.primer.illustrations
 
 internal const val SEED = "discovering a tiny golden star beneath a curling fern"
+internal const val MOSS_SEED = "Moss discovers a floating blue bubble in a sunlit meadow"
+internal fun character(scene: String) = if (Regex("""\bMoss\b""").containsMatchIn(scene)) "Moss" else "Maple"
 internal fun maplePrompt(scene: String): String {
     require(NextScene.isGenerated(scene))
+    if (character(scene) == "Moss") return "Original tactile cut-paper picture book, portrait 3:4. " +
+        "Moss is a friendly teal dinosaur with sunny yellow back plates and a cream belly. $scene. " +
+        "Layered paper texture, soft luminous colors. Show the whole dinosaur and action. No text or logos."
     val beat = if ("Maple" in scene) scene else "Maple is $scene"
     return "Original tactile cut-paper picture book, portrait 3:4. One small honey brown bear cub named Maple with round ears, a cream muzzle, black oval eyes and a red scarf. $beat. " +
         "Soft luminous colors, delicate paper texture, gentle and uncluttered. Show the whole friendly cub and the main object clearly. No text, logos or borders."

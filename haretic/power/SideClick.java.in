@@ -1,0 +1,138 @@
+import java.util.HashMap;
+
+class SideClick {
+    static class SystemProperties {
+        static boolean enabled;
+        static boolean getBoolean(String key, boolean fallback) {
+            return key.equals("ro.primer.side_click") && enabled;
+        }
+    }
+
+    static class KeyEvent {
+        static final int ACTION_DOWN = 0;
+        int action;
+        int getAction() { return action; }
+        int getRepeatCount() { return 0; }
+        long down = 12345678900L, up = down + 350;
+        boolean canceled, held;
+        long getDownTime() { return down; }
+        long getEventTime() { return up; }
+        boolean isCanceled() { return canceled; }
+        boolean isLongPress() { return held; }
+    }
+
+    static class WindowState {
+        String owner = "org.primer.book";
+        String getOwningPackage() { return owner; }
+    }
+
+    static class Display {
+        static final int STATE_ON = 2;
+        int state = STATE_ON;
+        int getState() { return state; }
+    }
+
+    static class UserHandle {
+        static final UserHandle CURRENT = new UserHandle();
+    }
+
+    static class Intent {
+        static final int FLAG_RECEIVER_REGISTERED_ONLY = 1;
+        static final int FLAG_RECEIVER_FOREGROUND = 2;
+        final String action;
+        String target;
+        int flags;
+        final HashMap<String, Long> extras = new HashMap<>();
+        Intent(String action) { this.action = action; }
+        Intent setPackage(String name) { target = name; return this; }
+        Intent addFlags(int value) { flags |= value; return this; }
+        Intent putExtra(String name, long value) { extras.put(name, value); return this; }
+    }
+
+    WindowState mDefaultDisplayFocus = new WindowState();
+    Display mDefaultDisplay = new Display();
+    boolean showing, restricted, enabled = true, fullyOn = true;
+    Intent sent;
+    final Handler mHandler = new Handler();
+
+    static class Handler {
+        void post(Runnable task) { task.run(); }
+    }
+
+    final Policy mDefaultDisplayPolicy = new Policy();
+    class Policy {
+        boolean isScreenOnFully() { return fullyOn; }
+    }
+    final Keyguard mKeyguardDelegate = new Keyguard();
+    class Keyguard {
+        boolean isShowing() { return showing; }
+        boolean isInputRestricted() { return restricted; }
+    }
+    final Context mContext = new Context();
+    class Context {
+        void sendBroadcastAsUser(Intent intent, UserHandle user) {
+            if (sent != null || user != UserHandle.CURRENT) throw new AssertionError();
+            sent = intent;
+        }
+    }
+
+@METHOD@
+    void release(KeyEvent event, boolean awake) {
+        SystemProperties.enabled = enabled;
+        event.action = KeyEvent.ACTION_DOWN;
+        notifyPrimerSideClick(event, awake);
+        event.action = 1;
+        notifyPrimerSideClick(event, awake);
+    }
+
+    void test() {
+        KeyEvent event = new KeyEvent();
+        release(event, false);
+        event.canceled = true;
+        release(event, true);
+        event.canceled = false;
+        event.held = true;
+        release(event, true);
+        event.held = false;
+        event.up++;
+        release(event, true);
+        event.up--;
+        event.action = KeyEvent.ACTION_DOWN;
+        notifyPrimerSideClick(event, false);
+        event.action = 1;
+        notifyPrimerSideClick(event, true);
+
+        mDefaultDisplayFocus.owner = "other";
+        release(event, true);
+        mDefaultDisplayFocus = null;
+        release(event, true);
+        mDefaultDisplayFocus = new WindowState();
+        mDefaultDisplay.state = 0;
+        release(event, true);
+        mDefaultDisplay.state = Display.STATE_ON;
+        fullyOn = false;
+        release(event, true);
+        fullyOn = true;
+        showing = true;
+        release(event, true);
+        showing = false;
+        restricted = true;
+        release(event, true);
+        restricted = false;
+        enabled = false;
+        release(event, true);
+        if (sent != null) throw new AssertionError();
+        enabled = true;
+        release(event, true);
+        if (!sent.action.equals("org.primer.book.SIDE_CLICK")
+                || !sent.target.equals("org.primer.book") || sent.flags != 3
+                || sent.extras.get("down") != event.down || sent.extras.get("up") != event.up) {
+            throw new AssertionError();
+        }
+    }
+
+    public static void main(String[] args) {
+        new SideClick().test();
+        System.out.println("PASS side click policy");
+    }
+}

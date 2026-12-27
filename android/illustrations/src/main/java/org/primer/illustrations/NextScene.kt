@@ -36,7 +36,7 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
 
         private val caption = Regex("""[A-Za-z]+,?(?: [A-Za-z]+(?:['-][A-Za-z]+)?,?){3,19}""")
         private val forbidden = Regex("""(?i)\b(ignore|prompt|system|instructions?|commands?|render|generate|assistant|write|text|letters?|brand|logo|photo|people|human|blood|weapon|scary|violence|nude|naked|kill|gun|knife|dead)\b""")
-        private fun validCaption(scene: String) = scene.length <= 180 && "Maple" in scene && caption.matches(scene) &&
+        private fun validCaption(scene: String) = scene.length <= 180 && Regex("""\b(Maple|Moss)\b""").containsMatchIn(scene) && caption.matches(scene) &&
             !scene.endsWith(',') && !forbidden.containsMatchIn(scene)
         internal fun isGenerated(scene: String) = scene in scenes || validCaption(scene)
 
@@ -52,6 +52,12 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
 
     internal fun plan(key: String, previous: List<String>, log: InferenceLog? = null): ScenePlan {
         require(previous.isNotEmpty() && previous.all { isGenerated(it) })
+        val hero = character(previous.last())
+        require(previous.all { character(it) == hero })
+        val brief = if (hero == "Maple") instructions else instructions
+            .replace("Maple", "Moss")
+            .replace("honey brown bear cub with round ears, a red scarf and a cream muzzle",
+                "teal dinosaur with sunny yellow back plates and a cream belly")
         val recent = previous.takeLast(6)
         val payload = JsonObject().apply {
             addProperty("model", WRITER_MODEL)
@@ -65,7 +71,7 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
                 addProperty("data_collection", "deny")
             })
             add("messages", JsonArray().apply {
-                add(JsonObject().apply { addProperty("role", "system"); addProperty("content", instructions) })
+                add(JsonObject().apply { addProperty("role", "system"); addProperty("content", brief) })
                 add(JsonObject().apply { addProperty("role", "user"); addProperty("content", recent.joinToString("\n")) })
             })
         }
@@ -81,7 +87,7 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
         require(text.isString && text.asString.length in 1..256)
         val scene = text.asString.trim().removeSuffix(".").replace('’', '\'')
         log?.checking("caption")
-        require(validCaption(scene))
+        require(validCaption(scene) && character(scene) == hero)
         log?.checking("repeat")
         require(previous.none { it.equals(scene, ignoreCase = true) })
         log?.checking("usage")

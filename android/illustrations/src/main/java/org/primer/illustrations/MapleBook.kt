@@ -9,17 +9,19 @@ import java.util.Base64
 /** One supervised run. Slot numbers are permanent, including after a crash or an app update. */
 class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
                 private val router: Router = Router(),
-                private val writer: NextScene = NextScene()) {
+                private val writer: NextScene = NextScene(), val storyId: Int = 0) {
     companion object {
-        fun measured(parent: File, convert: (ByteArray) -> ByteArray, mark: (String) -> Unit): MapleBook {
+        fun measured(parent: File, storyId: Int, convert: (ByteArray) -> ByteArray, mark: (String) -> Unit): MapleBook {
             val transport = { path: String, body: ByteArray?, key: String? ->
                 timedRequest(path, body, key, mark)
             }
-            return MapleBook(parent, convert, Router(transport), NextScene(transport))
+            return MapleBook(parent, convert, Router(transport), NextScene(transport), storyId)
         }
     }
 
-    private val dir = File(parent, "maple-star-v1").apply { check(isDirectory || mkdir()) }
+    val folder = storyFolder(storyId)
+    private val seed = if (storyId % 2 == 0) SEED else MOSS_SEED
+    private val dir = File(parent, folder).apply { check(isDirectory || mkdir()) }
     private val storage = Book(dir)
     private data class Page(val scene: String, val proof: String, val tag: String)
     private fun file(n: Int, part: String) = File(dir, "$n-$part")
@@ -65,7 +67,7 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         val commit = file(n, "commit")
         if (!legacy.exists() && !commit.exists()) return null
         val scene = file(n, "scene").read(256).decodeToString()
-        require(NextScene.isGenerated(scene) && (n != 0 || scene == SEED))
+        require(NextScene.isGenerated(scene) && (n != 0 || scene == seed))
         require(file(n, "page").length() in 32..Book.MAX_PAGE.toLong())
         if (legacy.exists()) {
             require(!commit.exists())
@@ -80,6 +82,19 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         return Page(scene, proof, "v2|$n|$scene")
     }
 
+    internal fun openSeed(jpeg: ByteArray) {
+        check(storyId > 0 && count == 0)
+        validate(jpeg)
+        file(0, "scene").writeSafely(seed.toByteArray())
+        file(0, "page").writeSafely(jpeg)
+        val tag = "v2|0|$seed"
+        val proof = digest(tag, jpeg)
+        storage.syncDirectory()
+        file(0, "commit").writeSafely(proof.toByteArray())
+        storage.syncDirectory()
+        pages = listOf(Page(seed, proof, tag))
+    }
+
     private val stages = listOf("plan", "draw", "inspect")
     // A lost text call may have been charged. On the next explicit tap let Klein improvise
     // from the last image instead of replaying the request or resetting the story.
@@ -89,7 +104,7 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         check(!file(n,"bill-draw").exists() && !file(n,"bill-inspect").exists())
         val planned = file(n, "scene")
         if (!planned.exists()) {
-            val next = "Maple discovers something unexpected that changes the adventure"
+            val next = "${character(seed)} discovers something unexpected that changes the adventure"
             planned.writeSafely(next.toByteArray())
             storage.syncDirectory()
         }
@@ -108,7 +123,7 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         var unknown = settled.unknown
         var pending = false
         for (n in closed..end) {
-            if (n < end) {
+            if (n < end && (n > 0 || storyId == 0)) {
                 require(file(n, "bill-draw").isFile && (n == 0 || file(n, "bill-plan").isFile))
                 if (file(n, "review").exists()) require(file(n, "bill-inspect").isFile)
             }
@@ -176,7 +191,7 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         if (needsDraw || needsPlan) check(dir.usableSpace > 64L * 1024 * 1024)
         val reference = if (needsDraw && n > 0) page(n - 1) else null
         if (!sceneFile.exists()) {
-            if (n == 0) sceneFile.writeSafely(SEED.toByteArray())
+            if (n == 0) sceneFile.writeSafely(seed.toByteArray())
             else {
                 progress("writing")
                 paid(n, "plan", ready) { log ->

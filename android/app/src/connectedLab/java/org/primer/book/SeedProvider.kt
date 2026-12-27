@@ -28,9 +28,10 @@ class SeedProvider : ContentProvider() {
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode == "r") {
             val name = requireNotNull(uri.lastPathSegment)
-            checkCaller(uri, "inferences/$name")
+            val id = historyId(uri)
+            checkCaller(uri, "${prefix(id)}/$name")
             check(name.matches(Regex("(0|[1-9][0-9]{0,8})-(raw|page)")))
-            val dir = app.noBackupFilesDir.toPath().resolve("maple-star-v1")
+            val dir = app.noBackupFilesDir.toPath().resolve(app.archive(id).folder)
             val image = dir.resolve(name)
             check(Files.isDirectory(dir, NOFOLLOW_LINKS)) { "Archive unavailable" }
             check(Files.isRegularFile(image, NOFOLLOW_LINKS)) { "Image unavailable" }
@@ -68,14 +69,22 @@ class SeedProvider : ContentProvider() {
         return write
     }
 
+    private fun historyId(uri: Uri): Int? {
+        if (uri.pathSegments.getOrNull(1) != "story") return null
+        return requireNotNull(uri.pathSegments.getOrNull(2)?.toIntOrNull()).also { require(it >= 0) }
+    }
+    private fun prefix(id: Int?) = if (id == null) "inferences" else "inferences/story/$id"
+
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
                        selectionArgs: Array<out String>?, sortOrder: String?): MatrixCursor {
         if (uri.pathSegments.firstOrNull() == "inferences") {
-            val page = if (uri.pathSegments.size == 1) null else
+            val id = historyId(uri)
+            val path = prefix(id)
+            val page = if (uri.pathSegments.size == (if (id == null) 1 else 3)) null else
                 requireNotNull(uri.lastPathSegment?.toIntOrNull()).also { require(it > 0) }
-            checkCaller(uri, if (page == null) "inferences" else "inferences/$page")
+            checkCaller(uri, if (page == null) path else "$path/$page")
             return MatrixCursor(arrayOf("inference")).apply {
-                app.inferences(page).forEach { addRow(arrayOf(it)) }
+                app.archive(id).inferences(page).forEach { addRow(arrayOf(it)) }
             }
         }
         if (uri.lastPathSegment == "timing") {

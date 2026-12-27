@@ -1,6 +1,13 @@
 package org.primer.book
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.os.SystemClock
+import primer.SideClicks
 import android.os.Handler
 import android.os.Looper
 import org.primer.illustrations.*
@@ -10,8 +17,42 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class ConnectedApplication : StockApplication(), ReaderLibrary {
     @Volatile private var lastTurn: TurnTiming? = null
-    private val cache by lazy {
-        MapleBook.measured(noBackupFilesDir, ::convert) { lastTurn?.mark("$state-$it") }
+    private val library by lazy {
+        StoryLibrary(noBackupFilesDir) { id ->
+            MapleBook.measured(noBackupFilesDir, id, ::convert) { lastTurn?.mark("$state-$it") }
+        }
+    }
+    private val cache get() = library.current
+    private val resetWorker = Executors.newSingleThreadExecutor()
+    private val resetting = AtomicBoolean()
+    private var clicks = SideClicks()
+    private val sideClick = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val activity = reader ?: return
+            if (intent.action != "$packageName.SIDE_CLICK" || intent.`package` != packageName ||
+                !activity.activeReader() || resetting.get() || !runCatching { lockedAndAwake() }.getOrDefault(false)) {
+                clicks = SideClicks()
+                return
+            }
+            val session = activity.activeSince
+            if (!clicks.click(session, intent.getLongExtra("down", -1),
+                    intent.getLongExtra("up", -1), SystemClock.uptimeMillis())) return
+            if (!resetting.compareAndSet(false, true)) return
+            resetWorker.execute {
+                val previous = cache
+                runCatching {
+                    library.reset(::dinosaurSeed) { activity.activeSince == session && lockedAndAwake() }
+                }
+                main.post {
+                    resetting.set(false)
+                    if (cache !== previous) {
+                        lastTurn = null
+                        state = "reset"
+                        reader?.storyChanged()
+                    }
+                }
+            }
+        }
     }
     fun timing() = lastTurn?.summary() ?: "idle"
     private fun convert(bytes: ByteArray) = normalize(bytes)
@@ -26,20 +67,36 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
         // Edition.open runs on the storage worker, including initial archive verification.
         val archive = cache
         return object : GrowingStory {
-            override val packId = "maple-star-v1"
+            override val packId = archive.folder
             override val revision = 1
             override val pageCount get() = maxOf(1, archive.count)
             override fun page(index: Int) = if (archive.count == 0) illustrate(0) else archive.page(index)
             override fun markFrame(page: Int, stage: String) =
-                lastTurn?.takeIf { it.page == page }?.mark(stage) ?: false
+                lastTurn?.takeIf { archive === cache && it.page == page }?.mark(stage) ?: false
             override fun requestNext(expected: Int, done: (Boolean) -> Unit) =
-                expected == archive.count && expected > 0 && submit(expected, done)
+                archive === cache && expected == archive.count && expected > 0 && submit(expected, done)
         }
     }
 
     override fun onActivityResumed(activity: Activity) {
         super.onActivityResumed(activity)
-        if (activity is BookActivity) reader = activity
+        if (activity !is BookActivity) return
+        reader = activity
+        clicks = SideClicks()
+        val filter = IntentFilter("$packageName.SIDE_CLICK")
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(sideClick, filter, "android.permission.DUMP", main, Context.RECEIVER_EXPORTED)
+        } else {
+            registerReceiver(sideClick, filter, "android.permission.DUMP", main)
+        }
+    }
+
+    override fun onActivityPaused(activity: Activity) {
+        if (reader === activity) {
+            unregisterReceiver(sideClick)
+            clicks = SideClicks()
+        }
+        super.onActivityPaused(activity)
     }
 
     override fun onActivityDestroyed(activity: Activity) {
@@ -48,10 +105,10 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
     }
 
     fun status() = "keyStored=${vault.saved()} state=$state " +
-        runCatching { cache.status() }.getOrDefault("cache=invalid")
+        runCatching { cache.let { "${it.status()} story=${it.storyId}" } }.getOrDefault("cache=invalid")
 
     fun details() = runCatching { cache.details() }.getOrDefault("invalid")
-    fun inferences(page: Int? = null) = cache.inferences(page)
+    fun archive(id: Int?) = if (id == null) cache else library.archive(id)
 
     fun provision(value: String) {
         check(lockedAndAwake() && !vault.saved() && !noBackupFilesDir.resolve("charges").exists())
@@ -66,7 +123,8 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
     }
 
     private fun submit(page: Int, done: (Boolean) -> Unit): Boolean {
-        if (!running.compareAndSet(false, true)) return false
+        if (resetting.get() || !running.compareAndSet(false, true)) return false
+        val source = cache
         val timing = TurnTiming(page)
         lastTurn = timing
         state = "starting"
@@ -75,22 +133,22 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
             try {
                 timing.mark("worker")
                 check(vault.saved())
-                cache.advance(page, vault::load, ::lockedAndAwake) {
-                    state = it
+                source.advance(page, vault::load, { source === cache && !resetting.get() && lockedAndAwake() }) {
+                    if (source === cache) state = it
                     timing.mark(it)
                 }
                 timing.mark("ready")
-                state = "complete"
+                if (source === cache) state = "complete"
                 success = true
             } catch (e: CatalogUnavailable) {
-                state = "http-${e.status}"
+                if (source === cache) state = "http-${e.status}"
             } catch (_: Exception) {
-                state = "stopped-$state"
+                if (source === cache) state = "stopped-$state"
             } finally {
                 main.post {
                     timing.mark("main")
                     running.set(false)
-                    done(success)
+                    if (source === cache) done(success)
                 }
             }
         }

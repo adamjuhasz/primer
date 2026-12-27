@@ -82,11 +82,30 @@ internal interface GrowingStory : PageSource {
 }
 
 class BookActivity : Activity() {
+    @Volatile internal var activeSince = -1L
+        private set
+    internal fun activeReader() = book is GrowingStory && activeSince >= 0 && hasWindowFocus() && canRead &&
+        reader.visible && reader.ready && reader.mode == Mode.PAGE && !isDestroyed && !isFinishing
+
+    internal fun storyChanged() {
+        if (isDestroyed || isFinishing) return
+        turn++
+        waiting = false
+        nextTapAt = maxOf(nextTapAt, SystemClock.elapsedRealtime() + 500L)
+        surface.setWaiting(false)
+        cancelDecode()
+        cache.clear()
+        book = null
+        inputAt = 0L
+        openWhenUnlocked()
+    }
+
     private var waiting = false
     private var nextTapAt = 0L
     private var turn = 0L
 
     internal fun pageTap() {
+        if (book == null) return
         val source = book as? GrowingStory ?: return act(Event.Tap)
         val now = SystemClock.elapsedRealtime()
         if (!canRead || waiting || !reader.ready || reader.mode != Mode.PAGE ||
@@ -202,6 +221,7 @@ class BookActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        activeSince = if (hasFocus && reader.visible) SystemClock.uptimeMillis() else -1L
         if (hasFocus) window.insetsController?.apply {
             systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsets.Type.systemBars())
@@ -212,6 +232,7 @@ class BookActivity : Activity() {
     override fun onResume() {
         super.onResume()
         reader = reader.reduce(Event.Resume)
+        if (hasWindowFocus()) activeSince = SystemClock.uptimeMillis()
         enterPolicy()
     }
 
@@ -227,6 +248,7 @@ class BookActivity : Activity() {
 
     override fun onPause() {
         section("Primer.pause") {
+            activeSince = -1L
             policyAttempt++
             turn++
             surface.cancel()
@@ -269,7 +291,7 @@ class BookActivity : Activity() {
     }
 
     internal fun act(event: Event) = section("Primer.input") {
-        if (!canRead) return@section
+        if (!canRead || book == null) return@section
         val source = book as? GrowingStory
         if (source != null) {
             if (reader.count < source.pageCount) reader = reader.copy(count = source.pageCount)

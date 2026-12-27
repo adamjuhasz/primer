@@ -288,4 +288,41 @@ class MapleBookTest {
         assertEquals(last, open().inferences().last())
         assertEquals(status, open().status())
     }
+
+    @Test fun resetStartsANewArchiveAndRetainsThePreviousHistoryAcrossReopen() {
+        fun library() = StoryLibrary(temp.root) { id -> MapleBook(temp.root, { it }, router, writer, id) }
+        val books = library()
+        val first = books.current
+        repeat(2) { first.next() }
+        val history = first.inferences()
+        val prior = calls.toList()
+        assertTrue(books.reset({ images[3] }, { true }))
+        val reopened = library()
+        assertEquals(1, reopened.current.storyId)
+        assertEquals(1, reopened.current.count)
+        assertArrayEquals(images[3], reopened.current.page(0))
+        assertEquals("1=$MOSS_SEED", reopened.current.details())
+        assertTrue(reopened.current.inferences().isEmpty())
+        assertEquals(history, reopened.archive(0).inferences())
+        assertTrue(reopened.reset({ error("Maple must use the original seed") }, { true }))
+        val back = library()
+        assertEquals(2, back.current.storyId)
+        assertArrayEquals(images[0], back.current.page(0))
+        assertEquals("1=$SEED", back.current.details())
+        assertEquals(prior, calls)
+        assertEquals(history, back.archive(0).inferences())
+    }
+
+    @Test fun losingFocusBeforePublicationKeepsCurrentBookAndNextResetCanRecover() {
+        val books = StoryLibrary(temp.root) { id -> MapleBook(temp.root, { it }, router, writer, id) }
+        assertFalse(books.reset({ error("no seed yet") }, { true }))
+        books.current.next()
+        var active = true
+        assertFalse(books.reset({ active = false; images[1] }, { active }))
+        assertEquals(0, books.current.storyId)
+        assertFalse(File(temp.root, "active-story").exists())
+        assertTrue(books.reset({ error("reuse prepared seed") }, { true }))
+        assertEquals(1, books.current.storyId)
+        assertEquals(listOf("draw"), calls)
+    }
 }

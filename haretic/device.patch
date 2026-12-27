@@ -446,7 +446,7 @@ index 2a7c92030e134c0f4361626a76e7e06e463846e5..0110f09c526653e85a4634a5200bc1aa
 +
 +endif
 +
-+PRODUCT_SYSTEM_PROPERTIES += ro.adb.secure=1 ro.control_privapp_permissions=enforce
++PRODUCT_SYSTEM_PROPERTIES += ro.adb.secure=1 ro.control_privapp_permissions=enforce ro.primer.side_click=true
  PRODUCT_NAME := haretic_r1
 -# Apps show "<manufacturer|brand> <model>": haretic rabbit r1.
 -PRODUCT_BRAND := haretic
@@ -601,7 +601,7 @@ index 89c738cd44df12e6dd3eb37fc0cfbc050c142200..111460b5482ad1ad8331c3330f665a76
 +    <string name="config_wheelDaemonSocket" translatable="false"></string>
 +    <string-array name="config_wheelAppModeDefaults" translatable="false" />
 +    <bool name="config_r1SideButtonInput">false</bool>
-+    <integer name="config_shortPressOnPowerBehavior">1</integer>
++    <integer name="config_shortPressOnPowerBehavior">0</integer>
 +    <integer name="config_longPressOnPowerBehavior">1</integer>
 +    <integer name="config_veryLongPressOnPowerBehavior">0</integer>
 +    <integer name="config_doublePressOnPowerBehavior">0</integer>

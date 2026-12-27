@@ -82,3 +82,52 @@
      <!-- Battery level of a last low battery warning, below the critical one, saying that the
           device turns itself off soon. -1 for none. -->
      <integer name="config_lastBatteryWarningLevel">-1</integer>
+--- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
++++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+@@ -1351,6 +1351,37 @@
+                 UserHandle.USER_CURRENT) != 0;
+     }
+ 
++    // Observe the wheel button without changing the system's power-key handling.
++    private long mPrimerSideDown = -1;
++
++    private void notifyPrimerSideClick(KeyEvent event, boolean interactiveAndAwake) {
++        final String book = "org.primer.book";
++        final WindowState focus = mDefaultDisplayFocus;
++        final long down = event.getDownTime();
++        final long up = event.getEventTime();
++        final boolean active = interactiveAndAwake && !event.isCanceled() && !event.isLongPress()
++                && focus != null && book.equals(focus.getOwningPackage())
++                && mDefaultDisplay.getState() == Display.STATE_ON
++                && mDefaultDisplayPolicy.isScreenOnFully()
++                && !mKeyguardDelegate.isShowing() && !mKeyguardDelegate.isInputRestricted()
++                && SystemProperties.getBoolean("ro.primer.side_click", false);
++        if (event.getAction() == KeyEvent.ACTION_DOWN) {
++            mPrimerSideDown = active && event.getRepeatCount() == 0 ? down : -1;
++            return;
++        }
++        final boolean matched = mPrimerSideDown == down && down >= 0;
++        mPrimerSideDown = -1;
++        if (!active || !matched || up < down || up - down > 350) {
++            return;
++        }
++        final Intent click = new Intent(book + ".SIDE_CLICK")
++                .setPackage(book)
++                .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY | Intent.FLAG_RECEIVER_FOREGROUND)
++                .putExtra("down", down)
++                .putExtra("up", up);
++        mHandler.post(() -> mContext.sendBroadcastAsUser(click, UserHandle.CURRENT));
++    }
++
+     private void interceptPowerKeyUp(KeyEvent event, boolean canceled) {
+         mHandler.removeCallbacks(mWheelSideButtonHeldLong);
+         mWheelSideButtonHeldOn = null;
+@@ -5997,6 +6028,8 @@
+                 // Any activity on the power button stops the accessibility shortcut
+                 result &= ~ACTION_PASS_TO_USER;
+                 isWakeKey = false; // wake-up will be handled separately
++                notifyPrimerSideClick(event, interactiveAndAwake && !isInjected
++                        && !isKeyGestureTriggered);
+                 if (down) {
+                     interceptPowerKeyDown(event, interactiveAndAwake, isKeyGestureTriggered);
+                 } else {

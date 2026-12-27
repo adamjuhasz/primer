@@ -111,7 +111,7 @@ internal fun ByteArray.json(): JsonObject {
 class Router(private val transport: (String, ByteArray?, String?) -> ByteArray = ::request) {
     internal fun draw(key: String, scene: String, hint: Refinement?, reference: ByteArray?, log: InferenceLog? = null): Receipt {
         val prompt = maplePrompt(scene) + hint?.suffix.orEmpty()
-        return submit(key, prompt, reference, { it }, log)
+        return submit(key, prompt, reference, { it }, log, character(scene))
     }
 
     fun generate(key: String, prompt: String, normalize: (ByteArray) -> ByteArray): Receipt {
@@ -120,7 +120,7 @@ class Router(private val transport: (String, ByteArray?, String?) -> ByteArray =
         return submit(key, prompt, null, normalize)
     }
 
-    private fun submit(key: String, prompt: String, reference: ByteArray?, normalize: (ByteArray) -> ByteArray, log: InferenceLog? = null): Receipt {
+    private fun submit(key: String, prompt: String, reference: ByteArray?, normalize: (ByteArray) -> ByteArray, log: InferenceLog? = null, hero: String = "Maple"): Receipt {
         val body = JsonObject().apply {
             addProperty("model", MODEL)
             if (reference == null) {
@@ -128,7 +128,7 @@ class Router(private val transport: (String, ByteArray?, String?) -> ByteArray =
             } else {
                 validate(reference)
                 addProperty("prompt", "Use the provided image as the base. Illustrate the next story beat, one moment later. " +
-                    "Preserve Maple and the paper textures. Change the action, setting and composition to fit the new scene. $prompt")
+                    "Preserve $hero and the paper textures. Change the action, setting and composition to fit the new scene. $prompt")
                 val url = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(reference)
                 val part = JsonObject().apply {
                     addProperty("type", "image_url")
