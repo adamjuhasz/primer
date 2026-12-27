@@ -166,3 +166,7 @@ The owner removed the USD 10 allowance. Remove cumulative and per-call threshold
 ## 2026-12-27 UTC · Five prompts for DeepSeek
 
 - The writer receives the five most recent committed scene prompts from the current story, oldest first, including the seed while it remains in that window. Pass the scene text once per page. Keep Klein’s repeated visual styling and JPEG out of the writer history. A shared constant bounds the archive lookup, outbound message and scene diagnostic. Older images and inference logs remain in storage. A new story starts with its own seed.
+
+## 2026-12-27 UTC · Supervised side-button diagnostics
+
+- The R1 shell cannot enumerate the original sysfs paths. Two devices advertise POWER, and the PMIC stream missed both observed bursts. The system server logged each press through `intercept_power`. Filter the Android events buffer by that exact tag and the live system server PID. Read monotonic down/up times only. Keep stderr separate because a kernel log permission warning otherwise enters the event parser. Limit the helper to five minutes on a supervised USB connection. Use `--observe` to measure without issuing broadcasts. The reader still owns the activation checks and triple-click count.

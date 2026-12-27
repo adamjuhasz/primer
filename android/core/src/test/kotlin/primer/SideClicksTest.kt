@@ -16,6 +16,22 @@ class SideClicksTest {
         assertFalse(press(710))
     }
 
+    @Test fun measuredR1BurstsResetOnlyWhenAlreadyAwake() {
+        // Relative millisecond offsets of two physical triples from intercept_power.
+        for (edges in listOf(
+            listOf(0L, 164L, 285L, 449L, 528L, 696L),
+            listOf(0L, 151L, 234L, 343L, 418L, 527L)
+        )) {
+            for (session in listOf(1L, 1100L)) {
+                val clicks = SideClicks()
+                val accepted = edges.chunked(2).map { (down, up) ->
+                    clicks.click(session, 1000 + down, 1000 + up, 1100 + up)
+                }
+                assertEquals(listOf(false, false, session == 1L), accepted)
+            }
+        }
+    }
+
     @Test fun focusLossSleepAndWakeDiscardTheSequence() {
         assertFalse(press(100))
         assertFalse(press(230))
