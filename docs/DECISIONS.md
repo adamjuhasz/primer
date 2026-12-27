@@ -194,3 +194,8 @@ The owner removed the USD 10 allowance. Remove cumulative and per-call threshold
 
 - Retain the exact checkout, Git objects, compiler outputs, build scripts, original appliance inputs, build logs and resolution manifest in one timestamp-preserving archive. Split the compressed stream into 1 GiB objects so a failed transfer need only repeat the missing parts. Exclude host SSH credentials and the machine swap file. Restore under /work on a matching isolated Linux builder. Keep the target-files ZIP independently on the Mac. A successful compilation alone does not qualify the image for installation.
 - Leave stock wheel_ui off. The stock triple mapping couples the side button to SystemUI taskbar access on double press. Prefer forwarding completed presses directly from the focused reader policy in a subsequent integrated platform build.
+
+## 2026-12-27 UTC · Firefly while waiting for artwork
+
+- Bundle the selected nine-second mono Firefly effect in connectedLab. The 793,800 decoded bytes fit a single SoundPool sample. Preload once per reader, permit one stream, and keep the existing media volume. No network, microphone, background player or additional permissions for sound.
+- Use the visible pixel cloud’s lifetime for accepted turns and new seeds. Keep the old picture and sound until the decoded replacement is available. Ramp gain smoothly from silence to 0.65 over 750 ms, then down from the current gain over 600 ms on replacement, failure or timeout. Ramp callbacks run only during transitions. Three finite passes cover the 24.5-second visual deadline plus fade and bound playback if the UI stalls. Stop immediately on interruption.

@@ -9,7 +9,15 @@ import primer.Mode
 import primer.Pointer
 import kotlin.math.*
 
+internal interface GenerationSound {
+    fun start()
+    fun fadeOut()
+    fun stop()
+    fun release()
+}
+
 internal class PageView(private val host: BookActivity) : View(host) {
+    var sound: GenerationSound? = null
     private val pointer = Pointer()
     private val slop = ViewConfiguration.get(host).scaledTouchSlop.toFloat() * 2
     private val brush = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -56,11 +64,13 @@ internal class PageView(private val host: BookActivity) : View(host) {
         if (waiting && !visiblePage()) return
         this.waiting = waiting
         if (waiting) {
+            sound?.start()
             paused = false
             cloudDeadline = SystemClock.uptimeMillis() + 24_500L
             postDelayed(stopCloud, 24_500L)
             if (ValueAnimator.areAnimatorsEnabled()) postDelayed(startCloud, 150L)
         } else {
+            sound?.fadeOut()
             removeCallbacks(startCloud)
             removeCallbacks(nextFrame)
             removeCallbacks(stopCloud)
@@ -78,18 +88,23 @@ internal class PageView(private val host: BookActivity) : View(host) {
         if (paused) clearPause.run()
     }
 
+    fun interruptEffects() {
+        sound?.stop()
+        clearEffects()
+    }
+
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
-        if (!hasWindowFocus) clearEffects()
+        if (!hasWindowFocus) interruptEffects()
     }
 
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
-        if (!isVisible) clearEffects()
+        if (!isVisible) interruptEffects()
     }
 
     override fun onDetachedFromWindow() {
-        clearEffects()
+        interruptEffects()
         cloud = null
         super.onDetachedFromWindow()
     }

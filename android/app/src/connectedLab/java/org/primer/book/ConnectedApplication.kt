@@ -84,6 +84,7 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
         // Edition.open runs on the storage worker, including initial archive verification.
         val archive = cache
         return object : GrowingStory {
+            override fun createSound() = FireflySound.create(this@ConnectedApplication)
             override val packId = archive.folder
             override val revision = 1
             override val pageCount get() = maxOf(1, archive.count)

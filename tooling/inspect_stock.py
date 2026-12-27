@@ -1,10 +1,12 @@
 """Check offline, fault and on-device illustration builds from the repository root."""
 import hashlib
+import io
 import re
 import subprocess
 import sys
+import wave
 from pathlib import Path
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile, ZipFile, ZIP_STORED
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from haretic.inspect_apks import FALSE, OUTPUT, TOOLS, TRUE, check_filter, dump, manifest, require
@@ -97,6 +99,17 @@ def inspect(apk, fault=False, connected=False):
         names = archive.namelist()
         require(len(names) == len(set(names)), "Duplicate APK entries")
         require("classes.dex" in names, "Missing reader code")
+        # SoundPool opens the raw resource by file descriptor. AAPT can rename it.
+        sounds = [name for name in names if name.endswith(".wav")]
+        require(len(sounds) == int(connected), "Unexpected number of generation sounds")
+        if connected:
+            sample = Path("android/app/src/connectedLab/res/raw/firefly.wav").read_bytes()
+            require(archive.getinfo(sounds[0]).compress_type == ZIP_STORED and
+                    archive.read(sounds[0]) == sample, "Firefly must be stored intact")
+            with wave.open(io.BytesIO(sample)) as wav:
+                require((wav.getnchannels(), wav.getsampwidth(), wav.getframerate(),
+                         wav.getnframes()) == (1, 2, 44100, 396900) and
+                        len(wav.readframes(396900)) == 793800, "Expected nine seconds of mono PCM16")
         require(not any(name.startswith("lib/") for name in names), "Unexpected native library")
         assets = {"assets/TEST.der", "assets/demo.primer"}
         require({name for name in names if name.startswith("assets/")} == assets, "Unexpected assets")

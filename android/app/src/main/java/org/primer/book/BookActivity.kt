@@ -77,6 +77,7 @@ private object Storage {
 
 /** Optional extension. Offline editions continue to use the original reducer unchanged. */
 internal interface GrowingStory : PageSource {
+    fun createSound(): GenerationSound?
     fun markFrame(page: Int, stage: String): Boolean
     fun neighbor(page: Int, forward: Boolean): Int?
     fun requestNext(from: Int, done: (Boolean) -> Unit): Boolean
@@ -106,7 +107,6 @@ class BookActivity : Activity() {
         turn++
         waiting = false
         nextTapAt = maxOf(nextTapAt, SystemClock.elapsedRealtime() + 500L)
-        surface.setWaiting(false)
         cancelDecode()
         cache.clear()
         book = null
@@ -131,11 +131,11 @@ class BookActivity : Activity() {
         if (source.requestNext(page) { success ->
             if (!isDestroyed && book === source) {
                 waiting = false
-                surface.setWaiting(false)
-                if (token == turn && reader.visible && canRead && reader.index == page && hasWindowFocus()) {
-                    if (success) act(Event.WheelNext)
-                    else surface.showPaused()
-                }
+                val active = token == turn && reader.visible && canRead && reader.index == page && hasWindowFocus()
+                if (active && success) act(Event.WheelNext)
+                // On a successful turn PageView.show ends the effects once the bitmap is ready.
+                if (!active || !success || reader.index == page) surface.setWaiting(false)
+                if (active && !success) surface.showPaused()
             }
         }) {
             surface.setWaiting(true)
@@ -215,6 +215,7 @@ class BookActivity : Activity() {
                 if (isDestroyed) return@post
                 position = pointer
                 book = loaded
+                if (loaded is GrowingStory && surface.sound == null) surface.sound = loaded.createSound()
                 val growing = loaded is GrowingStory
                 val count = loaded?.pageCount ?: 0
                 val index = if (growing) start.coerceAtMost(maxOf(0, count - 1)) else start
@@ -261,6 +262,7 @@ class BookActivity : Activity() {
             activeSince = -1L
             policyAttempt++
             turn++
+            surface.interruptEffects()
             surface.cancel()
             if (Edition.requiresLock) {
                 canRead = false
@@ -273,6 +275,8 @@ class BookActivity : Activity() {
     }
 
     override fun onDestroy() {
+        surface.sound?.release()
+        surface.sound = null
         if (waitingForUnlock) unregisterReceiver(unlocked)
         cancelDecode()
         decode.shutdownNow()
