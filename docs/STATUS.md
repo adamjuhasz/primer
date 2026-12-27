@@ -209,3 +209,9 @@ The owner retired the Mac app and review pipeline. Earlier Studio results are hi
 
 - HOST · d1b3a4d plus Muse changes. `make test-host build-stock-lab` and `make lint build test-haretic evidence` passed. Ten illustration library JUnit tests, including model and route, JPEG and portrait settings, price cap, namespace isolation, cached replay and uncertain billing. Connected lint zero errors and six warnings. Logs in .local/r1-session/fixed-build.log and muse-suite.log. No source or secret uploaded.
 - REAL_R1 · [Muse run](HARDWARE_SESSION.md) verified six of six cached images, USD 0.06 recorded out of USD 10 authorized, forward and reverse navigation and reopening on page one without additional charges. Installed artifact android/app/build/outputs/apk/connectedLab/app-connectedLab.apk SHA-256 f57ad5d25ffad836d8005bd386f180e2b1995a702bd1f719d67cf639fae028f4. The separate Haretic build remained active at 43% at 08:04 UTC. Supervised validation only.
+
+## 2026-12-27 UTC · Parallel OpenRouter image benchmark
+
+HOST / LIVE · Owner requested six pictures for each of 20 fixed-price and 20 token-priced models in parallel without the previous device spend cap. The Mac issued 240 independent single-output HTTPS requests in a 0.58 s launch interval. No retries, all 240 HTTP 200. Batch elapsed 122.06 s. All 240 images decoded and had unique SHA-256 digests. [Results, exact inputs and pricing](pricing/PipBenchmark.md). Total USD 10.9878044 including linked-key usage. Mean 18.92 s per request. The R1 book and full Linux build were not modified.
+
+Local artifacts under bench/results/primer-images/ include the offline index.html gallery, original files and three CSV reports. Tested rendering logic for all 240 pictures, a single scene, filtered groups and model search. Verified the archive with unzip -tq bench/results/Primer-240-images.zip. Only the aggregate report and these notes are tracked. No credentials, paid runner or generated images in Git.
