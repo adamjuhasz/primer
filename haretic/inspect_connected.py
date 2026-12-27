@@ -14,6 +14,23 @@ from audit_image import PRIMER, PROPS, TOOLS, metadata, properties, require
 
 SERVICES = "SYSTEM/framework/services.jar"
 SDK = Path(__file__).resolve().parents[1] / ".local/sdk/build-tools/35.0.0"
+OVERLAYS = {
+    "FrameworksResR1": {
+        "bool/config_defaultEmergencyGestureEnabled": 0,
+        "bool/config_r1SideButtonInput": 0,
+        "bool/config_showNavigationBar": 0,
+        "integer/config_shortPressOnPowerBehavior": 0,
+        "integer/config_doublePressOnPowerBehavior": 0,
+        "integer/config_triplePressOnPowerBehavior": 0,
+        "integer/config_longPressOnPowerBehavior": 1,
+    },
+    "SystemUIR1": {
+        "bool/config_restrictPowerMenuActions": 0xffffffff,
+        "bool/config_powerMenuPinnedApps": 0,
+        "bool/config_powerMenuWheelNavigation": 0,
+        "bool/config_wheelTaskbar": 0,
+    },
+}
 
 
 def checked(archive, limit):
@@ -40,6 +57,21 @@ def dex_markers(archive, markers):
         require(data.startswith(b"dex\n"), "invalid DEX header")
         found.update(marker for marker in markers if marker.encode() in data)
     return found
+
+
+def check_overlays(archive, tools, missing):
+    with tempfile.TemporaryDirectory() as folder:
+        for name, values in OVERLAYS.items():
+            member = "VENDOR/overlay/" + name + ".apk"
+            path = Path(folder) / (name + ".apk")
+            path.write_bytes(metadata(archive, member))
+            resources = subprocess.check_output(
+                [tools / "aapt", "dump", "--values", "resources", path], text=True, timeout=60)
+            for field, expected in values.items():
+                kind = "0x12" if field.startswith("bool/") else "0x10"
+                matches = re.findall(r":" + re.escape(field) + r": t=(0x\w+) d=(0x\w+)", resources)
+                if matches != [(kind, f"0x{expected:08x}")]:
+                    missing.add(name + " " + field)
 
 
 def warnings(archive):
@@ -127,8 +159,10 @@ def inspect(archive, tools, expected_apk):
             missing.add("connectedOs identity")
     with nested(archive, SERVICES) as services:
         checked(services, 256 << 20)
-        relay = {"ro.primer.side_click", ".SIDE_CLICK", "org.primer.book"}
+        relay = {"ro.primer.side_click", "org.primer.book.SIDE_CLICK", "notifyPrimerSideClick",
+                 "PrimerWatchdog", "Primer UI heartbeat timeout", "RebootGuard", "schedulePing"}
         missing.update("services.jar " + marker for marker in relay - dex_markers(services, relay))
+    check_overlays(archive, tools, missing)
     settings = [value for name in archive.namelist() if name.endswith("/build.prop")
                 for key, value in properties(archive, name) if key == "ro.primer.side_click"]
     if settings != ["true"]:

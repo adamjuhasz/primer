@@ -1,5 +1,7 @@
 # PrimerOS on Haretic
 
+See [the connected OS engineering build](../docs/CONNECTED_OS.md) for the current reader, private incremental build and AVD tests. The source bundle below builds the offline baseline.
+
 This source bundle targets a dedicated R1 product on Haretic's Lineage 24 tree. It contains **no firmware, bootloader, recovery or flashable image**. The upstream Android 17 platform and the AOSP API 36 test emulator are different. The standalone Android 36 resource APKs in `host-checks/` are compiler checks only. Use the source overlays when building Android.
 
 ## Reproduce the host checks

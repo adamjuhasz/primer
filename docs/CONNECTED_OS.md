@@ -56,3 +56,32 @@ On Linux run haretic/linux/check_partition_images.py with the Android tree, fini
 ## Outstanding before deployment
 
 AOSP emulator results cannot certify the R1 kernel, hardware, thermal behavior, native button delivery, system-server recovery, network setup or power consumption. The engineering build needs a supervised provisioning and recovery rehearsal, including how a fresh installation will establish owner, Wi-Fi, credentials and maintenance access. Removing and re-enrolling a test owner can briefly leave an unlocked task. Verify the actual foreground HOME and LOCKED state after reboot. A production build needs private signing for Android, APEX and AVB, an independently reviewed app and debug-tool inventory, and a verified return path. Neither the ZIP nor this guide authorizes a flash or relock.
+
+## Verified package from December 27
+
+| Check | Result |
+| --- | --- |
+| Linux incremental build | 238 of 238 actions, 42 minutes 42 seconds, exit 0 |
+| Android framework and vendor interfaces | `m -j5 check-vintf-all` reported COMPATIBLE after 19 actions |
+| Target files | `.local/do/connected/build-20261227-173342-target_files.zip`, 1,520,510,342 bytes |
+| SHA-256 on builder and Mac | `3eab15e91878878811a0320b41c5c2f7e213e897ca9a174b53691c820c219f30` |
+| Signed APK | Exact input matched the target-files copy and product filesystem. Soong reported PRESIGNED. |
+| Native policy | Found the side-click dispatch, watchdog, timeout and reboot guard in services.jar. The product enables the relay. All 11 compiled input and SystemUI overlay values matched. |
+| Verified Boot integrity | The development key verified vbmeta, boot, dtbo and all four protected filesystems. |
+| Filesystem integrity | 915,456,000 bytes of dynamic images. EROFS checks passed on product, system, system_ext and vendor. |
+| Release | Blocked by development trust. Physical runtime and recovery remain unverified. |
+
+The original and connected ZIPs contain the same 80 top-level APK/APEX paths. PrimerBook and FrameworksResR1 are the two changed application payloads. Inventory equality is not an independent approval. Android reports a non-debuggable user build, yet it still uses platform test certificates, the development AVB key and test-key tags. The package contains adbd, tcpdump and simpleperf. Both adb_keys paths were symlinks to a missing product file. No preauthorized key was found at that target. The next release review must address those tools, duplicated ro.adb.secure declarations, trusted provisioning and signing across the platform.
+
+## Restore the connected checkpoint
+
+The Mac holds two private sets of parts outside Git. The folder names below are relative to the repository. Both RESTORE.txt files assume a fresh, isolated Linux workspace and a non-root build user. The local signing key is separate. Do not upload the repository, account credentials, device backup or signing directory.
+
+| Layer | Parts | Compressed bytes | SHA-256 of SHA256SUMS |
+| --- | ---: | ---: | --- |
+| .local/do/cold | 103 | 109,831,488,096 | `1a114fea568504f991446fb7fccfe8f86ba865d2615eb13a39ff5a438f73c6a2` |
+| .local/do/delta | 5 | 4,330,490,281 | `3bcb2ba77247a1c72fd6b7a0cb6cf8acb7d0d65b25581ef66e50941e4c1f54e8` |
+
+To recover the completed connected build, verify and unpack the baseline first. Before running a build, verify and unpack the delta into the same fresh /work. Skip the source-editing script above when using both archives. It expects the original baseline. The overlay contains the already changed source, signed APK, compiler intermediates, logs and connected target files. It does not remove stale paths. Compare the restored tree with the NUL-separated relative paths in delta/paths.zst and investigate unexpected paths before resuming. Both layers were decompressed locally and the changed files were compared on the builder. A full restore to a new machine and a rebuild there remain untested.
+
+For another incremental check in the restored environment, run `/work/build.sh resume` as builder and `m -j5 check-vintf-all` after lunch in the same environment. Confirm that the ZIP contains the expected signed reader. A full OS build is only needed for framework or system changes. Continue supervised UI testing on prebuilt Haretic with the matching connectedLab signer while the custom system is unvalidated.

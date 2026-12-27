@@ -1,6 +1,8 @@
 # PrimerOS
 
-Primer runs as Home on a Rabbit R1 with Haretic. [Make and read a book on the R1](docs/R1_BOOK.md) in one native Kotlin app. The supervised connectedLab build supports local illustrations and optional direct OpenRouter generation with FLUX 3 Image Klein and automated illustration checks by DeepSeek V4.1 Flash 1214. Maple’s first six-page run grows on demand. Replaying saved pictures works offline. Run `make build-stock-lab` to build and inspect it. **Development only.** The installed test device uses a prebuilt Haretic release. The [Haretic fork](haretic/README.md) is a separate build experiment. No custom firmware is cleared for flashing or child use.
+Primer runs as Home on a Rabbit R1 with Haretic. The [on-device reader](docs/R1_BOOK.md) asks DeepSeek for a story beat and FLUX 3 Image Klein for an illustration via OpenRouter. Each tap starts a new branch from the displayed page. The wheel replays saved pages offline. The current experiment has no image screening, object labeling or fixed ending.
+
+**Supervised engineering only.** The physical R1 uses the prebuilt Haretic nightly with connectedLab. Run `make build-stock-lab` to build and inspect that app family. The [connected Haretic system](docs/CONNECTED_OS.md) embeds a separately signed reader as HOME with native button handling and an OS watchdog. It has passed host image integrity and compatibility checks. It has not booted on the R1. Custom firmware release and child-use gates remain open.
 
 ## Build the R1 components
 
