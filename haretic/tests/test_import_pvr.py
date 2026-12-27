@@ -59,6 +59,8 @@ class PvrImport(unittest.TestCase):
                              (self.source / name).read_bytes())
             self.assertIn(f':$(TARGET_COPY_OUT_VENDOR)/{name}\n', product)
         self.assertNotIn('unrelated', product)
+        self.assertNotIn('/libladder.so', product)
+        self.assertIn('PRODUCT_PACKAGES += libladder:64', product)
         self.assertNotIn('/lib/', product)
         self.assertIn('ro.hardware.egl=mtk', product)
         self.assertIn('ro.hardware.vulkan=mt6765', product)

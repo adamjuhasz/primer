@@ -12,7 +12,7 @@ class PreflightTest(unittest.TestCase):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()
             inventory = root/'hashes'
-            files = [root/f'vendor/rabbit/test/{n}' for n in range(114)]
+            files = [root/f'vendor/rabbit/test/{n}' for n in range(113)]
             files[0].parent.mkdir(parents=True)
             for f in files:
                 f.write_bytes(b'content')

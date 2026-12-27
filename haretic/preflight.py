@@ -145,7 +145,7 @@ def inspect_release(root, inventory=BUNDLE/'release-inputs.sha256'):
                 sha.update(block)
         if sha.hexdigest() != digest:
             yield f'Unexpected release input {name}'
-    if len(seen) != 114:
+    if len(seen) != 113:
         yield 'Incomplete release input inventory'
 
 

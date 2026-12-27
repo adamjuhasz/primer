@@ -24,7 +24,7 @@ FILES = (
     *(f'lib64/egl/lib{name}_mtk.so' for name in ('EGL', 'GLESv1_CM', 'GLESv2')),
     *(f'lib64/lib{name}.so' for name in (
         'IMGegl', 'PVRMtkutils', 'dpframework', 'ged', 'glslcompiler', 'gpu_aux',
-        'gpud', 'gralloc_extra', 'gralloc_metadata', 'ion_mtk', 'ion_ulit', 'ladder',
+        'gpud', 'gralloc_extra', 'gralloc_metadata', 'ion_mtk', 'ion_ulit',
         'mpvr', 'pq_cust_base', 'pq_prot', 'srv_um', 'ufwriter', 'usc')),
     *(f'lib64/vendor.mediatek.hardware.mms@1.{n}.so' for n in range(6)),
     'lib64/vendor.mediatek.hardware.pq@2.0.so',
@@ -120,6 +120,8 @@ def build_files():
     product.extend(f'PRODUCT_PACKAGES += {module}.vendor:64' for module in MODULES)
     product.extend(f'PRODUCT_COPY_FILES += {DEST}/proprietary/{name}:$(TARGET_COPY_OUT_VENDOR)/{name}'
                    for name in FILES)
+    # hardware/mediatek/libaedv owns this path. Codec2 requests the 32-bit variant.
+    product.append('PRODUCT_PACKAGES += libladder:64')
     return {
         f'{DEST}/r1-pvr.mk': ('\n'.join(product) + '\n').encode(),
         f'{DEST}/BoardConfigPvr.mk': f'DEVICE_MANIFEST_FILE += {DEST}/manifest-pvr.xml\n'.encode(),

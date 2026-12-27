@@ -20,13 +20,11 @@
 2a14e70668124bf1909ab9bde02cba635a455cc04e08d03717f0fd513036983d  vendor/rabbit/r1-media/proprietary/etc/mtk_platform_codecs_config.xml
 2d3b846a0d58c98e9ba80fd67bf14fc8631f3112392d0445f09de9d472fbd1e5  vendor/rabbit/r1-pvr/proprietary/lib64/libglslcompiler.so
 2e4dceb080ab3dde68f29c33457b7a1ad713b5db53f15ce2d8ff497f192151f5  vendor/rabbit/r1-media/proprietary/lib/hw/android.hardware.graphics.mapper@4.0-impl-mediatek.so
-30693d5b3e5be91e90cafc5c5dbc0ddbd2ec8696e74e1ec3f82382bfd97f2ef8  vendor/rabbit/r1-pvr/proprietary/lib64/libladder.so
 31b29de1ae944dcbe254f03f68bf74de917772d986cb917598a834a93e8c161c  vendor/rabbit/r1-media/proprietary/lib/r1-c2/libstagefright_bufferpool@2.0.1.so
 33f9e2bfe3c033ed1c36ec4eb39ed265fa1b99ee3604be3afac5ee93eab407b8  vendor/rabbit/r1-media/proprietary/lib/libion_ulit.so
 3520c45db053797289c99bd10271aded1cf7685e169849dc6d286024ab659d06  vendor/rabbit/r1-media/proprietary/lib/libged.so
 3a99a474bef0f7442d0068a1feb77e07e6b83170fc645ca6319807c2295060aa  vendor/rabbit/r1-pvr/proprietary/lib64/libIMGegl.so
 3b2c8a899781780c012a9ed382b1388101ee47b09905a35d513c8e0c75b3e430  device/rabbit/r1/prebuilt/snd-soc-aw87390.ko
-3c6cd0c04382dddd33fd6a334d5d625facacab9e06b8c087b46a72113351e139  vendor/rabbit/r1-pvr/r1-pvr.mk
 3c7ea82fdc363d55960ea54e67097ca7442efd673b90babd0af7e3006a017905  vendor/rabbit/r1-consys/proprietary/firmware/soc1_0_patch_mcu_1_1_hdr.bin
 3d7ae8dfdf0e64bc0c499554768e60c428283ca4d941d5741f70869a5f197820  vendor/rabbit/r1-media/proprietary/lib/libgralloc_extra.so
 3e4934df6deda4615fb63aa1672f705e2dc6795e0416488f676bfabf8247d674  vendor/rabbit/r1-media/proprietary/lib/libcodec2_mtk_c2store.so
@@ -76,6 +74,7 @@
 a0f135d8d3c632d5eb3487945eb317ac450f69a7f25a504ff9cc744951988b42  vendor/rabbit/r1-pvr/proprietary/lib64/libgralloc_extra.so
 a4107af5cc362a68e3f1aa170d7f8a315b27aa7a5e367066b5726b28d08cfc1d  device/rabbit/r1/prebuilt/gps_drv.ko
 a5aafdef21d04d401bd93cbf8446353aa2254f818a281541a3e628fb1f4ca7b0  vendor/rabbit/r1-media/proprietary/lib/r1-c2/libhwbinder.so
+a83ba2ad7e3952a27ce1c40f2caf98041dd8148295de38869fc47e021c4ea98c  vendor/rabbit/r1-pvr/r1-pvr.mk
 aacf888c93928bc17a2cfb2d14818f7783b16cf1a40f3f42ef2dc83943e383f2  device/rabbit/r1/prebuilt/mtk-ccci.ko
 ad18b6685f0f0306a619796c8adeff2ad3484e9c8c5abe83066c214552df561b  vendor/rabbit/r1-media/proprietary/lib/r1-c2/libavservices_minijail_vendor.so
 b008191ff39a67f7f00b06c856966e48c2a277e4b1b5adf5b1af961f69e234eb  vendor/rabbit/r1-pvr/proprietary/lib64/egl/libGLESv2_mtk.so
