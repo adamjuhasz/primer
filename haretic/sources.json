@@ -8,6 +8,10 @@
       "repository": "haretic/android_frameworks_base",
       "revision": "deae936a3562542ec9cdba9b676e2d9b4d480539"
     },
+    "frameworks/libs/systemui": {
+      "repository": "haretic/android_frameworks_libs_systemui",
+      "revision": "07ae347cb49ef78fdb13b51d97fa6d6539d06d53"
+    },
     "vendor/lineage": {
       "repository": "haretic/android_vendor_lineage",
       "revision": "d9d726ea94f2d785b85d5f2ab9bc93542e3bcd58"

@@ -1,6 +1,8 @@
 <manifest>
   <!-- Overlay for haretic/android at c2b665add2ec58e160cfe86b218b35b4dfa0a22c. Firmware excluded. -->
   <extend-project name="haretic/android_frameworks_base" path="frameworks/base" revision="deae936a3562542ec9cdba9b676e2d9b4d480539" upstream="refs/heads/lineage-24.0" />
+  <remove-project name="LineageOS/android_frameworks_libs_systemui" path="frameworks/libs/systemui" />
+  <project name="haretic/android_frameworks_libs_systemui" path="frameworks/libs/systemui" groups="pdk-cw-fs,pdk-fs,sysui-studio" revision="07ae347cb49ef78fdb13b51d97fa6d6539d06d53" upstream="refs/heads/lineage-24.0" />
   <extend-project name="haretic/android_vendor_lineage" path="vendor/lineage" revision="d9d726ea94f2d785b85d5f2ab9bc93542e3bcd58" upstream="refs/heads/lineage-24.0" />
   <extend-project name="LineageOS/android_build" path="build/make" revision="90d006387398ae6899145e6531a304500cfa0f70" upstream="refs/heads/lineage-24.0" />
   <project name="haretic/android_device_rabbit_r1" path="device/rabbit/r1" revision="7e62f5006a6c8f28a2ea5fb96ea5b70722fc7506" upstream="refs/heads/main" />

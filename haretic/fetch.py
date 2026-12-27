@@ -18,7 +18,14 @@ def main():
     sources = json.loads((HERE / "sources.json").read_text())
     projects = sources["projects"]
     manifest = ET.parse(HERE / "primer.xml")
-    entries = list(manifest.getroot())
+    entries = [item for item in manifest.getroot() if item.tag in ('project', 'extend-project')]
+    # Haretic's framework calls SchemeHaretic, absent in the inherited Lineage library.
+    removed = [item.attrib for item in manifest.findall('remove-project')]
+    if removed != [{'name': 'LineageOS/android_frameworks_libs_systemui',
+                    'path': 'frameworks/libs/systemui'}]:
+        raise SystemExit("Unexpected SystemUI project replacement")
+    if len(entries) + len(removed) != len(manifest.getroot()):
+        raise SystemExit("Unexpected manifest directive")
     pins = {element.attrib["path"]: {"repository": element.attrib["name"],
                                     "revision": element.attrib["revision"]}
             for element in entries}

@@ -178,3 +178,7 @@ The owner removed the USD 10 allowance. Remove cumulative and per-call threshold
 ## 2026-12-27 UTC · Evaluated page-turn prompts
 
 - Adopt writer K and image direction B from [the pacing evaluation](PACING_EVAL.md). Reward a strong linked event across a sequence, usable responses and visual movement. Preserve five scene prompts, one prior JPEG per continuation, no reference for seeds and no extra network stages. Keep the existing caption validator. The writer's preference for a named subject followed by a verb does not invalidate cached scenes with other sentence structures.
+
+## 2026-12-27 UTC · Match Haretic SystemUI to the framework
+
+- Replace the inherited LineageOS project at `frameworks/libs/systemui` with Haretic revision `07ae347cb49ef78fdb13b51d97fa6d6539d06d53`. Haretic's ThemeOverlayController uses both the custom palette and its color-role mapping. The diff from LineageOS `0e181d3` adds SchemeHaretic.java and selects that scheme in ColorScheme.java. Retain the upstream groups and require the exact removal in manifest validation. This keeps the UI behavior and avoids rewriting the framework to work around a missing dependency.

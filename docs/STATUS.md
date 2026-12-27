@@ -283,3 +283,9 @@ Local artifacts under bench/results/primer-images/ include the offline index.htm
 
 - HOST · 124510d plus changes. [Evaluation](PACING_EVAL.md) across 597 OpenRouter calls cost USD 0.8460948932 reported, with no missing prices. Saved a private side-by-side HTML report and usage CSV. Verified the selected request strings for both characters. `make test-host lint build build-stock-lab test-haretic evidence` returned 0 with 69 JVM tests (12 core, 11 content, 46 illustrations). Output android/app/build/outputs/apk/connectedLab/app-connectedLab.apk. See .local/pacing/suite.log.
 - REAL_R1 · Signed update installed and owner lock verified on USB 122. Eight cached pages retained. No paid device turn. No new emulator result or change to child-use gates. Independent Haretic build seen at 56% and left running.
+
+## 2026-12-27 UTC · Full Haretic build, SystemUI dependency
+
+- HOST Linux x86-64 · `haretic_r1 cp2a user`, `m -j5 target-files-package`. The 03:25:44 run exited 1 after 137,492/199,293 actions. SystemUI-core javac failed at ThemeOverlayController.java lines 85 and 738 because the inherited LineageOS library lacked SchemeHaretic.
+- HOST · Verified the two-file upstream diff and the clean library checkout. Checked out Haretic `07ae347c` in that project only. Resumed with `/work/build.sh resume` at 11:49:58 after the original driver exited. Preserved the output tree. Soong detected the new Java source. This build still uses the original staged appliance snapshot.
+- HOST · `python3 haretic/fetch.py` and `make test-haretic` passed, including 40 Python tests and the policy, power, watchdog, product, boot and health checks. Log `.local/logs/20261227T115021Z-test-haretic.log`. `repo manifest -o resolved.xml` in an isolated directory on the builder resolved the updated overlay to exactly one Haretic SystemUI library at the pinned commit. Full build pending. No R1 changes.
