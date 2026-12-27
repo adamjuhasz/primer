@@ -42,6 +42,7 @@ report=dict(at=datetime.now(timezone.utc).isoformat(),
             version=json.loads(metadata.read_text())['elements'][0]['versionName'] if metadata.exists() else None,
             note='Command exit codes only. Review docs/STATUS.md for gate decisions and build logs for signature checks.',
             artifacts=[digest(p) for p in artifacts if p.exists()],
+            virtualLinux=[digest(p) for p in sorted(Path('.local/minimal').glob('*.iso')) if p.is_file()],
             missing=[str(p) for p in artifacts if not p.exists()],
             junit=junit,runs=runs,
             captures=[digest(p) for p in sorted(Path('.local/evidence').rglob('*')) if p.is_file()])

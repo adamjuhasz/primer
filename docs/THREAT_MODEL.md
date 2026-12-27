@@ -30,3 +30,9 @@ The settled reader focus survived view changes while a real volume panel was vis
 ## Trust boundaries
 
 The Mac reviews normalized assets by hash and signs the ordered manifest. Reject unknown keys, extra files, malformed media and stale revisions. Keep previous verified content and a reviewed local fallback. A valid signature proves origin and integrity. Adult review determines suitability. Keep production keys private and separate from fixtures. Require authenticated owner-only transfer, recovery and key rotation before release. Exclude accounts, network permissions, sensors, exported import paths, test keys, debug receivers, ADB, root and open listeners from the deployed configuration. Audit ROM services separately.
+
+## Minimal Linux virtual guest
+
+The [VM](MINIMAL_OS.md) receives a fixed-width stream of simulated input, never text commands. Its read-only root contains one executable. No Home app, SystemUI, keyboard UI, status bar, Settings, launcher, app switcher, USB passthrough or system notification service exists in the guest. The two independent replays check actual changes to the guest's only display stream. Unrecognized keys and conflicted gestures must leave the frame unchanged. Normal page turns are interleaved so silently ignoring all events fails. A user can close the Mac test window. The Mac is never a proposed child kiosk.
+
+A successful VM run leaves the original Android E03 failure open. It cannot address a bootloader menu, real kernel panic output, proprietary services, charging or USB prompts in other firmware. No physical transport is attached. A real port needs its own escape matrix with the display observed through every boot and failure. An OS for a telephone-capable configuration requires a specific emergency and safety review before deployment.

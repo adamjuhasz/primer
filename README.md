@@ -1,10 +1,16 @@
 # PrimerOS
 
-A finite offline picture book for a virtual Rabbit R1. The child-side app uses Kotlin, one Activity and a native Canvas. The adult-side tools run separately on the Mac. This is a **development build with synthetic TEST art**. Device-owner lockdown has known failures. No child use or physical installation.
+A finite offline picture book for a virtual Rabbit R1. The dedicated virtual Linux system boots straight into the book. The separate Android implementation uses Kotlin, one Activity and a native Canvas. The adult-side tools run separately on the Mac. This is a **development build with synthetic TEST art**. Device-owner lockdown has known failures. No child use or physical installation.
 
 | The little rabbit and the moon | Last picture | Finite ending |
 |---|---|---|
 | ![Opening](docs/evidence/primer-r1-api33-start.png) | ![Night](docs/evidence/primer-r1-api33-page99.png) | ![Ending](docs/evidence/primer-r1-api33-end.png) |
+
+## Boot the minimal system
+
+Run `make demo-os` on this Apple Silicon Mac. It creates and opens **PrimerOS VM.app**. Click to advance, use the wheel or arrows in either direction, tap Space for logical sleep or wake, or hold Space at least two seconds and release to power off. Each cold boot starts on page one. The Mac window is closable.
+
+`make build-os` packages without opening. `make test-os` runs the virtual escape, recovery, rendering and signed book tests. The VM uses Go 1.26, Apple Virtualization and the pinned Linux kernel already on this Mac. The ISO is a virtual root filesystem. **Never flash it to an R1.** See [virtual Linux](docs/MINIMAL_OS.md) for the exact boundary and blockers.
 
 ## Try the book on the Mac
 
