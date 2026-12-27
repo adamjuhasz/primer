@@ -116,11 +116,14 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
     private fun tag(n: Int, parent: Int, scene: String) =
         if (parent == n - 1) "v2|$n|$scene" else "v3|$n|$parent|$scene"
 
-    private val stages = listOf("plan", "draw", "inspect")
+    private val stages = listOf("plan", "retry", "draw", "inspect")
     // A lost text call may have been charged. On the next explicit tap let Klein improvise
     // from the last image instead of replaying the request or resetting the story.
+    private fun receipt(cost: BigInteger?) = (if (cost == null) "unknown" else "done $cost").toByteArray()
+
     private fun resolvePlan(n: Int) {
-        val bill = file(n, "bill-plan")
+        val retry = file(n, "bill-retry")
+        val bill = if (retry.exists()) retry else file(n, "bill-plan")
         if (n == 0 || !bill.isFile || bill.read(64).decodeToString() != "pending") return
         check(!file(n,"bill-draw").exists() && !file(n,"bill-inspect").exists())
         val planned = file(n, "scene")
@@ -189,9 +192,14 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
             log.checking("receipt")
             require(amount == null || amount.signum() >= 0)
             storage.syncDirectory()
-            charge.writeSafely((if (amount == null) "unknown" else "done $amount").toByteArray())
+            charge.writeSafely(receipt(amount))
             storage.syncDirectory()
             amount
+        } catch (e: UnusableScene) {
+            log.finish(e.micros, e)
+            charge.writeSafely(receipt(e.micros))
+            storage.syncDirectory()
+            throw e
         } catch (e: Exception) {
             log.finish(null, e)
             throw e
@@ -210,8 +218,21 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         val raw = file(n, "raw")
         val target = file(n, "page")
         check(listOf("commit", "review", "bill-inspect").all { Files.notExists(file(n, it).toPath()) })
-        // An interrupted paid turn can only resume on its original parent.
-        val started = (stages.map { "bill-$it" } + listOf("scene", "raw", "page")).any { file(n, it).exists() }
+        // A discarded caption has no usable scene or drawing to reuse on a different branch.
+        val planBill = file(n, "bill-plan")
+        val retryBill = file(n, "bill-retry")
+        val drawBill = file(n, "bill-draw")
+        val empty = !sceneFile.exists() && !raw.exists() && !target.exists() && !drawBill.exists()
+        if (n > 0 && empty && planBill.isFile && !retryBill.exists() &&
+            planBill.read(64).decodeToString() == "pending") {
+            InferenceLog.rejectedPlan(dir, n)?.let {
+                planBill.writeSafely(receipt(it.micros))
+                storage.syncDirectory()
+            }
+        }
+        val discarded = empty && planBill.isFile && !retryBill.exists() &&
+            planBill.read(64).decodeToString().let { it == "unknown" || it.startsWith("done ") }
+        val started = !empty || retryBill.exists() || (planBill.exists() && !discarded)
         if (started) check(parentOf(n) == parent)
         resolvePlan(n)
         check(!ledger().pending)
@@ -228,12 +249,26 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         if (!sceneFile.exists()) {
             if (n == 0) sceneFile.writeSafely(seed.toByteArray())
             else {
-                progress("writing")
-                paid(n, "plan", ready) { log ->
-                    val plan = writer.plan(key(), history(parent), log)
-                    log.checking("archive")
-                    sceneFile.writeSafely(plan.scene.toByteArray())
-                    plan.micros
+                // The two independent journal slots cap paid text calls across process death.
+                for (part in listOf("plan", "retry")) {
+                    if (file(n, "bill-$part").exists()) continue
+                    progress(if (part == "plan") "writing" else "retrying")
+                    try {
+                        paid(n, part, ready) { log ->
+                            val plan = writer.plan(key(), history(parent), log, retry = part == "retry")
+                            log.checking("archive")
+                            sceneFile.writeSafely(plan.scene.toByteArray())
+                            plan.micros
+                        }
+                        break
+                    } catch (_: UnusableScene) {
+                        // No usable text. Try the remaining slot, then continue locally.
+                    }
+                }
+                if (!sceneFile.exists()) {
+                    val fallback = "${character(seed)} discovers something unexpected that changes the adventure"
+                    sceneFile.writeSafely(fallback.toByteArray())
+                    storage.syncDirectory()
                 }
             }
         }

@@ -14,8 +14,18 @@ internal class InferenceLog(
 ) {
     companion object {
         private const val LIMIT = 24 * 1024
-        private val stages = listOf("plan", "draw", "inspect")
+        private val stages = listOf("plan", "retry", "draw", "inspect")
         private fun slot(dir: File, index: Int, part: String) = File(dir, "$index-inference-$part.json")
+
+        // Only a definitive, logged rejection can authorize recovery of an old unfinished plan.
+        fun rejectedPlan(dir: File, index: Int): UnusableScene? = runCatching {
+            val row = slot(dir, index, "plan").inputStream().use { bounded(it, LIMIT) }.json()
+            require(row["page"].asInt == index + 1 && row["stage"].asString == "plan")
+            require(row["outcome"].asString == "failed-finish" && row["finishReason"].asString == "length")
+            val cost = row["priceUsd"]?.takeUnless { it.isJsonNull }?.asBigDecimal
+            require(cost == null || (cost.signum() >= 0 && cost.scale() in -16..24 && cost.precision() <= 32))
+            UnusableScene(cost?.toMicros())
+        }.getOrNull()
 
         fun rows(dir: File, indices: IntRange) = buildList {
             for (index in indices) for (part in stages) {

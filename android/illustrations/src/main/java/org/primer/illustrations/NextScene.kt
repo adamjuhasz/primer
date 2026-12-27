@@ -4,6 +4,8 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import java.math.BigInteger
 
+internal class UnusableScene(val micros: BigInteger?) : Exception()
+
 internal data class ScenePlan(val scene: String, val micros: BigInteger?)
 
 /** A single short visual beat. No chat history, tap coordinates or user-authored prompts. */
@@ -56,7 +58,7 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
             "Keep it gentle and playful. No dialogue, lettering or explanation."
     }
 
-    internal fun plan(key: String, previous: List<String>, log: InferenceLog? = null): ScenePlan {
+    internal fun plan(key: String, previous: List<String>, log: InferenceLog? = null, retry: Boolean = false): ScenePlan {
         require(previous.isNotEmpty() && previous.all { isGenerated(it) })
         val hero = character(previous.last())
         require(previous.all { character(it) == hero })
@@ -65,10 +67,10 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
             .replace("honey brown bear cub with round ears, a red scarf and a cream muzzle",
                 "teal dinosaur with sunny yellow back plates and a cream belly")
         val recent = previous.takeLast(HISTORY_SIZE)
+        val guidance = if (retry) "$brief Give a fresh, complete scene in one short line. " +
+            "Start with $hero. Do not repeat a recent scene or explain your answer." else brief
         val payload = JsonObject().apply {
             addProperty("model", WRITER_MODEL)
-            // The token cap includes internal reasoning. Visible text is bounded separately.
-            addProperty("max_tokens", 768)
             addProperty("temperature", 0.9)
             add("reasoning", JsonObject().apply { addProperty("effort", "low"); addProperty("exclude", true) })
             add("provider", JsonObject().apply {
@@ -77,27 +79,31 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
                 addProperty("data_collection", "deny")
             })
             add("messages", JsonArray().apply {
-                add(JsonObject().apply { addProperty("role", "system"); addProperty("content", brief) })
+                add(JsonObject().apply { addProperty("role", "system"); addProperty("content", guidance) })
                 add(JsonObject().apply { addProperty("role", "user"); addProperty("content", recent.joinToString("\n")) })
             })
         }
         val result = infer(transport, "/chat/completions", payload, key, log)
         require(result["model"].asString == WRITER_MODEL && result["provider"].asString == "DeepInfra")
         val choice = result["choices"].asJsonArray.single().asJsonObject
-        log?.checking("finish")
-        require(choice["finish_reason"].asString == "stop")
-        log?.checking("message")
-        val msg = choice["message"].asJsonObject
-        require(listOf("refusal", "tool_calls", "function_call").all { msg[it]?.isJsonNull != false })
-        val text = msg["content"].asJsonPrimitive
-        require(text.isString && text.asString.length in 1..256)
-        val scene = text.asString.trim().removeSuffix(".").replace('’', '\'')
-        log?.checking("caption")
-        require(validCaption(scene) && character(scene) == hero)
-        log?.checking("repeat")
-        require(previous.none { it.equals(scene, ignoreCase = true) })
         log?.checking("usage")
         require(result["usage"]?.takeUnless { it.isJsonNull }?.asJsonObject?.get("is_byok")?.asBoolean != true)
-        return ScenePlan(scene, result.reportedPrice()?.toMicros())
+        val cost = result.reportedPrice()?.toMicros()
+        log?.checking("finish")
+        val reason = choice["finish_reason"].asString
+        val msg = choice["message"].asJsonObject
+        require(listOf("refusal", "tool_calls", "function_call").all { msg[it]?.isJsonNull != false })
+        if (reason == "length") throw UnusableScene(cost)
+        require(reason == "stop")
+        log?.checking("message")
+        val text = msg["content"]
+        if (text == null || text.isJsonNull) throw UnusableScene(cost)
+        require(text.isJsonPrimitive && text.asJsonPrimitive.isString)
+        val scene = text.asString.trim().removeSuffix(".").replace('’', '\'')
+        log?.checking("caption")
+        if (!validCaption(scene) || character(scene) != hero) throw UnusableScene(cost)
+        log?.checking("repeat")
+        if (previous.any { it.equals(scene, ignoreCase = true) }) throw UnusableScene(cost)
+        return ScenePlan(scene, cost)
     }
 }

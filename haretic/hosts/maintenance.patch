@@ -1,0 +1,158 @@
+--- a/AdbShellCommand.java
++++ b/AdbShellCommand.java
+@@ -38,6 +38,20 @@
+ 
+         final PrintWriter pw = getOutPrintWriter();
+         switch (cmd) {
++            case "primer-hosts" -> {
++                String operation = getNextArg();
++                String argument = getNextArg();
++                if (operation == null || getNextArg() != null) return 1;
++                try {
++                    String result = mService.primerHosts(operation, argument);
++                    if (result == null || result.isEmpty()) return 1;
++                    pw.println(result);
++                    return 0;
++                } catch (IllegalArgumentException | IllegalStateException e) {
++                    getErrPrintWriter().println("Rejected host request. Check list before retrying.");
++                    return 1;
++                }
++            }
+             case "is-wifi-supported" -> {
+                 pw.println(Boolean.toString(mService.isAdbWifiSupported()));
+                 return 0;
+--- a/AdbService.java
++++ b/AdbService.java
+@@ -276,6 +276,17 @@
+         mDebuggingManager.setAdbEnabled(mIsAdbWifiEnabled, AdbTransportType.WIFI);
+     }
+ 
++    String primerHosts(String operation, String argument) {
++        if (android.os.Binder.getCallingUid() != android.os.Process.SHELL_UID
++                || !android.os.SystemProperties.getBoolean("ro.primer.usb_enrolled_only", false)
++                || !android.os.SystemProperties.getBoolean("ro.adb.secure", false)
++                || !mIsAdbUsbEnabled || mIsAdbWifiEnabled) {
++            throw new SecurityException("Authenticated USB maintenance only");
++        }
++        mContext.enforceCallingPermission(android.Manifest.permission.MANAGE_DEBUGGING, "Primer");
++        return mDebuggingManager.primerHosts(operation, argument);
++    }
++
+     @Override
+     public void allowDebugging(boolean alwaysAllow, @NonNull String publicKey) {
+         mContext.enforceCallingOrSelfPermission(android.Manifest.permission.MANAGE_DEBUGGING, null);
+--- a/AdbDebuggingManager.java
++++ b/AdbDebuggingManager.java
+@@ -1727,6 +1727,33 @@
+         mHandler.sendEmptyMessage(AdbDebuggingHandler.MESSAGE_KEY_FILES_UPDATED);
+     }
+ 
++    // Serialize edits with native ADB key updates, disconnect callbacks and grant expiry.
++    String primerHosts(String operation, String argument) {
++        java.util.concurrent.FutureTask<String> task = new java.util.concurrent.FutureTask<>(() -> {
++            AdbKeyStore store = mHandler.mAdbKeyStore;
++            store.updateKeyStore();
++            String result = store.primerHosts(operation, argument, mTicker.currentTimeMillis(),
++                    key -> {
++                        mConnectedKeys.remove(key);
++                        mWifiConnectedKeys.remove(key);
++                        mHandler.mThread.sendResponse(AdbDebuggingHandler.MSG_DISCONNECT_DEVICE + key);
++                    });
++            mHandler.scheduleJobToUpdateAdbKeyStore();
++            return result;
++        });
++        if (!mHandler.post(task)) throw new IllegalStateException();
++        try {
++            return task.get(10, java.util.concurrent.TimeUnit.SECONDS);
++        } catch (InterruptedException e) {
++            Thread.currentThread().interrupt();
++            throw new IllegalStateException();
++        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
++            throw new IllegalStateException();
++        } finally {
++            task.cancel(false);
++        }
++    }
++
+     /** Sends a message to the handler to persist the keystore. */
+     private void sendPersistKeyStoreMessage() {
+         Message msg = mHandler.obtainMessage(AdbDebuggingHandler.MESSAGE_ADB_PERSIST_KEYSTORE);
+--- a/AdbKeyStore.java
++++ b/AdbKeyStore.java
+@@ -107,6 +107,76 @@
+         AdbdKeyStoreStorage systemKeyStore = new AdbdKeyStoreStorage(new File(SYSTEM_KEY_FILE));
+         mSystemKeys = systemKeyStore.loadKeys();
+         copyUserKeysToTempAuthorizationStore();
++    }
++
++    // Use only the base64 public field for identity. A host comment is never a credential.
++    static String primerId(String line) {
++        String token = line.split("\\s+", 2)[0];
++        if (token.length() != 700) throw new IllegalArgumentException();
++        byte[] data = java.util.Base64.getDecoder().decode(token);
++        if (data.length != 524 || !java.util.Base64.getEncoder().encodeToString(data).equals(token)) {
++            throw new IllegalArgumentException();
++        }
++        java.nio.ByteBuffer bytes = java.nio.ByteBuffer.wrap(data).order(java.nio.ByteOrder.LITTLE_ENDIAN);
++        if (bytes.getInt(0) != 64 || bytes.getInt(520) != 65537
++                || bytes.getInt(4) * bytes.getInt(8) != -1 || data[263] >= 0) {
++            throw new IllegalArgumentException();
++        }
++        try {
++            byte[] hash = java.security.MessageDigest.getInstance("SHA-256").digest(data);
++            StringBuilder id = new StringBuilder(64);
++            for (byte b : hash) {
++                id.append(Character.forDigit((b >>> 4) & 15, 16));
++                id.append(Character.forDigit(b & 15, 16));
++            }
++            return id.toString();
++        } catch (java.security.NoSuchAlgorithmException impossible) {
++            throw new IllegalStateException();
++        }
++    }
++
++    synchronized String primerHosts(String operation, String argument, long now,
++            java.util.function.Consumer<String> disconnect) {
++        java.util.TreeSet<String> anchors = new java.util.TreeSet<>();
++        for (String key : mSystemKeys) anchors.add(primerId(key));
++        if (anchors.isEmpty()) throw new IllegalStateException();
++        Set<String> current = getKeys();
++        java.util.TreeSet<String> users = new java.util.TreeSet<>();
++        for (String key : current) users.add(primerId(key));
++        if ("list".equals(operation) && argument == null) {
++            java.util.StringJoiner lines = new java.util.StringJoiner("\n");
++            for (String id : anchors) lines.add("builtin " + id);
++            for (String id : users) if (!anchors.contains(id)) lines.add("enrolled " + id);
++            return lines.toString();
++        }
++        if (argument == null) throw new IllegalArgumentException();
++        String reply;
++        Set<String> removed = new HashSet<>();
++        if ("add".equals(operation) && argument.length() == 700 && users.size() < 32) {
++            String id = primerId(argument);
++            if (anchors.contains(id) || users.contains(id)) throw new IllegalArgumentException();
++            setLastConnectionTime(argument + " primer@enrolled", now);
++            reply = "added " + id;
++        } else if ("revoke".equals(operation) && !anchors.contains(argument)
++                && users.contains(argument)) {
++            for (String key : current) {
++                if (primerId(key).equals(argument)) {
++                    removed.add(key);
++                    mAuthEntries.keys().remove(key);
++                }
++            }
++            reply = "revoked " + argument;
++        } else {
++            throw new IllegalArgumentException();
++        }
++        persistKeyStore();
++        for (String key : removed) disconnect.accept(key);
++        // Android's atomic writers log I/O failures. Never report success without readback.
++        if (!mAdbKeyUser.loadKeys().equals(getKeys())
++                || !mAuthStore.load().keys().equals(mAuthEntries.keys())) {
++            throw new IllegalStateException();
++        }
++        return reply;
+     }
+ 
+     synchronized void reloadKeyMap() {

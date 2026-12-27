@@ -106,14 +106,16 @@ def audit(archive, public_keys):
     return errors
 
 
-def inspect_runtime_payloads(archive):
+def inspect_runtime_payloads(archive, host_management=False):
     """Inspect compiled Android manifest filters and the actual services.jar DEX."""
     from inspect_apks import FALSE, manifest
     from inspect_connected import SERVICES, dex_markers, nested
 
-    marker = "ro.primer.usb_enrolled_only"
+    markers = {"ro.primer.usb_enrolled_only"}
+    if host_management:
+        markers.update({"primer-hosts", "primerHosts", "builtin ", "enrolled ", "added ", "revoked "})
     with nested(archive, SERVICES) as services:
-        if marker not in dex_markers(services, {marker}):
+        if dex_markers(services, markers) != markers:
             raise ValueError("missing compiled enrollment policy")
     homes = []
     shell = []
@@ -157,6 +159,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--pub", type=Path, action="append", required=True)
+    parser.add_argument("--host-management", action="store_true",
+                        help="Also require the post-install trusted host commands")
     args = parser.parse_args()
     try:
         expected = set()
@@ -174,7 +178,7 @@ def main():
         with zipfile.ZipFile(args.archive) as archive:
             errors = audit(archive, expected)
             if not errors:
-                inspect_runtime_payloads(archive)
+                inspect_runtime_payloads(archive, args.host_management)
     except (OSError, ValueError, RuntimeError, KeyError, zipfile.BadZipFile,
             subprocess.SubprocessError) as exc:
         errors = [str(exc) or "invalid or unreadable archive or public key"]

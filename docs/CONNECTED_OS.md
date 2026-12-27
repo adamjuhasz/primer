@@ -109,3 +109,34 @@ Before relying on this build, test a fresh offline boot under adult supervision.
 ### Restore the USB checkpoint
 
 The verified USB delta lives in .local/do/usb/archive. Restore the 103 baseline parts and the five connected parts first, then this five-part USB overlay using its RESTORE.txt. Its SHA256SUMS file has digest `a551c770c4964193cb1d9c3808522aaa0c0ef935596eacf09f5390a0e7089c0e`. The overlay contains 13,466 entries in 4,459,791,549 compressed bytes. It includes the public host identity. Keep the archive private. A restored USB checkpoint already has the product changes, so skip both staging scripts when resuming it. A clean restore and independent rebuild remain untested.
+
+## Managing additional USB computers
+
+The Dec 27 19:41 UTC engineering build includes the `primer-hosts` command. It requires an already authorized USB computer, Android shell UID, MANAGE_DEBUGGING, authenticated ADB, the Primer enrollment policy and wireless debugging off. The Mac identity built into the image remains the recovery host. This code has no wildcard authorization and never shows the Android trust dialog.
+
+From an enrolled computer, source tooling/env.sh with the project ADB server running. Connect just the intended PrimerOS R1. Set SERIAL to its explicitly verified USB serial. Get the new computer's **public** adbkey.pub over a trusted channel. Check the SHA-256 fingerprint with that computer's owner independently. Never copy anyone's private key.
+
+```sh
+python3 tooling/device/primer_hosts.py --serial "$SERIAL" list
+python3 tooling/device/primer_hosts.py fingerprint /path/to/adbkey.pub
+python3 tooling/device/primer_hosts.py --serial "$SERIAL" add /path/to/adbkey.pub --confirm "$VERIFIED_SHA256"
+python3 tooling/device/primer_hosts.py --serial "$SERIAL" list
+python3 tooling/device/primer_hosts.py --serial "$SERIAL" revoke "$VERIFIED_SHA256" --confirm "$VERIFIED_SHA256"
+```
+
+Each enrolled computer has the same maintenance authority, including the ability to enroll another host. Only grant access to trusted administrators. The tool rejects duplicate hosts, unexpected key encodings, ambiguous transports and changes to the built-in key. Revocation asks adbd to disconnect the selected host. Reconnect from a different authorized computer to verify revocation. Treat a lost response as uncertain and list before taking further action.
+
+Additional keys persist in Android's user key store across a normal reboot and follow Android's inactivity expiration policy. A factory reset clears them. A maximum of 32 distinct user keys can be managed through this command. The embedded recovery identity survives the reset. Replacing that embedded identity still requires rebuilding. The feature belongs to the custom OS and is absent on the currently installed Haretic nightly.
+
+### Reproduce the host support patch
+
+Use the USB checkpoint above, working as the unprivileged build user. Stage haretic/hosts/BASE.sha256 and maintenance.patch in /work/inputs/hosts-v1, then under the builder's workspace lock run the following from the Android tree.
+
+```sh
+cd frameworks/base/services/core/java/com/android/server/adb
+sha256sum -c /work/inputs/hosts-v1/BASE.sha256
+patch --dry-run --batch --fuzz=0 -p1 < /work/inputs/hosts-v1/maintenance.patch
+patch --batch --fuzz=0 -p1 < /work/inputs/hosts-v1/maintenance.patch
+```
+
+Build connectedOs locally, sign with the existing private connected engineering signer and verify with inspect_reader.py. Replace only device/rabbit/r1/primer/PrimerBook.apk with that verified APK. Release keys are unnecessary for this development build. Run the normal incremental build and check-vintf-all. The expected reader SHA-256 for the repaired build is `5463ede63ca9af1063b3a0a3b39d4879f110b62025535aec61a9a9a27d1bcaf6`. Run the partition checks and the USB inspector with `--host-management`. Verify actual key management on a supervised unit before depending on it.

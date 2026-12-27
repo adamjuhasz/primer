@@ -29,6 +29,7 @@ class MapleBookTest {
     private var expectedHistory: List<String>? = null
     private var timeout = ""
     private var badPlan: String? = null
+    private var retryAnswer: String? = null
     private var drawCost = "0.008"
 
     private fun paid(stage: String, key: String?) {
@@ -51,7 +52,7 @@ class MapleBookTest {
         else assertEquals(expectedHistory, history.lines())
         if (pages == 1) assertEquals(seeds.getValue(start), history)
         val hero = if (seeds.getValue(start) == MOSS_SEED) "Moss" else "Maple"
-        badPlan?.toByteArray() ?: answer("$hero ${actions[n % actions.size]} a tiny golden star beneath a curling fern.", "0.000041").toByteArray()
+        (if (retryAnswer != null && (n % 2 == 0 || badPlan == null)) retryAnswer else badPlan)?.toByteArray() ?: answer("$hero ${actions[n % actions.size]} a tiny golden star beneath a curling fern.", "0.000041").toByteArray()
     }
 
     private val router = Router { path, bytes, key ->
@@ -298,21 +299,68 @@ class MapleBookTest {
             Base64.getDecoder().decode(image["sha256Base64"].asString))
     }
 
-    @Test fun rejectedReplyKeepsVisibleTextAndExactReportedCostAcrossLocalRecovery() {
+    @Test fun rejectedReplyRetriesOnceAndKeepsBothPricesEvenIfFallbackIsNeeded() {
         open().next()
         badPlan = answer("Unexpected caption.", "0.0000351")
-        fails { open().next() }
-        val rejected = open().inferences().last()
-        val record = rejected.toByteArray().json()
-        assertEquals("failed-caption", record["outcome"].asString)
-        assertEquals("stop", record["finishReason"].asString)
-        assertEquals("Unexpected caption.", record["result"].asString)
-        assertEquals("0.0000351".toBigDecimal(), record["priceUsd"].asBigDecimal)
-        assertFalse(record.has("reservedMicrosUsd"))
-        assertFalse(record.has("accountedMicrosUsd"))
         open().next()
-        assertEquals(rejected, open().inferences()[1])
-        assertEquals(3, open().inferences().size)
+        assertEquals(listOf("draw", "plan", "plan", "draw"), calls)
+        val records = open().inferences(2).map { it.toByteArray().json() }
+        assertEquals(listOf("plan", "retry", "draw"), records.map { it["stage"].asString })
+        for (record in records.take(2)) {
+            assertEquals("failed-caption", record["outcome"].asString)
+            assertEquals("Unexpected caption.", record["result"].asString)
+            assertEquals("0.0000351".toBigDecimal(), record["priceUsd"].asBigDecimal)
+            assertEquals(36, record["accountedMicrosUsd"].asInt)
+        }
+        assertEquals("pages=2 pending=false spendMicros=16072 unknownPrices=0", open().status())
+        assertTrue(open().details().contains("changes the adventure"))
+    }
+
+    @Test fun recoversCutoffBlankAndRepeatedCaptionWithOnlyOneDrawing() {
+        for (failure in listOf("length","blank","repeat")) {
+            val n = calls.size
+            if (n == 0) open().next()
+            val previous = open().details().substringAfterLast("=")
+            badPlan = answer(if (failure == "repeat") previous else " ", "0.0002323164")
+                .replace("stop", if (failure == "length") "length" else "stop")
+            val beat = when (failure) {
+                "length" -> "Maple plants a tiny star beneath the lake"
+                "blank" -> "Maple sails a pumpkin through the clouds"
+                else -> "Maple discovers a library inside a whale"
+            }
+            retryAnswer = answer(beat, "0.000031")
+            open().next()
+            assertEquals(listOf("plan", "plan", "draw"), calls.takeLast(3))
+            assertTrue(open().details().endsWith(beat))
+            assertFalse(open().status().contains("pending=true"))
+        }
+    }
+
+    @Test fun oldCutoffOnAnotherBranchSettlesOriginalCostAndResumesFromCurrentPicture() {
+        repeat(2) { open().next() }
+        val dir = File(temp.root, "maple-star-v1")
+        File(dir, "2-parent").writeText("0")
+        File(dir, "2-bill-plan").writeText("pending")
+        val prior = """{"page":3,"stage":"plan","outcome":"failed-finish","finishReason":"length","priceUsd":0.0002323164}"""
+        File(dir, "2-inference-plan.json").writeText(prior)
+        open().next()
+        assertEquals(listOf("draw", "plan", "draw", "plan", "draw"), calls)
+        assertEquals(prior, File(dir, "2-inference-plan.json").readText())
+        assertEquals(1, open().neighbor(2, false))
+        assertEquals("pages=3 pending=false spendMicros=24315 unknownPrices=0", open().status())
+    }
+
+    @Test fun interruptedRetryNeverRepeatsTransportOrPurchasesAnExtraImage() {
+        open().next()
+        badPlan = answer("", "0.000010")
+        fails { open().advance(1, { "fake" }, { timeout == "" }) {
+            if (it == "retrying") timeout = "plan"
+        } }
+        assertEquals(listOf("draw", "plan"), calls)
+        timeout = ""
+        retryAnswer = answer("Maple slides down a rainbow into the garden", "0.000041")
+        open().next()
+        assertEquals(listOf("draw", "plan", "plan", "draw"), calls)
     }
 
     @Test fun transportFailureRecordsUnknownPriceAndNeverLogsExceptionText() {
@@ -333,8 +381,8 @@ class MapleBookTest {
         open().next()
         badPlan = answer("repeated fake credential", "0.00003").dropLast(1) +
             ""","hidden":"private-data"}"""
-        fails { open().next() }
-        val entry = open().inferences().last()
+        open().next()
+        val entry = open().inferences(2).first()
         assertFalse(entry.contains("fake") || entry.contains("private-data"))
         assertEquals("[redacted]", entry.toByteArray().json()["result"].asString)
     }

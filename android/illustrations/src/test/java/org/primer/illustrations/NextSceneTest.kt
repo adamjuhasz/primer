@@ -31,7 +31,7 @@ class NextSceneTest {
             assertFalse(raw.contains("fake-secret") || raw.contains("image_url"))
             val payload = body.json()
             assertEquals("deepseek/deepseek-v4.1-flash-1214", payload["model"].asString)
-            assertEquals(768, payload["max_tokens"].asInt)
+            assertFalse(payload.has("max_tokens") || payload.has("max_completion_tokens") || payload.has("max_output_tokens"))
             assertEquals("low",payload["reasoning"].asJsonObject["effort"].asString)
             assertTrue(payload["reasoning"].asJsonObject["exclude"].asBoolean)
             assertFalse(payload.has("response_format"))
