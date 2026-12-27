@@ -15,7 +15,6 @@ REMOVED = {
     "com.android.webview.bootstrap", "com.android.webapp", "CrossDeviceSync",
     "com.android.bettertogether", "DynamicSystemInstallationService",
     "bugreport", "bugreportz", "evemu-record", "uiautomator", "schedtest",
-    "com.android.profiling",
 }
 VSOCK = "service.adb.listen_addrs?=vsock:8382"
 VARIABLES = ("PRODUCT_PACKAGES", "PRODUCT_HOST_PACKAGES", "PRODUCT_SYSTEM_PROPERTIES",
@@ -68,6 +67,7 @@ def main():
             if case[0] == "haretic_r1":
                 packages = expected["PRODUCT_PACKAGES"]
                 if case[1]:
+                    require("com.android.profiling" in packages, "Missing system server profiling APEX")
                     require(REMOVED <= set(packages), "Missing positive package controls")
                     require(VSOCK in expected["PRODUCT_SYSTEM_PROPERTIES"], "Missing vsock control")
                 expected["PRODUCT_PACKAGES"] = [p for p in packages if p not in REMOVED]

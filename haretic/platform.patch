@@ -81,13 +81,7 @@
  
  endif
  
-@@ -368,12 +370,12 @@
- # Check if the build supports Profiling module
- ifeq ($(RELEASE_PACKAGE_PROFILING_MODULE),true)
-     PRODUCT_PACKAGES += \
--       com.android.profiling
-+       $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,com.android.profiling)
- endif
+@@ -373,7 +375,7 @@
  
  ifeq ($(RELEASE_USE_WEBVIEW_BOOTSTRAP_MODULE),true)
      PRODUCT_PACKAGES += \
@@ -111,14 +105,15 @@
  endif
  
  # include in framework regardless of flag, so that we have overlap
-@@ -563,8 +565,10 @@
+@@ -563,9 +565,11 @@
  PRODUCT_SYSTEM_PROPERTIES += persist.pcc.audit_mode.batching.flush_time_ms=10000
  
  # When the flag RELEASE_ADBD_OPEN_VSOCK_PORT is enabled, open adbd on vsock port 8382 as default.
 +ifneq ($(TARGET_PRODUCT),haretic_r1)
  ifneq ($(RELEASE_ADBD_OPEN_VSOCK_PORT),)
  PRODUCT_SYSTEM_PROPERTIES += service.adb.listen_addrs?=vsock:8382
-+endif
  endif
++endif
  
  # Include kernel configs.
+ PRODUCT_PACKAGES += \
