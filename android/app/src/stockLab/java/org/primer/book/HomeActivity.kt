@@ -161,6 +161,5 @@ object Edition {
     fun trace(line: String) = Unit
 }
 
-internal interface ReaderLibrary {
-    fun pages(): PageSource?
-}
+internal typealias ReaderApplication = StockApplication
+internal const val ALLOW_SHELL_HISTORY = true

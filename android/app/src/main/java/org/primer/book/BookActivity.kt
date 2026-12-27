@@ -75,6 +75,10 @@ private object Storage {
     }
 }
 
+internal interface ReaderLibrary {
+    fun pages(): PageSource?
+}
+
 /** Optional extension. Offline editions continue to use the original reducer unchanged. */
 internal interface GrowingStory : PageSource {
     fun createSound(): GenerationSound?

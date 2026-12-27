@@ -199,3 +199,9 @@ The owner removed the USD 10 allowance. Remove cumulative and per-call threshold
 
 - Bundle the selected nine-second mono Firefly effect in connectedLab. The 793,800 decoded bytes fit a single SoundPool sample. Preload once per reader, permit one stream, and keep the existing media volume. No network, microphone, background player or additional permissions for sound.
 - Use the visible pixel cloud’s lifetime for accepted turns and new seeds. Keep the old picture and sound until the decoded replacement is available. Ramp gain smoothly from silence to 0.65 over 750 ms, then down from the current gain over 600 ms on replacement, failure or timeout. Ramp callbacks run only during transitions. Three finite passes cover the 24.5-second visual deadline plus fade and bound playback if the UI stalls. Stop immediately on interruption.
+
+## 2026-12-27 UTC · Connected engineering system
+
+- Use a dedicated connectedOs build with BookActivity as the single HOME. Preserve connectedLab's separate process watchdog on stock Haretic. System-server protection in the fork requires a focused owner HOME on the default display in its own locked root task. Avoid duplicate recovery loops. See [integration and reproduction](CONNECTED_OS.md).
+- Preserve the signed APK by preprocessed import. A dedicated local engineering certificate distinguishes this app from the stock test build and the public platform development keys. Never stage the private key, passwords or provider credentials on the builder. Keep the strict release audit independent.
+- Preserve the completed offline workspace before touching the incremental tree. The server compressed it into 103 parts and verified the complete zstd stream. Use the Mac as a second private copy while DigitalOcean has no Primer Spaces bucket. Reapply the small checked delta to the archived baseline instead of keeping a second full compiler cache.

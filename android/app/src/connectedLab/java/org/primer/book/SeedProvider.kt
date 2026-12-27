@@ -26,7 +26,7 @@ class SeedProvider : ContentProvider() {
     }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        if (mode == "r") {
+        if (ALLOW_SHELL_HISTORY && mode == "r") {
             val name = requireNotNull(uri.lastPathSegment)
             val id = historyId(uri)
             checkCaller(uri, "${prefix(id)}/$name")
@@ -77,7 +77,7 @@ class SeedProvider : ContentProvider() {
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
                        selectionArgs: Array<out String>?, sortOrder: String?): MatrixCursor {
-        if (uri.pathSegments.firstOrNull() == "inferences") {
+        if (ALLOW_SHELL_HISTORY && uri.pathSegments.firstOrNull() == "inferences") {
             val id = historyId(uri)
             val path = prefix(id)
             val page = if (uri.pathSegments.size == (if (id == null) 1 else 3)) null else
@@ -91,7 +91,7 @@ class SeedProvider : ContentProvider() {
             checkCaller(uri, "timing")
             return MatrixCursor(arrayOf("timing")).apply { addRow(arrayOf(app.timing())) }
         }
-        if (uri.lastPathSegment == "screening") {
+        if (ALLOW_SHELL_HISTORY && uri.lastPathSegment == "screening") {
             checkCaller(uri, "screening")
             return MatrixCursor(arrayOf("checks")).apply { addRow(arrayOf(app.details())) }
         }

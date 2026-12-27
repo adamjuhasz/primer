@@ -71,6 +71,10 @@ def check_manifest(apk, lab):
     require("android:name" not in app.attrib and "android:permission" not in app.attrib,
             "Unexpected application override")
 
+    check_home_admin(apk, app)
+
+
+def check_home_admin(apk, app):
     home = app.find("activity")
     require(home.get("android:name") == "org.primer.book.BookActivity"
             and home.get("android:launchMode") == "(type 0x10)0x2"

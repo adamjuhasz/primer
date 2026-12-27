@@ -50,6 +50,12 @@ android {
             versionNameSuffix = "-connected-lab"
             manifestPlaceholders["stockApplication"] = ".ConnectedApplication"
         }
+        // Unsigned engineering input for Haretic. Sign locally before preprocessed import.
+        create("connectedOs") {
+            initWith(getByName("appliance"))
+            matchingFallbacks += "release"
+            versionNameSuffix = "-connected-os"
+        }
         create("lab") {
             initWith(getByName("appliance"))
             matchingFallbacks += "release"
@@ -63,6 +69,8 @@ android {
     sourceSets["stockFault"].manifest.srcFile("src/stockLab/AndroidManifest.xml")
     sourceSets["connectedLab"].java.srcDirs("src/stockLab/java", "src/lab/java")
     sourceSets["connectedLab"].manifest.srcFile("src/stockLab/AndroidManifest.xml")
+    sourceSets["connectedOs"].java.srcDir("src/connectedLab/java")
+    sourceSets["connectedOs"].res.srcDir("src/connectedLab/res")
     sourceSets["lab"].java.srcDir("src/appliance/java")
     sourceSets["lab"].manifest.srcFile("src/appliance/AndroidManifest.xml")
 }
@@ -75,6 +83,8 @@ dependencies {
     add("stockFaultImplementation", project(":policy"))
     add("connectedLabImplementation", project(":policy"))
     add("connectedLabImplementation", project(":illustrations"))
+    add("connectedOsImplementation", project(":policy"))
+    add("connectedOsImplementation", project(":illustrations"))
     add("labImplementation", project(":policy"))
     debugImplementation(project(":policy"))
     add("faultImplementation", project(":policy"))

@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 from PIL import Image, ImageChops, ImageStat
 from exercise import ACTIVITY, APK, OUT, PACK, PKG, awake, focused, home_component, home_task, require, verify_kiosk
-from guard import Device, HARETIC_LABS
+from guard import Device, HARETIC_LABS, CONNECTED_OS, LOCAL
 
 ADMIN = PKG + '/org.primer.policy.PrimerAdmin'
 LAB = APK / 'lab/app-lab.apk'
@@ -17,6 +17,11 @@ STOCK_LAB = APK / 'stockLab/app-stockLab.apk'
 
 
 def lab_apk(d):
+    if d.serial in CONNECTED_OS:
+        require(d.api == 37 and d.name == 'primer-r1-api37' + CONNECTED_OS[d.serial],
+                'Unexpected connected profile')
+        name = 'PrimerBook.apk' if d.serial == 'emulator-5606' else 'PrimerFixture.apk'
+        return LOCAL / 'do/connected' / name
     require(d.serial in HARETIC_LABS and d.name == f'primer-r1-api{d.api}' + HARETIC_LABS[d.serial],
             'Expected disposable HOME profile')
     if d.serial == 'emulator-5602':
@@ -91,7 +96,7 @@ def live_home(d):
 
 
 def lab_owner(d):
-    require(d.serial in HARETIC_LABS and d.api in (36, 37), 'Expected disposable HOME profile')
+    require(d.serial in (HARETIC_LABS | CONNECTED_OS) and d.api in (36, 37), 'Expected disposable HOME profile')
     owners = d.shell('dpm', 'list-owners')
     if d.api == 37:
         if owners == f'User 0: admin={ADMIN},DeviceOwner':
@@ -113,7 +118,7 @@ def lab_owner(d):
 
 
 def setup(d):
-    require(d.serial in HARETIC_LABS and d.api in (36, 37), 'Use dedicated Haretic lab AVD')
+    require(d.serial in (HARETIC_LABS | CONNECTED_OS) and d.api in (36, 37), 'Use dedicated Haretic lab AVD')
     version = {36: '16', 37: '17'}[d.api]
     require(d.shell('getprop', 'ro.build.version.sdk') == str(d.api)
             and d.shell('getprop', 'ro.build.fingerprint').startswith(
@@ -189,6 +194,7 @@ def check_heartbeat(d, awake=True):
 
 
 def test(d):
+    require(d.serial in HARETIC_LABS, 'Expected lab edition')
     setup(d)
     with zipfile.ZipFile(PACK) as archive:
         def check(label, page):

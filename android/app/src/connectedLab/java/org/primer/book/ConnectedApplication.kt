@@ -15,7 +15,7 @@ import primer.content.PageSource
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-class ConnectedApplication : StockApplication(), ReaderLibrary {
+class ConnectedApplication : ReaderApplication(), ReaderLibrary {
     @Volatile private var lastTurn: TurnTiming? = null
     private val library by lazy {
         StoryLibrary(noBackupFilesDir) { id ->
