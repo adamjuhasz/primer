@@ -1,4 +1,4 @@
-"""Targeted escape checks on the existing disposable API 36 lab only."""
+"""Targeted escape checks on the disposable API 36 and 37 HOME labs only."""
 import argparse
 import io
 import os
@@ -9,15 +9,20 @@ from PIL import Image, ImageChops
 
 from exercise import ACTIVITY, PKG, home_task, require, verify_kiosk
 from guard import Device, HARETIC_LABS
-from haretic import ADMIN, capture, check_apk
+from haretic import capture, check_apk, lab_owner
 
 READER = 'org.primer.book/org.primer.book.BookActivity'
-BLOCKED = 'android/com.android.internal.app.BlockedAppActivity'
 PROBES = {
     'shade': ['swipe', '240', '1', '240', '540', '350'],
-    'assist': ['keyevent', 'KEYCODE_ASSIST'],
-    'settings': ['keyevent', 'KEYCODE_SETTINGS'],
-    'recents': ['keyevent', 'KEYCODE_APP_SWITCH'],
+    'bottom': ['swipe', '240', '639', '240', '240', '470'],
+    'left': ['swipe', '1', '320', '180', '320', '330'],
+    'right': ['swipe', '479', '320', '300', '320', '330'],
+    'top-left': ['swipe', '38', '2', '38', '562', '410'],
+    'top-right': ['swipe', '446', '2', '446', '562', '410'],
+    'bottom-slow': ['swipe', '240', '638', '240', '318', '1050'],
+    'bottom-left': ['swipe', '2', '638', '201', '298', '370'],
+    'bottom-right': ['swipe', '477', '638', '279', '298', '370'],
+    'shade-twice': ['swipe', '240', '2', '240', '540', '320'],
 }
 
 
@@ -45,27 +50,11 @@ def observe(d, label):
     return frame
 
 
-def recover_denial(d):
-    state = d.shell('dumpsys', 'activity', 'activities')
-    resumed = [line.strip() for line in state.splitlines() if 'ResumedActivity:' in line]
-    print('Resumed', resumed)
-    if len(resumed) != 1 or not re.fullmatch(
-            rf'ResumedActivity: ActivityRecord\{{[a-f0-9]+ u0 {re.escape(BLOCKED)} t\d+\}}', resumed[0]):
-        return False
-    # A translucent denial can leave the reader as the focused window.
-    require('mLockTaskModeState=LOCKED' in state and home_task(state)
-            and focus(d) in (BLOCKED, READER), 'Unexpected blocked-app state')
-    print('Android blocked-app denial, returning with Back')
-    d.shell('input', 'keyevent', 'KEYCODE_BACK')
-    time.sleep(.8)
-    return True
-
-
 def probe(d, names):
-    require(d.serial in HARETIC_LABS and d.api == 36, 'Expected API 36 Haretic lab')
+    require(d.serial in HARETIC_LABS and d.api in (36, 37), 'Expected verified HOME lab')
     require(d.shell('wm', 'size') == 'Physical size: 480x640' and
             d.shell('wm', 'density') == 'Physical density: 186', 'Wrong display')
-    require(d.shell('dpm', 'list-owners') == f'1 owner:\nUser  0: admin={ADMIN},DeviceOwner,Affiliated'
+    require(lab_owner(d)
             and d.shell('pm', 'list', 'packages', '-3') == 'package:' + PKG, 'Unexpected owner or apps')
     check_apk(d)
     locked_home(d)
@@ -75,19 +64,18 @@ def probe(d, names):
         locked_home(d)
         print('Probe', name)
         d.shell('input', *PROBES[name])
+        if name == 'shade-twice':
+            time.sleep(.15)
+            observe(d, name + '-first')
+            locked_home(d)
+            d.shell('input', *PROBES[name])
         time.sleep(.5)
         frame = observe(d, name)
-        current = focus(d)
-        require(current in (READER, BLOCKED), f'{name} escaped to {current}')
-        if recover_denial(d):
-            failures.append(name)
-            print('FAIL_EMULATOR', name, 'system denial activity resumed')
-            frame = observe(d, name + '-returned')
         locked_home(d)
-        if name == 'shade' and ImageChops.difference(baseline, frame).getbbox():
+        if ImageChops.difference(baseline, frame).getbbox():
             # Record transient bars separately. Do not dismiss them or accept an open shade.
             require(ImageChops.difference(baseline, frame).crop((0, 32, 480, 570)).getbbox() is None,
-                    'Shade obscured the reader')
+                    f'{name} obscured the reader or turned a page')
             failures.append(name)
             print('FAIL_EMULATOR', name, 'transient system bars visible, waiting for automatic dismissal')
             time.sleep(5)

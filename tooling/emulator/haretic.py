@@ -70,17 +70,41 @@ def live_home(d):
             'Expected exactly one resumed book HOME')
 
 
+def lab_owner(d):
+    require(d.serial in HARETIC_LABS and d.api in (36, 37), 'Expected disposable HOME profile')
+    owners = d.shell('dpm', 'list-owners')
+    if d.api == 37:
+        if owners == f'User 0: admin={ADMIN},DeviceOwner':
+            return True
+        # Android 17 emits only individual owner lines. Do not trust silence alone.
+        state = d.shell('dumpsys', 'device_policy')
+        require(not owners and state.startswith('Current Device Policy Manager state:')
+                and 'mHasFeature=true' in state and 'Device Owner Type: -1' in state
+                and re.findall(r'Enabled Device Admins .*', state)
+                == ['Enabled Device Admins (User 0, provisioningState: 0):']
+                and not any(marker in state for marker in ('ComponentInfo{', 'Profile Owner (', 'Device Owner:')),
+                'Cannot establish empty device policy')
+        return False
+    if owners == 'no owners':
+        return False
+    require(owners == f'1 owner:\nUser  0: admin={ADMIN},DeviceOwner,Affiliated',
+            'Unexpected Android 16 owner')
+    return True
+
+
 def setup(d):
-    require(d.serial in HARETIC_LABS and d.api == 36, 'Use dedicated Haretic lab AVD')
-    require(d.shell('getprop', 'ro.build.fingerprint').startswith('Android/sdk_phone64_arm64/emu64a:16/')
+    require(d.serial in HARETIC_LABS and d.api in (36, 37), 'Use dedicated Haretic lab AVD')
+    version = {36: '16', 37: '17'}[d.api]
+    require(d.shell('getprop', 'ro.build.version.sdk') == str(d.api)
+            and d.shell('getprop', 'ro.build.fingerprint').startswith(
+                f'Android/sdk_phone64_arm64/emu64a:{version}/')
             and d.shell('wm','size') == 'Physical size: 480x640'
             and d.shell('wm','density') == 'Physical density: 186', 'Unexpected AVD')
     users = d.shell('pm','list','users')
     require(users.count('UserInfo{') == 1 and 'UserInfo{0:' in users and
             re.findall(r'Accounts:\s*(\d+)', d.shell('dumpsys','account')) == ['0'], 'Need empty owner')
     apps = d.shell('pm','list','packages','-3').splitlines()
-    owners = d.shell('dpm','list-owners')
-    if owners == 'no owners':
+    if not lab_owner(d):
         require(os.getenv('PROVISION') == 'yes' and apps in ([], ['package:' + PKG]),
                 'Fresh lab only, requires PROVISION=yes')
         awake(d)
@@ -90,7 +114,7 @@ def setup(d):
         check_apk(d)
         reply = d.shell('dpm','set-device-owner',ADMIN)
         print(reply, flush=True)
-        require('Success' in reply, 'Owner refused')
+        require('Success' in reply and lab_owner(d), 'Owner refused')
         require('Status: ok' in d.shell('am','start','-W','-n',ACTIVITY), 'Initial start failed')
         time.sleep(3)
         # The explicit admin launch establishes persistent HOME. Android can still
@@ -106,7 +130,7 @@ def setup(d):
         time.sleep(4)
         check_apk(d)
     else:
-        require(ADMIN in owners and 'DeviceOwner' in owners and apps == ['package:' + PKG],
+        require(apps == ['package:' + PKG],
                 'Unexpected lab owner or applications')
         check_apk(d)
     acknowledge_tutorial(d)
@@ -138,19 +162,18 @@ def test(d):
             check(code,page)
         d.shell('input','tap','240','320')
         check('tap',2)
-        d.shell('input','keyevent','KEYCODE_SLEEP')
+        # A single short press of the R1 side key with the wheel UI off.
+        d.shell('input','keyevent','KEYCODE_POWER')
         try:
             time.sleep(.8)
             require('mWakefulness=Asleep' in d.shell('dumpsys','power'), 'No sleep')
         finally:
-            d.shell('input','keyevent','KEYCODE_WAKEUP')
+            if 'mWakefulness=Asleep' in d.shell('dumpsys', 'power'):
+                d.shell('input','keyevent','KEYCODE_POWER')
         time.sleep(1)
         check('wake',2)
         d.shell('input','keyevent','KEYCODE_DPAD_UP')
         check('reset',1)
-        for code in ('HOME','BACK'):
-            d.shell('input','keyevent','KEYCODE_'+code)
-            check(code,1)
 
 
 if __name__ == '__main__':

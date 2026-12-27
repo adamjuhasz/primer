@@ -57,3 +57,39 @@ class GuardTests(unittest.TestCase):
             d.marker.symlink_to(descriptor)
             with self.assertRaises(RuntimeError):
                 d.local_profile()
+
+    def test_android17_target_repair_is_narrow(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from unittest.mock import patch
+        with TemporaryDirectory() as tmp, patch('guard.AVDS', Path(tmp).resolve()):
+            device = Device('emulator-5598')
+            self.assertEqual(device.api, 37)
+            device.path.mkdir()
+            config = device.path / 'config.ini'
+            image = 'image.sysdir.1=system-images/android-37.0/default/arm64-v8a/\n'
+            config.write_text(image)
+            descriptor = device.path.with_suffix('.ini')
+            prefix = f'path={device.path}\n'
+            old = prefix + 'target=android-0\n'
+            descriptor.write_text(old)
+            device.marker.write_text('emulator-5596')
+            with self.assertRaises(RuntimeError):
+                device.prepare_android17()
+            device.marker.write_text(device.serial)
+            for bad in [image.replace('37.0', '36'), image * 2, image + 'image.sysdir.2=other']:
+                config.write_text(bad)
+                with self.assertRaises(RuntimeError):
+                    device.prepare_android17()
+                self.assertEqual(descriptor.read_text(), old)
+            config.write_text(image)
+            for bad in [prefix, prefix + 'target=android-36', old + 'target =android-0']:
+                descriptor.write_text(bad)
+                with self.assertRaises(RuntimeError):
+                    device.prepare_android17()
+                self.assertEqual(descriptor.read_text(), bad)
+            descriptor.write_text(old)
+            device.prepare_android17()
+            config.write_text(image.replace('=', ' = '))
+            device.prepare_android17()
+            self.assertEqual(descriptor.read_text(), prefix + 'target=android-37\n')
