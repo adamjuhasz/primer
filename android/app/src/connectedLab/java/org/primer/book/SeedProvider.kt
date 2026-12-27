@@ -9,9 +9,11 @@ import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
 import android.system.StructPollfd
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Supervised build only. A write-once shell pipe, no file path or credential readback. */
+/** Supervised shell only. No credential readback or arbitrary file paths. */
 class SeedProvider : ContentProvider() {
     private val receiving = AtomicBoolean()
     private val app get() = requireNotNull(context).applicationContext as ConnectedApplication
@@ -24,6 +26,16 @@ class SeedProvider : ContentProvider() {
     }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        if (mode == "r") {
+            val name = requireNotNull(uri.lastPathSegment)
+            checkCaller(uri, "inferences/$name")
+            check(name.matches(Regex("[0-5]-(raw|page)")))
+            val dir = app.noBackupFilesDir.toPath().resolve("maple-star-v1")
+            val image = dir.resolve(name)
+            check(Files.isDirectory(dir, NOFOLLOW_LINKS)) { "Archive unavailable" }
+            check(Files.isRegularFile(image, NOFOLLOW_LINKS)) { "Image unavailable" }
+            return ParcelFileDescriptor.open(image.toFile(), ParcelFileDescriptor.MODE_READ_ONLY)
+        }
         checkCaller(uri, "maple-credential")
         check(mode == "w" && !app.noBackupFilesDir.resolve("router.bin").exists())
         check(receiving.compareAndSet(false, true))
@@ -58,6 +70,12 @@ class SeedProvider : ContentProvider() {
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
                        selectionArgs: Array<out String>?, sortOrder: String?): MatrixCursor {
+        if (uri.lastPathSegment == "inferences") {
+            checkCaller(uri, "inferences")
+            return MatrixCursor(arrayOf("inference")).apply {
+                app.inferences().forEach { addRow(arrayOf(it)) }
+            }
+        }
         if (uri.lastPathSegment == "timing") {
             checkCaller(uri, "timing")
             return MatrixCursor(arrayOf("timing")).apply { addRow(arrayOf(app.timing())) }

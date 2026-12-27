@@ -1,0 +1,157 @@
+package org.primer.illustrations
+
+import com.google.gson.JsonArray
+import com.google.gson.JsonNull
+import com.google.gson.JsonObject
+import java.io.File
+import java.security.MessageDigest
+import java.util.Base64
+
+/** One record per exclusive billing slot. No HTTP headers, exception messages or raw envelopes. */
+internal class InferenceLog(
+    private val dir: File, private val index: Int, private val part: String,
+    reserved: Int, quote: Int?
+) {
+    companion object {
+        private const val LIMIT = 24 * 1024
+        private val stages = listOf("plan", "draw", "inspect")
+        private fun slot(dir: File, index: Int, part: String) = File(dir, "$index-inference-$part.json")
+
+        fun rows(dir: File) = buildList {
+            for (index in 0 until PAGE_LIMIT) for (part in stages) {
+                val file = slot(dir, index, part)
+                if (file.isFile) {
+                    val record = try {
+                        file.inputStream().use { bounded(it, LIMIT) }.json()
+                    } catch (_: Exception) {
+                        JsonObject().apply {
+                            addProperty("page", index + 1)
+                            addProperty("stage", part)
+                            addProperty("outcome", "unreadable")
+                        }
+                    }
+                    add(record.toString())
+                }
+            }
+        }
+    }
+
+    private val row = JsonObject().apply {
+        addProperty("page", index + 1)
+        addProperty("stage", part)
+        addProperty("reservedMicrosUsd", reserved)
+        if (quote != null) addProperty("quoteMicrosUsd", quote)
+        add("priceUsd", JsonNull.INSTANCE)
+        add("latencyUs", JsonNull.INSTANCE)
+        add("result", JsonNull.INSTANCE)
+    }
+    private var phase = "request"
+    private var started = false
+
+    private fun save(outcome: String) {
+        row.addProperty("outcome", outcome)
+        val bytes = row.toString().toByteArray()
+        require(bytes.size <= LIMIT)
+        slot(dir, index, part).writeSafely(bytes)
+    }
+
+    // Copy text in order, replacing each inline JPEG with its immutable private archive name.
+    fun start(body: JsonObject) {
+        check(!started && index in 0 until PAGE_LIMIT && part in stages)
+        row.addProperty("model", body["model"].asString)
+        row.addProperty("route", body["provider"].asJsonObject["only"].asJsonArray.single().asString)
+        if (part == "draw") {
+            row.addProperty("prompt", body["prompt"].asString)
+            if (body.has("input_references")) row.addProperty("reference", "${index - 1}-page")
+        } else {
+            val messages = JsonArray()
+            for (item in body["messages"].asJsonArray) {
+                val message = item.asJsonObject
+                val content = message["content"]
+                messages.add(JsonObject().apply {
+                    addProperty("role", message["role"].asString)
+                    if (content.isJsonPrimitive) addProperty("content", content.asString)
+                    else add("content", JsonArray().apply {
+                        val parts = content.asJsonArray
+                        for ((i, entry) in parts.withIndex()) {
+                            val chunk = entry.asJsonObject
+                            if (chunk.has("text")) add(chunk["text"].asString)
+                            else add(JsonObject().apply {
+                                addProperty("image", if (i == parts.size() - 1) "$index-page" else "0-page")
+                            })
+                        }
+                    })
+                })
+            }
+            row.add("prompt", messages)
+        }
+        row.addProperty("startedAtEpochMs", System.currentTimeMillis())
+        save("started")
+        started = true
+        phase = "transport"
+    }
+
+    fun elapsed(ns: Long) {
+        row.addProperty("latencyUs", ns / 1000)
+    }
+
+    fun checking(name: String) { phase = name }
+
+    // Capture visible model output before validation, including an unusable caption.
+    fun received(response: JsonObject, key: String) {
+        phase = "response"
+        val usage = response["usage"]?.takeIf { it.isJsonObject }?.asJsonObject
+        val cost = usage?.get("cost")?.takeIf { it.isJsonPrimitive }?.asJsonPrimitive
+        if (cost != null && cost.isNumber && cost.asString.length <= 24) {
+            val amount = cost.asString.toBigDecimalOrNull()
+            if (amount != null && amount.scale() in 0..16 && amount.signum() >= 0)
+                row.addProperty("priceUsd", amount)
+        }
+        if (part == "draw") return
+        val choice = response["choices"]?.takeIf { it.isJsonArray }?.asJsonArray
+            ?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject ?: return
+        val finish = choice["finish_reason"]?.takeIf { it.isJsonPrimitive }?.asString
+        if (finish in setOf("stop", "length", "content_filter", "tool_calls", "error"))
+            row.addProperty("finishReason", finish)
+        val message = choice["message"]?.takeIf { it.isJsonObject }?.asJsonObject ?: return
+        val text = message["content"]?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+        if (text != null) {
+            val safe = if (text.contains(key) || text.contains("sk-or-", true) || text.contains("Bearer ", true))
+                "[redacted]" else text
+            row.addProperty("result", safe.take(2048))
+            if (safe.length > 2048) row.addProperty("truncated", true)
+        }
+    }
+
+    fun image(bytes: ByteArray) {
+        row.add("result", JsonObject().apply {
+            addProperty("image", "$index-raw")
+            addProperty("bytes", bytes.size)
+            addProperty("sha256Base64", Base64.getEncoder().encodeToString(
+                MessageDigest.getInstance("SHA-256").digest(bytes)))
+        })
+    }
+
+    fun finish(cost: Int?, error: Exception?) {
+        if (!started) return
+        if (cost != null) row.addProperty("accountedMicrosUsd", cost)
+        if (error is CatalogUnavailable) row.addProperty("httpStatus", error.status)
+        // A diagnostic write failure can leave "started". Never change billing or retry the POST.
+        try { save(if (error == null) "complete" else "failed-$phase") }
+        catch (_: Exception) { /* the billing journal remains authoritative */ }
+    }
+}
+
+/** Measure just the transport, leaving serialization, validation and journal I/O outside it. */
+internal fun infer(
+    transport: (String, ByteArray?, String?) -> ByteArray,
+    path: String, payload: JsonObject, key: String, log: InferenceLog?
+): JsonObject {
+    val body = payload.toString().toByteArray()
+    log?.start(payload)
+    val start = System.nanoTime()
+    val bytes = try { transport(path, body, key) }
+        finally { log?.elapsed(System.nanoTime() - start) }
+    log?.checking("json")
+    return bytes.json().also { log?.received(it, key) }
+}

@@ -133,3 +133,11 @@ The original planner selected three IDs. The owner requested a short description
 The owner deferred object identification. This supersedes the combined inspection and labeling decision. Request only four screening flags before publication, remove the hit test, bubbles and 950 ms cached-page delay, and ignore legacy annotations after archive digest validation. No background labeling job. Retain safety withholding, the previous image reference, one active request and the two-second tap cooldown.
 
 Measure the latest submitted turn in memory in connectedLab. Use a monotonic clock, bounded stage names, a page-specific frame callback and a privileged read-only query. Do not persist traces, touch locations or provider payloads in diagnostics. Mark HTTP body write, status and read separately so network waits can be distinguished from Android work. Count failed attempts separately from recovery. See [device timings](HARDWARE_SESSION.md).
+
+## 2026-12-27 UTC · Private inference diagnostics
+
+The owner wants prompt, output, price and latency for every model call. A page-five caption failed validation and the timing trace alone could not explain why. Record visible output before validation so a rejected reply can be distinguished from an HTTP failure. Store bounded, atomic records beside the private archive in connectedLab. Do this on the existing worker. The prior in-memory frame timings remain separate.
+
+Each paid slot has one record, with a started marker before transmission and a final state after the response or exception. A slot cannot be repurchased on the basis of diagnostics. Retain the independent spending journal for enforcement. A price supplied by the provider, a quote, a reservation and local rounding have different meanings. Missing prices remain unknown.
+
+Keep prompt text, reference names and the validated image bytes in the existing archive without duplicating Base64 data. Only the authorized shell can retrieve the records or the fixed set of archive images. No reader UI, logcat stream, cloud analytics, secrets, hidden reasoning or backfilled guesses. Limit visible replies and redact credential echoes. The trial's finite slot count bounds total storage. See [inference history](R1_BOOK.md#inference-history).

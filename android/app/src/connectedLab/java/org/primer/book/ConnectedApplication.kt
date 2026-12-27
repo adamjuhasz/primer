@@ -52,6 +52,7 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
         runCatching { cache.status() }.getOrDefault("cache=invalid")
 
     fun details() = runCatching { cache.details() }.getOrDefault("invalid")
+    fun inferences() = cache.inferences()
 
     fun provision(value: String) {
         check(lockedAndAwake() && !vault.saved() && !noBackupFilesDir.resolve("charges").exists())

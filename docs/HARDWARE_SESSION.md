@@ -211,3 +211,11 @@ The first tap for page five stopped in the writing stage after 1,303.336 ms. Sta
 FLUX accounted for 7,192.321 ms. The HTTP wait includes transport, queueing and service work. No server-side breakdown is available. No object labels were requested or displayed. The two attempts took 9,499.765 ms of app time combined, excluding time between taps. This is one fallback turn, so it cannot establish an average or a speedup over page four.
 
 PASS on resumed page five. Checked the 480×640 capture and the archive status, 5/6 pages, no pending charge, USD 0.043636 conservatively recorded. One page left for the owner. Private evidence under .local/r1-session/ includes timing-install.log, timing-turn.log, timing-resume.log and maple-5.png.
+
+## 2026-12-27 UTC · Inference history and archived image access
+
+REAL_R1 · Same verified Haretic 20261222 device, transport 115, user 0. Saved prior APK 963e4692… in .local/r1-session/before-inference.apk. Used the supervised signed in-place update procedure twice with temporary test admin removal, owner restoration, Home and foreground checks. The first build 5b79e108… returned an empty history as expected but refused the existing fifth page. The stack trace mapped to its canonical path equality and file check. Replaced that check with no-follow directory and file checks under the private book root, retaining the shell UID, DUMP permission, exact URI, read-only mode and fixed names.
+
+Final installed SHA-256 d1c1cd1e136cca904129725f7f1a1117678c8b693b40b66b9df3634cee6e4aa7. PASS for the authorized query, which correctly returned no historical records. Decoded both fifth-page responses in memory, 89,680 bytes at 480×640 for 4-page and 374,441 bytes at 672×880 for 4-raw. Access failed as intended for 4-scene, 6-raw and 4-page.extra. Verified owner, LOCKED, BookActivity, five pages, zero pending reservations and USD 0.043636 unchanged before and after the reads. No firmware or key changes. No live inference. The sixth turn remains available.
+
+Private logs in .local/r1-session/ include inference-install.log, inference-check.log, inference-path-install.log and inference-path-check.log. New record contents and failure paths were exercised with host fakes only.

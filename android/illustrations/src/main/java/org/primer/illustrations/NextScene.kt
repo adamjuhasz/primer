@@ -47,7 +47,7 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
             "Keep it safe and playful. No people, dialogue, instructions, lettering or explanation."
     }
 
-    internal fun plan(key: String, previous: List<String>): ScenePlan {
+    internal fun plan(key: String, previous: List<String>, log: InferenceLog? = null): ScenePlan {
         require(previous.isNotEmpty() && previous.all { isGenerated(it) })
         val recent = previous.takeLast(3)
         val payload = JsonObject().apply {
@@ -67,16 +67,22 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
                 add(JsonObject().apply { addProperty("role", "user"); addProperty("content", recent.joinToString("\n")) })
             })
         }
-        val result = transport("/chat/completions", payload.toString().toByteArray(), key).json()
+        val result = infer(transport, "/chat/completions", payload, key, log)
         require(result["model"].asString == VISION_MODEL && result["provider"].asString == "DeepInfra")
         val choice = result["choices"].asJsonArray.single().asJsonObject
+        log?.checking("finish")
         require(choice["finish_reason"].asString == "stop")
+        log?.checking("message")
         val msg = choice["message"].asJsonObject
         require(listOf("refusal", "tool_calls", "function_call").all { msg[it]?.isJsonNull != false })
         val text = msg["content"].asJsonPrimitive
         require(text.isString && text.asString.length in 1..256)
         val scene = text.asString.trim().removeSuffix(".").replace('’', '\'')
-        require(validCaption(scene) && previous.none { it.equals(scene, ignoreCase = true) })
+        log?.checking("caption")
+        require(validCaption(scene))
+        log?.checking("repeat")
+        require(previous.none { it.equals(scene, ignoreCase = true) })
+        log?.checking("usage")
         val usage = result["usage"].asJsonObject
         require(usage["is_byok"]?.asBoolean != true)
         val cost = usage["cost"].asJsonPrimitive

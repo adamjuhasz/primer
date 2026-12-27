@@ -26,6 +26,7 @@ class MapleBookTest {
     private val calls = mutableListOf<String>()
     private val prompts = mutableListOf<String>()
     private var timeout = ""
+    private var badPlan: String? = null
     private var drawCost = "0.008"
 
     private fun paid(stage: String, key: String?) {
@@ -44,7 +45,7 @@ class MapleBookTest {
         val history = requireNotNull(bytes).json()["messages"].asJsonArray.last().asJsonObject["content"].asString
         assertEquals(minOf(n, 3), history.lines().size)
         if (n == 1) assertEquals(SEED, history)
-        answer("Maple ${actions[n]} a tiny golden star beneath a curling fern.", "0.000041").toByteArray()
+        badPlan?.toByteArray() ?: answer("Maple ${actions[n]} a tiny golden star beneath a curling fern.", "0.000041").toByteArray()
     }
 
     private val router = Router { path, bytes, key ->
@@ -197,5 +198,112 @@ class MapleBookTest {
         assertArrayEquals(images[0], reopened.page(0))
         fails { reopened.next() }
         assertEquals(before, calls)
+    }
+
+    @Test fun persistentInferenceRowsCaptureEveryPaidCallAndReferenceRatherThanCopyImages() {
+        val book = open()
+        repeat(6) { book.next() }
+        val rows = open().inferences()
+        assertEquals(17, rows.size)
+        val records = rows.map { it.toByteArray().json() }
+        assertEquals(calls, records.map { it["stage"].asString })
+        for ((i, record) in records.withIndex()) {
+            assertEquals("complete", record["outcome"].asString)
+            assertTrue(record["latencyUs"].asLong >= 0)
+            assertTrue(record["startedAtEpochMs"].asLong > 0)
+            assertFalse(rows[i].contains("fake"))
+            assertFalse(rows[i].contains("base64,"))
+            assertFalse(rows[i].contains("Authorization"))
+        }
+        val plan = records[2]
+        assertEquals(2, plan["page"].asInt)
+        assertEquals(VISION_MODEL, plan["model"].asString)
+        assertTrue(plan["prompt"].asJsonArray.first().asJsonObject["content"].asString.contains("8 to 14"))
+        assertEquals(SEED, plan["prompt"].asJsonArray.last().asJsonObject["content"].asString)
+        assertEquals("Maple carries a tiny golden star beneath a curling fern.", plan["result"].asString)
+        assertEquals(41, plan["accountedMicrosUsd"].asInt)
+        val draw = records[3]
+        assertEquals(prompts[1], draw["prompt"].asString)
+        assertEquals("0-page", draw["reference"].asString)
+        assertEquals(8000, draw["quoteMicrosUsd"].asInt)
+        assertEquals("0.008", draw["priceUsd"].asString)
+        val image = draw["result"].asJsonObject
+        assertEquals("1-raw", image["image"].asString)
+        assertEquals(images[1].size, image["bytes"].asInt)
+        assertArrayEquals(java.security.MessageDigest.getInstance("SHA-256").digest(images[1]),
+            Base64.getDecoder().decode(image["sha256Base64"].asString))
+        val check = records[4]
+        val parts = check["prompt"].asJsonArray.single().asJsonObject["content"].asJsonArray
+        assertEquals(listOf("0-page","1-page"), parts.filter { it.isJsonObject }.map { it.asJsonObject["image"].asString })
+        assertEquals(good.encode(), check["result"].asString)
+        assertEquals("0.00008105".toBigDecimal(), check["priceUsd"].asBigDecimal)
+        assertEquals(82, check["accountedMicrosUsd"].asInt)
+    }
+
+    @Test fun rejectedReplyKeepsVisibleTextAndExactReportedCostAcrossLocalRecovery() {
+        open().next()
+        badPlan = answer("Unexpected caption.", "0.0000351")
+        fails { open().next() }
+        val rejected = open().inferences().last()
+        val record = rejected.toByteArray().json()
+        assertEquals("failed-caption", record["outcome"].asString)
+        assertEquals("stop", record["finishReason"].asString)
+        assertEquals("Unexpected caption.", record["result"].asString)
+        assertEquals("0.0000351".toBigDecimal(), record["priceUsd"].asBigDecimal)
+        assertEquals(1500, record["reservedMicrosUsd"].asInt)
+        assertFalse(record.has("accountedMicrosUsd"))
+        open().next()
+        assertEquals(rejected, open().inferences()[2])
+        assertEquals(5, open().inferences().size)
+    }
+
+    @Test fun transportFailureRecordsUnknownPriceAndNeverLogsExceptionText() {
+        timeout = "draw"
+        fails { open().next() }
+        val entry = open().inferences().single()
+        assertFalse(entry.contains("response lost"))
+        val row = entry.toByteArray().json()
+        assertTrue(row["priceUsd"].isJsonNull && row["result"].isJsonNull)
+        assertTrue(row["latencyUs"].asLong >= 0)
+        assertEquals("failed-transport", row["outcome"].asString)
+        assertEquals(8000, row["reservedMicrosUsd"].asInt)
+        fails { open().next() }
+        assertEquals(listOf(entry), open().inferences())
+    }
+
+    @Test fun echoOfKeyOrUnexpectedFieldsDoesNotLeakIntoDiagnostics() {
+        open().next()
+        badPlan = answer("repeated fake credential", "0.00003").dropLast(1) +
+            ""","hidden":"private-data"}"""
+        fails { open().next() }
+        val entry = open().inferences().last()
+        assertFalse(entry.contains("fake") || entry.contains("private-data"))
+        assertEquals("[redacted]", entry.toByteArray().json()["result"].asString)
+    }
+
+    @Test fun crashDuringCallLeavesStartedRecordAndBlocksRepurchase() {
+        class ProcessDeath : Error()
+        val book = open()
+        review = {
+            val started = open().inferences().last().toByteArray().json()
+            assertEquals("started", started["outcome"].asString)
+            assertTrue(started["priceUsd"].isJsonNull && started["latencyUs"].isJsonNull)
+            throw ProcessDeath()
+        }
+        assertThrows(ProcessDeath::class.java) { book.next() }
+        val reopened = open()
+        assertEquals("started", reopened.inferences().last().toByteArray().json()["outcome"].asString)
+        fails { reopened.next() }
+        assertEquals(listOf("draw", "inspect"), calls)
+    }
+
+    @Test fun corruptDiagnosticDoesNotHideOtherRowsOrChangeBilling() {
+        open().next()
+        val status = open().status()
+        val last = open().inferences().last()
+        File(temp.root, "maple-star-v1/0-inference-draw.json").writeText("malformed")
+        assertEquals("unreadable", open().inferences().first().toByteArray().json()["outcome"].asString)
+        assertEquals(last, open().inferences().last())
+        assertEquals(status, open().status())
     }
 }

@@ -40,6 +40,7 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
     val count get() = pages.size
     val limit get() = PAGE_LIMIT
     fun page(n: Int): ByteArray = pages[n].image.copyOf()
+    fun inferences() = InferenceLog.rows(dir)
     fun details() = pages.mapIndexed { index, page -> "${index + 1}=${page.scene}" }.joinToString(" | ")
 
     private fun load(n: Int): Page? {
@@ -98,7 +99,7 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         return "pages=$count/$limit pending=$pending spendMicros=$spend"
     }
 
-    private fun paid(n: Int, part: String, ready: () -> Boolean, call: () -> Int) {
+    private fun paid(n: Int, part: String, ready: () -> Boolean, quote: Int? = null, call: (InferenceLog) -> Int) {
         val (spent, pending) = ledger()
         val max = stages.getValue(part)
         check(n in 0 until PAGE_LIMIT && !pending && spent + max <= 100_000 && ready())
@@ -106,11 +107,20 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         check(charge.createNewFile())
         charge.writeSafely("pending".toByteArray())
         storage.syncDirectory()
-        val cost = call()
-        require(cost in 0..max)
-        storage.syncDirectory()
-        charge.writeSafely("done $cost".toByteArray())
-        storage.syncDirectory()
+        val log = InferenceLog(dir, n, part, max, quote)
+        val cost = try {
+            val amount = call(log)
+            log.checking("receipt")
+            require(amount in 0..max)
+            storage.syncDirectory()
+            charge.writeSafely("done $amount".toByteArray())
+            storage.syncDirectory()
+            amount
+        } catch (e: Exception) {
+            log.finish(null, e)
+            throw e
+        }
+        log.finish(cost, null)
     }
 
     /** Worker only. Exactly one page per call, no generation from read, wake or restart. */
@@ -127,8 +137,9 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
             if (n == 0) sceneFile.writeSafely(SEED.toByteArray())
             else {
                 progress("writing")
-                paid(n, "plan", ready) {
-                    val plan = writer.plan(key(), pages.map { it.scene })
+                paid(n, "plan", ready) { log ->
+                    val plan = writer.plan(key(), pages.map { it.scene }, log)
+                    log.checking("archive")
                     sceneFile.writeSafely(plan.scene.toByteArray())
                     plan.micros
                 }
@@ -141,9 +152,12 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
             progress("pricing-image")
             val quote = router.quote()
             progress("drawing")
-            paid(n, "draw", ready) {
-                val receipt = router.draw(key(), scene, pages.lastOrNull()?.verdict?.correction, pages.lastOrNull()?.image)
+            paid(n, "draw", ready, quote) { log ->
+                val receipt = router.draw(key(), scene, pages.lastOrNull()?.verdict?.correction, pages.lastOrNull()?.image, log)
+                log.checking("archive")
                 raw.writeSafely(receipt.image)
+                log.image(receipt.image)
+                log.checking("quote")
                 val cost = receipt.cost?.toBigDecimal()?.movePointRight(6)
                     ?.setScale(0, RoundingMode.CEILING)?.intValueExact() ?: quote
                 require(cost in 0..quote)
@@ -159,8 +173,9 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         val jpeg = page.read(Book.MAX_PAGE)
         validate(jpeg)
         progress("screening")
-        paid(n, "inspect", ready) {
-            val review = vision.inspect(key(), n, jpeg, anchor, scene)
+        paid(n, "inspect", ready) { log ->
+            val review = vision.inspect(key(), n, jpeg, anchor, scene, log)
+            log.checking("archive")
             val json = review.verdict.encode()
             val proof = digest("$n|$scene|$json", jpeg)
             file(n, "review").writeSafely("$proof\n$json".toByteArray())

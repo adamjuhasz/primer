@@ -128,9 +128,9 @@ class Router(private val transport: (String, ByteArray?, String?) -> ByteArray =
             .intValueExact().also { require(it in 1..8_000) }
     }
 
-    internal fun draw(key: String, scene: String, hint: Refinement?, reference: ByteArray?): Receipt {
+    internal fun draw(key: String, scene: String, hint: Refinement?, reference: ByteArray?, log: InferenceLog? = null): Receipt {
         val prompt = maplePrompt(scene) + hint?.suffix.orEmpty()
-        return submit(key, prompt, reference) { it }
+        return submit(key, prompt, reference, { it }, log)
     }
 
     fun generate(key: String, prompt: String, normalize: (ByteArray) -> ByteArray): Receipt {
@@ -139,7 +139,7 @@ class Router(private val transport: (String, ByteArray?, String?) -> ByteArray =
         return submit(key, prompt, null, normalize)
     }
 
-    private fun submit(key: String, prompt: String, reference: ByteArray?, normalize: (ByteArray) -> ByteArray): Receipt {
+    private fun submit(key: String, prompt: String, reference: ByteArray?, normalize: (ByteArray) -> ByteArray, log: InferenceLog? = null): Receipt {
         val body = JsonObject().apply {
             addProperty("model", MODEL)
             if (reference == null) {
@@ -166,13 +166,15 @@ class Router(private val transport: (String, ByteArray?, String?) -> ByteArray =
                 addProperty("data_collection", "deny")
             })
         }
-        val result = transport("/images", body.toString().toByteArray(), key).json()
+        val result = infer(transport, "/images", body, key, log)
+        log?.checking("image")
         val item = result.getAsJsonArray("data").single().asJsonObject
         require(!item.has("url") && item["b64_json"].asJsonPrimitive.isString)
         val encoded = item["b64_json"].asString
         require(encoded.length in 4..((MAX_IMAGE + 2) / 3 * 4))
         val raw = Base64.getDecoder().decode(encoded)
         require(raw.size <= MAX_IMAGE && Base64.getEncoder().encodeToString(raw) == encoded)
+        log?.checking("usage")
         val cost = result["usage"]?.asJsonObject?.get("cost")?.let {
             require(it.isJsonPrimitive && it.asJsonPrimitive.isNumber)
             it.asString

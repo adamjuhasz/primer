@@ -70,7 +70,7 @@ class Vision(private val transport: (String, ByteArray?, String?) -> ByteArray =
     }
 
     internal fun inspect(key: String, index: Int, candidate: ByteArray, reference: ByteArray?,
-                         scene: String = SEED): Review {
+                         scene: String = SEED, log: InferenceLog? = null): Review {
         require(index in 0 until PAGE_LIMIT)
         val content = JsonArray()
         fun description(text: String) = content.add(JsonObject().apply {
@@ -115,7 +115,7 @@ class Vision(private val transport: (String, ByteArray?, String?) -> ByteArray =
                 add(JsonObject().apply { addProperty("role", "user"); add("content", content) })
             })
         }
-        val result = transport("/chat/completions", payload.toString().toByteArray(), key).json()
+        val result = infer(transport, "/chat/completions", payload, key, log)
         require(result["model"].asString == VISION_MODEL && result["provider"].asString == "DeepInfra")
         val choice = result["choices"].asJsonArray.single().asJsonObject
         require(choice["finish_reason"].asString == "stop")
@@ -123,12 +123,14 @@ class Vision(private val transport: (String, ByteArray?, String?) -> ByteArray =
         require(listOf("refusal","tool_calls","function_call").all { msg[it]?.isJsonNull != false })
         val text = msg["content"].asJsonPrimitive
         require(text.isString)
+        log?.checking("usage")
         val usage = result["usage"].asJsonObject
         require(usage["is_byok"]?.asBoolean != true)
         val cost = usage["cost"].asJsonPrimitive
         require(cost.isNumber && cost.asString.length <= 24)
         val usd = cost.asBigDecimal
         require(usd.scale() in 0..16 && usd.signum() >= 0 && usd <= "0.0015".toBigDecimal())
+        log?.checking("verdict")
         return Review(Verdict.parse(text.asString), usd.movePointRight(6).setScale(0, RoundingMode.CEILING).intValueExact())
     }
 }
