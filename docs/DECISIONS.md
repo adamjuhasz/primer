@@ -189,3 +189,8 @@ The owner removed the USD 10 allowance. Remove cumulative and per-call threshold
 
 - A connected reader tap requests a fresh continuation from the visible page. The wheel follows parent links backward and the newest committed child forward. Keep previous futures as immutable archive entries for diagnostics. Preserve stable slot numbers for saved positions, artwork, usage and inference logs. Older linear pages imply the previous slot. A branch records its parent before charging and binds it to the image digest. Never reuse an interrupted plan or draw under another parent.
 - Follow at most five ancestor scenes for the writer and reference only the tapped JPEG for Klein. Publish the navigation index after the new image commits. The previous branch stays usable while drawing or if the turn fails. Keep the two-second cooldown, single worker and focus checks.
+
+## 2026-12-27 UTC · Preserve the successful build
+
+- Retain the exact checkout, Git objects, compiler outputs, build scripts, original appliance inputs, build logs and resolution manifest in one timestamp-preserving archive. Split the compressed stream into 1 GiB objects so a failed transfer need only repeat the missing parts. Exclude host SSH credentials and the machine swap file. Restore under /work on a matching isolated Linux builder. Keep the target-files ZIP independently on the Mac. A successful compilation alone does not qualify the image for installation.
+- Leave stock wheel_ui off. The stock triple mapping couples the side button to SystemUI taskbar access on double press. Prefer forwarding completed presses directly from the focused reader policy in a subsequent integrated platform build.
