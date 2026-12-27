@@ -67,3 +67,7 @@ Use the removable stockLab Android test owner as a hardware integration build. T
 ## 2026-12-27 UTC · Wake-only side button
 
 Use Android's global power_button_short_press=0 on this enrolled R1. The active wheel_ui=0 routes single presses through Android's standard policy. The setting changes the awake press while retaining one-press wake, idle sleep and long-press power options. The previous override was absent. For an authorized rollback on the verified unit, delete only the global power_button_short_press override, then verify the effective policy.
+
+## 2026-12-27 UTC · Rapid power presses
+
+The owner chose to turn off the five-press SOS shortcut for user 0, including outside Primer. Keep the emergency app installed, leave the long-press power menu intact and do not allowlist additional apps. The [Haretic gesture handler](https://github.com/haretic/android_frameworks_base/blob/deae936a3562542ec9cdba9b676e2d9b4d480539/services/core/java/com/android/server/GestureLauncherService.java#L531-L536) watches the secure setting. Avoid live SOS tests. To restore the prior system default after authorization, delete only the user 0 secure emergency_gesture_enabled override. Verify this preference again after OS updates.
