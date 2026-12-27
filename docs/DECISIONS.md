@@ -63,3 +63,7 @@ The observed installation already used the upstream Haretic nightly. Keep that i
 ## 2026-12-27 UTC · R1 supervised enrollment
 
 Use the removable stockLab Android test owner as a hardware integration build. The exact APK and content match the API 37 control. Retain authorized USB debugging for adult maintenance during this phase. Replacing the OS again is unnecessary for the first real-device test. The R1 exposed a keyguard focus issue absent from the AOSP control. Skip the unsecured swipe screen on this dedicated device, after checking it has no credential. Do not remove credentials or change the screen timeout. Keep the deployment blocked for children pending qualified signing, approved books, maintenance, containment, failure recovery and hardware tests.
+
+## 2026-12-27 UTC · Wake-only side button
+
+Use Android's global power_button_short_press=0 on this enrolled R1. The active wheel_ui=0 routes single presses through Android's standard policy. The setting changes the awake press while retaining one-press wake, idle sleep and long-press power options. The previous override was absent. For an authorized rollback on the verified unit, delete only the global power_button_short_press override, then verify the effective policy.
