@@ -35,91 +35,144 @@ private fun hash(index: Int, data: ByteArray): String {
     return Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest(data))
 }
 
-data class Page(val data: ByteArray, val id: String)
 data class Receipt(val image: ByteArray, val cost: String?)
 
-/** Serialized on the process-wide adult editor worker. Published pages survive rejection of new drafts. */
-class Book(private val root: File) {
-    private fun slot(index: Int, draft: Boolean): File {
+/** Input comes from normalize(), which fully decodes and re-encodes the original.
+ * Check baseline JPEG framing and dimensions again before storing or serving it. */
+private fun validate(data: ByteArray) {
+    require(data.size in 32..Book.MAX_PAGE)
+    fun byte(i: Int) = data[i].toInt() and 255
+    fun word(i: Int) = byte(i) * 256 + byte(i + 1)
+    require(word(0) == 0xffd8 && word(data.size - 2) == 0xffd9)
+    var pos = 2
+    var frame = false
+    while (pos + 4 < data.size) {
+        val marker = word(pos)
+        val length = word(pos + 2)
+        require(length >= 2 && pos + 2 + length < data.size - 2)
+        when (marker) {
+            0xffc0 -> {
+                require(!frame && length == 17 && byte(pos + 4) == 8)
+                require(word(pos + 5) == 640 && word(pos + 7) == 480 && byte(pos + 9) == 3)
+                frame = true
+            }
+            0xffda -> {
+                require(frame && length == 12)
+                return
+            }
+            0xffdb, 0xffc4, 0xffdd, in 0xffe0..0xffef -> Unit
+            else -> error("Invalid JPEG")
+        }
+        pos += length + 2
+    }
+    error("Missing JPEG scan")
+}
+
+class Book(private val root: File, private val convert: (ByteArray) -> ByteArray = { it }) {
+    private fun source(index: Int) = File(root, "source-$index")
+    private fun page(index: Int) = File(root, "page-$index")
+    private fun charge(index: Int) = File(root, "charge-$index")
+
+    fun image(index: Int): ByteArray? {
         require(index in story.indices)
-        return File(root, "${if (draft) "draft" else "page"}-$index")
-    }
-
-    fun read(index: Int, draft: Boolean = false): Page? {
-        val file = slot(index, draft)
-        if (!file.exists()) return null
-        require(file.length() in 44L..(43L + MAX_PAGE))
-        val bytes = file.readBytes()
+        val file = page(index)
+        if (Files.notExists(file.toPath())) return null
+        val bytes = file.inputStream().use { bounded(it, MAX_PAGE + 43) }
+        require(bytes.size > 43)
         val data = bytes.copyOfRange(43, bytes.size)
-        val id = hash(index, data)
-        require(String(bytes, 0, 43, Charsets.US_ASCII) == id)
-        return Page(data, id)
+        require(String(bytes, 0, 43, Charsets.US_ASCII) == hash(index, data))
+        validate(data)
+        return data
     }
 
-    fun stage(index: Int, data: ByteArray) {
-        require(data.size in 1..MAX_PAGE)
-        slot(index, true).writeSafely(hash(index, data).toByteArray() + data)
+    private data class Charge(val micros: Int, val pending: Boolean)
+
+    private fun charges() = story.indices.mapNotNull { index ->
+        val file = charge(index)
+        if (Files.notExists(file.toPath())) return@mapNotNull null
+        val entry = file.inputStream().use { bounded(it, 32) }.decodeToString()
+        val match = requireNotNull(ENTRY.matchEntire(entry))
+        val micros = match.groupValues[2].toInt()
+        require(micros in 0..MAX_MICROS)
+        Charge(micros, match.groupValues[1] != "done" || !page(index).isFile)
     }
 
-    fun approve(index: Int, reviewedId: String) {
-        require(read(index, true)?.id == reviewedId)
-        Files.move(slot(index, true).toPath(), slot(index, false).toPath(), ATOMIC_MOVE)
+    fun status(): String {
+        val entries = charges()
+        val pages = story.indices.count { image(it) != null }
+        return "pages=$pages/${story.size} pending=${entries.any { it.pending }} spendMicros=${entries.sumOf { it.micros }}"
     }
 
-    fun reject(index: Int) = Files.deleteIfExists(slot(index, true).toPath())
-
-    fun ready() = story.indices.all { read(it) != null }
-
-    private val ledger get() = File(root, "charges")
-    fun entries(): List<String> {
-        if (!ledger.exists()) return emptyList()
-        require(ledger.length() in 1..16384)
-        return ledger.readLines().also { lines ->
-            require(lines.size <= 100 && lines.all { ENTRY.matches(it) })
+    private fun syncDirectory() {
+        if (System.getProperty("java.vm.name") == "Dalvik") {
+            val fd = android.system.Os.open(root.path, android.system.OsConstants.O_RDONLY, 0)
+            try { android.system.Os.fsync(fd) } finally { android.system.Os.close(fd) }
+        } else {
+            java.nio.channels.FileChannel.open(root.toPath()).use { it.force(true) }
         }
     }
-    fun pending() = entries().lastOrNull()?.endsWith("pending") == true
 
-    private fun record(lines: List<String>) = ledger.writeSafely(lines.joinToString("\n").toByteArray())
-
-    fun reconcile() {
-        check(pending())
-        record(entries().dropLast(1) + entries().last().replace("pending", "checked"))
+    // Preserve a valid paid response until the normalized JPEG is durably stored.
+    // A failed conversion is recoverable offline. An absent response never authorizes another POST.
+    private fun finishPage(index: Int, changed: () -> Unit) {
+        val journal = charge(index)
+        val data = source(index).inputStream().use { bounded(it, 8 * 1024 * 1024 + 4) }
+        require(data.size > 4)
+        val spent = java.nio.ByteBuffer.wrap(data).int
+        val reserved = journal.readText().substringAfter(' ').toInt()
+        require(spent in 0..reserved && reserved <= MAX_MICROS)
+        val jpeg = convert(data.copyOfRange(4, data.size))
+        validate(jpeg)
+        page(index).writeSafely(hash(index, jpeg).toByteArray() + jpeg)
+        syncDirectory()
+        journal.writeSafely("done $spent".toByteArray())
+        syncDirectory()
+        source(index).delete()
+        changed()
     }
 
-    fun generate(index: Int, quote: Int, send: (String) -> Receipt) {
-        require(quote in 1..MAX_MICROS)
-        val prompt = story[index].prompt
-        val history = entries()
-        check(!pending() && history.size < 100 && read(index, true) == null)
-        val prefix = "${System.currentTimeMillis()} ${index + 1} $quote "
-        record(history + (prefix + "pending"))
-        val receipt = send(prompt)
-        stage(index, receipt.image)
-        record(history + (prefix + (receipt.cost ?: "unknown")))
+    fun generateMissing(quote: () -> Int, send: (String) -> Receipt, changed: () -> Unit) {
+        // Earlier builds kept a shared journal. Never assume those requests were free.
+        check(Files.notExists(File(root, "charges").toPath()))
+        // The first deployed build received a response for page 0 but lost it during
+        // decoding. Its old-format reservation is spent in full. Never repeat it.
+        val lostOpening = charge(0).let {
+            it.length() == 13L && it.readText() == "pending 40000" && !page(0).exists()
+        }
+        for (index in story.indices) {
+            if (index == 0 && lostOpening) continue
+            val entries = charges()
+            if (source(index).isFile && charge(index).isFile) {
+                finishPage(index, changed)
+                continue
+            }
+            if (image(index) != null) continue
+            check(entries.drop(if (lostOpening) 1 else 0).none { it.pending })
+            val price = quote()
+            require(price in 1..MAX_MICROS && entries.sumOf { it.micros } + price <= 240_000)
+            // Exclusive creation prevents a second worker or restarted process buying this scene.
+            val journal = charge(index)
+            check(journal.createNewFile())
+            journal.writeSafely("reserved $price".toByteArray())
+            syncDirectory()
+            val receipt = send(story[index].prompt)
+            val spent = receipt.cost?.let {
+                require(COST.matches(it))
+                it.toBigDecimal().movePointRight(6).setScale(0, java.math.RoundingMode.CEILING).intValueExact()
+            } ?: price
+            require(spent in 0..price)
+            require(receipt.image.size in 1..8 * 1024 * 1024)
+            source(index).writeSafely(java.nio.ByteBuffer.allocate(4 + receipt.image.size)
+                .putInt(spent).put(receipt.image).array())
+            syncDirectory()
+            finishPage(index, changed)
+        }
     }
 
     companion object {
         const val MAX_PAGE = 512 * 1024
-        const val MAX_MICROS = 100_000
-        private val ENTRY = Regex("""[0-9]{1,19} [1-6] [0-9]{1,6} (pending|checked|unknown|[0-9]{1,4}(\.[0-9]{1,12})?)""")
+        const val MAX_MICROS = 40_000
+        private val ENTRY = Regex("""(pending|reserved|done) ([0-9]{1,5})""")
+        private val COST = Regex("""[0-9]{1,4}(\.[0-9]{1,12})?""")
     }
 }
-
-data class ApprovedBook(val digest: String, val pages: List<ByteArray>)
-
-/** Call off the main thread with Context.noBackupFilesDir. Never creates files or opens a key. */
-fun readApprovedBook(root: File): ApprovedBook? = snapshot(root) { it.decode() }
-
-internal fun snapshot(root: File, validate: (Page) -> Unit): ApprovedBook? = runCatching {
-    val book = Book(root)
-    val digest = MessageDigest.getInstance("SHA-256")
-    val pages = story.indices.map { index ->
-        val page = requireNotNull(book.read(index))
-        validate(page)
-        digest.update(page.id.toByteArray(Charsets.US_ASCII))
-        page.data
-    }
-    val version = digest.digest().joinToString("") { "%02x".format(it) }
-    ApprovedBook(version, pages)
-}.getOrNull()

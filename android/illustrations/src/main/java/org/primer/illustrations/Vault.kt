@@ -9,16 +9,11 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-internal class Vault(root: File) {
+class Vault(root: File) {
     private val file = File(root, "router.bin")
     private val alias = "primer-openrouter-v1"
     private fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     fun saved() = file.exists()
-
-    fun forget() {
-        store().deleteEntry(alias)
-        if (saved()) check(file.delete())
-    }
 
     private fun newKey(name: String = alias): SecretKey {
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
@@ -30,22 +25,6 @@ internal class Vault(root: File) {
                 .build()
         )
         return generator.generateKey()
-    }
-
-    /** Exercise this ROM's Keystore without opening or replacing any adult credential. */
-    fun checkStorage() {
-        val probe = "$alias-probe"
-        val test = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
-        try {
-            val encoder = Cipher.getInstance("AES/GCM/NoPadding")
-            encoder.init(Cipher.ENCRYPT_MODE, newKey(probe))
-            val ciphertext = encoder.doFinal(test)
-            val decoder = Cipher.getInstance("AES/GCM/NoPadding")
-            decoder.init(Cipher.DECRYPT_MODE, store().getKey(probe, null), GCMParameterSpec(128, encoder.iv))
-            check(decoder.doFinal(ciphertext).contentEquals(test))
-        } finally {
-            store().deleteEntry(probe)
-        }
     }
 
     fun save(value: String) {

@@ -17,17 +17,28 @@ private fun Bitmap.jpeg() = ByteArrayOutputStream().use {
     it.toByteArray()
 }
 
-fun normalize(bytes: ByteArray): ByteArray {
+fun normalize(bytes: ByteArray, progress: (String) -> Unit = {}): ByteArray {
+    require(bytes.size in 1..8 * 1024 * 1024)
+    progress("header")
     val source = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
     val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-        require(!info.isAnimated && info.mimeType in setOf("image/jpeg", "image/png"))
         val (w, h) = info.size.run { width to height }
-        require(w in 480..4096 && h in 640..4096 && w * h <= 8_000_000)
-        require(w.toDouble() / h in 0.5..1.5)
+        val type = when (info.mimeType) {
+            "image/jpeg" -> "jpeg"
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            "image/avif" -> "avif"
+            else -> "unknown"
+        }
+        progress("$type-${w}x$h")
+        require(!info.isAnimated && type != "unknown")
+        require(w in 320..4096 && h in 320..4096 && w * h <= 12_000_000)
+        require(w.toDouble() / h in 0.45..1.6)
         val scale = max(480.0 / w, 640.0 / h)
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         decoder.setTargetSize((w * scale).roundToInt(), (h * scale).roundToInt())
     }
+    progress("crop")
     val page = Bitmap.createBitmap(480, 640, Bitmap.Config.ARGB_8888)
     Canvas(page).apply {
         drawColor(Color.WHITE)
@@ -36,7 +47,7 @@ fun normalize(bytes: ByteArray): ByteArray {
     return page.jpeg()
 }
 
-// An original local illustration for every spread. Painted once, then reviewed like generated art.
+// An original local illustration for every spread. Available while offline or waiting on a paid image.
 fun illustrate(index: Int): ByteArray {
     val page = Bitmap.createBitmap(480, 640, Bitmap.Config.ARGB_8888)
     val c = Canvas(page)

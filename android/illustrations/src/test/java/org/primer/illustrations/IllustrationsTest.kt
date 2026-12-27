@@ -9,10 +9,21 @@ import org.junit.rules.TemporaryFolder
 class IllustrationsTest {
     @get:Rule val dir = TemporaryFolder()
     private val book get() = Book(dir.root)
-    private val image = byteArrayOf(1, 2, 3)
+    private fun jpeg(width: Int = 480): ByteArray {
+        val fixture = listOf("../../fixtures/packs/demo.primer", "fixtures/packs/demo.primer")
+            .map { File(it) }.first { it.isFile }
+        return java.util.zip.ZipFile(fixture).use { zip ->
+            val data = zip.getInputStream(zip.getEntry("pages/page-001.jpg")).use { it.readBytes() }
+            val frame = (0 until data.size - 10).first { data[it] == (-1).toByte() && data[it + 1] == 0xc0.toByte() }
+            data[frame + 7] = (width shr 8).toByte()
+            data[frame + 8] = width.toByte()
+            data
+        }
+    }
+    private val image = jpeg()
     private fun fails(block: () -> Unit) = assertThrows(Exception::class.java) { block() }
 
-    @Test fun allSixReviewedPagesReadBackOfflineAfterReopen() {
+    @Test fun allSixCachedPagesReadBackOfflineAfterReopen() {
         val calls = mutableListOf<String>()
         val router = Router { path, body, key ->
             assertEquals("", path)
@@ -24,63 +35,69 @@ class IllustrationsTest {
             calls.add(request)
             """{"data":[{"b64_json":"AQID"}],"usage":{"cost":0.04}}""".toByteArray()
         }
-        for (i in story.indices) {
-            book.generate(i, 40000) { prompt -> router.generate("fake", prompt) { it + i.toByte() } }
-            assertFalse(book.ready())
-            assertNull(book.read(i))
-            book.approve(i, book.read(i, true)!!.id)
+        var quotes = 0
+        var changes = 0
+        book.generateMissing({
+            assertEquals(calls.size, quotes++)
+            40000
+        }, { prompt -> router.generate("fake", prompt) { image } }) {
+            assertArrayEquals(image, book.image(changes++))
         }
-        assertTrue(book.ready())
-        story.indices.forEach { assertArrayEquals(image + it.toByte(), book.read(it)!!.data) }
         assertEquals(6, calls.size)
-        assertTrue(book.entries().all { it.endsWith("40000 0.04") })
+        assertEquals(6, changes)
+        assertEquals("pages=6/6 pending=false spendMicros=240000", book.status())
+        book.generateMissing({ error("duplicate quote") }, { error("duplicate POST") }, { fail() })
     }
 
-    @Test fun snapshotRequiresCompleteValidApprovalsAndIgnoresDrafts() {
-        for (i in story.indices) {
-            book.stage(i, image + i.toByte())
-            assertNull(snapshot(dir.root) {})
-            book.approve(i, book.read(i, true)!!.id)
-            book.stage(i, "unreviewed".toByteArray())
-        }
-        val first = requireNotNull(snapshot(dir.root) {})
-        assertTrue(first.digest.matches(Regex("[a-f0-9]{64}")))
-        story.indices.forEach { assertArrayEquals(image + it.toByte(), first.pages[it]) }
-        assertEquals(first.digest, snapshot(dir.root) {}?.digest)
-        book.approve(0, book.read(0, true)!!.id)
-        assertNotEquals(first.digest, snapshot(dir.root) {}?.digest)
-        assertNull(snapshot(dir.root) { error("media failed validation") })
-        File(dir.root, "page-5").appendBytes(image)
-        assertNull(snapshot(dir.root) {})
-    }
-
-    @Test fun modifiedDraftCannotReplaceApprovedPage() {
-        book.stage(0, image)
-        val id = book.read(0, true)!!.id
-        book.approve(0, id)
-        book.stage(0, image + 0)
-        fails { book.approve(0, id) }
-        book.reject(0)
-        assertArrayEquals(image, book.read(0)!!.data)
-        File(dir.root, "page-0").appendBytes(image)
-        fails { book.read(0) }
+    @Test fun resumeAfterQuoteFailureOnlyBuysRemainingPages() {
+        val calls = mutableListOf<String>()
+        val send = { prompt: String -> calls.add(prompt); Receipt(image, null) }
+        fails { book.generateMissing({ if (calls.size == 2) 40001 else 40000 }, send) {} }
+        assertEquals("pages=2/6 pending=false spendMicros=80000", book.status())
+        assertNull(book.image(2))
+        assertArrayEquals(image, book.image(0))
+        book.generateMissing({ 40000 }, send) {}
+        assertEquals(story.map { it.prompt }, calls)
+        assertEquals("pages=6/6 pending=false spendMicros=240000", book.status())
     }
 
     @Test fun uncertainBillingSurvivesRestartAndBlocksDuplicates() {
         var calls = 0
-        fails { book.generate(0, 40000) { calls++; error("timeout") } }
-        assertTrue(book.pending())
-        fails { book.generate(1, 40000) { calls++; Receipt(image, null) } }
-        book.reconcile()
-        book.generate(0, 40000) { calls++; Receipt(image, null) }
-        fails { book.generate(0, 40000) { calls++; Receipt(image, null) } }
-        fails { book.generate(1, 100001) { calls++; Receipt(image, null) } }
-        assertEquals(2, calls)
+        fails { book.generateMissing({ 40000 }, { calls++; error("timeout") }) {} }
+        assertEquals("pages=0/6 pending=true spendMicros=40000", book.status())
+        fails { book.generateMissing({ 40000 }, { calls++; Receipt(image, null) }) {} }
+        assertEquals(1, calls)
+    }
+
+    @Test fun overQuoteAndMalformedReceiptsBlockFurtherGeneration() {
+        for (bad in listOf(
+            Receipt(image, "0.030000000001"), Receipt(image, "unknown"),
+            Receipt(image, "-1"), Receipt(jpeg(481), null), Receipt(image.copyOf(100), null),
+            Receipt(ByteArray(Book.MAX_PAGE + 1), null)
+        )) {
+            val root = dir.newFolder()
+            var calls = 0
+            repeat(2) { fails { Book(root).generateMissing({ 30000 }, { calls++; bad }) {} } }
+            assertEquals(1, calls)
+            assertNull(Book(root).image(0))
+        }
+    }
+
+    @Test fun missingOrModifiedPaidPagesAndMalformedJournalFailClosed() {
+        book.generateMissing({ 40000 }, { Receipt(image, "0.02") }) {}
+        assertEquals("pages=6/6 pending=false spendMicros=120000", book.status())
+        val file = File(dir.root, "page-0")
+        file.appendBytes(image)
+        fails { book.image(0) }
+        fails { book.generateMissing({ 40000 }, { fail(); Receipt(image, null) }) {} }
+        assertTrue(file.delete())
+        fails { book.generateMissing({ 40000 }, { fail(); Receipt(image, null) }) {} }
+        File(dir.root, "charge-0").writeText("invalid")
+        fails { book.generateMissing({ 40000 }, { fail(); Receipt(image, null) }) {} }
     }
 
     @Test fun rejectMalformedMediaAndOversize() {
         fails { bounded(image.inputStream(), 2) }
-        fails { book.stage(0, ByteArray(Book.MAX_PAGE + 1)) }
         for (response in listOf(
             """{"data":[{"url":"https://invalid.example","b64_json":"AQID"}]}""",
             """{"data":[{"b64_json":"AB=="}]}""",
@@ -92,15 +109,40 @@ class IllustrationsTest {
         }
     }
 
+    @Test fun oldOpeningResponseIsNeverPurchasedAgain() {
+        File(dir.root, "charge-0").writeText("pending 40000")
+        val calls = mutableListOf<String>()
+        repeat(2) {
+            book.generateMissing({ 40000 }, { calls.add(it); Receipt(image, "0.04") }) {}
+        }
+        assertEquals(story.drop(1).map { it.prompt }, calls)
+        assertNull(book.image(0))
+        assertEquals("pages=5/6 pending=true spendMicros=240000", book.status())
+    }
+
+    @Test fun failedDecodeReusesThePaidResponseOffline() {
+        val raw = byteArrayOf(4, 5, 6)
+        val first = Book(dir.root) { error("local decoder failed") }
+        fails { first.generateMissing({ 40000 }, { Receipt(raw, "0.04") }) {} }
+        assertTrue(File(dir.root, "source-0").exists())
+        val fixed = Book(dir.root) { assertArrayEquals(raw, it); image }
+        var changed = 0
+        fails { fixed.generateMissing({ error("offline") }, { error("duplicate request") }) { changed++ } }
+        assertEquals(1, changed)
+        assertArrayEquals(image, fixed.image(0))
+        assertFalse(File(dir.root, "source-0").exists())
+        assertEquals("pages=1/6 pending=false spendMicros=40000", fixed.status())
+    }
+
     @Test fun liveQuoteRejectsPricingChanges() {
         fun quote(price: String) = Router { path, body, key ->
             assertNull(body)
             assertNull(key)
-            if (path == "/models") """{"data":[{"id":"recraft/recraft-v4"}]}""".toByteArray()
-            else """{"id":"recraft/recraft-v4","endpoints":[{"provider_tag":"recraft","pricing":[{"billable":"output_image","unit":"image","cost_usd":$price}]}]}""".toByteArray()
+            if (path == "/models") """{"data":[{"id":"recraft/recraft-v4.1-flash-v2"}]}""".toByteArray()
+            else """{"id":"recraft/recraft-v4.1-flash-v2","endpoints":[{"provider_tag":"recraft","pricing":[{"billable":"output_image","unit":"image","cost_usd":$price}]}]}""".toByteArray()
         }.quote()
-        assertEquals(40000, quote("0.04"))
-        for (price in listOf("0.11", "-1", "null", "0.0", """0.02,"variant":"HD"""")) {
+        assertEquals(7000, quote("0.007"))
+        for (price in listOf("0.007001", "0.040001", "0.11", "-1", "null", "0.0", """0.02,"variant":"HD"""")) {
             fails { quote(price) }
         }
     }

@@ -32,17 +32,15 @@ def check_manifest(apk, fault, connected):
         require("android:" + name not in app.attrib and "android:" + name not in root.attrib,
                 f"Unexpected {name}")
     if connected:
-        editor = next(
-            (a for a in app.findall("activity") if a.get("android:name") ==
-             "org.primer.illustrations.AdultActivity"), None)
-        require(editor is not None and not len(editor) and
-                editor.get("android:permission") == "android.permission.DUMP" and
-                editor.get("android:process") == ":reader" and
-                editor.get("android:lockTaskMode") == "(type 0x10)0x3" and
-                all(editor.get("android:" + key) == TRUE for key in
-                    ("exported", "excludeFromRecents", "noHistory")),
-                "Expected explicit privileged-only adult activity")
-        app.remove(editor)
+        provider = app.find("provider")
+        require(provider is not None and not len(provider) and provider.attrib == {
+            "android:name": "org.primer.book.SeedProvider",
+            "android:authorities": "org.primer.book.setup",
+            "android:process": ":reader",
+            "android:permission": "android.permission.DUMP",
+            "android:exported": TRUE,
+        }, "Unexpected provisioning surface")
+        app.remove(provider)
     require(sorted(child.tag for child in app) == ["activity", "activity", "receiver", "service"],
             "Unexpected stock component")
     components = {child.get("android:name"): child for child in app}
@@ -108,8 +106,10 @@ def inspect(apk, fault=False, connected=False):
         for name in names:
             data = archive.read(name)
             require(not re.search(rb'sk-or-v1-[a-fA-F0-9]{64}', data), "Embedded key in APK")
+            require(b"AdultActivity" not in data and b"org.primer.book.ILLUSTRATE" not in data,
+                    "Unexpected editor")
             if not connected:
-                require(b"org.primer.book.ILLUSTRATE" not in data and b"openrouter.ai" not in data,
+                require(b"org.primer.book.setup" not in data and b"openrouter.ai" not in data,
                         "Connected code in offline build")
             if not fault:
                 require(not any(marker in data for marker in markers), f"Fault injection in {name}")
@@ -122,7 +122,7 @@ def inspect(apk, fault=False, connected=False):
         if connected:
             dex = archive.read("classes.dex")
             require(all(marker in dex for marker in
-                        (b"org.primer.book.ILLUSTRATE", b"https://openrouter.ai/api/v1/images",
+                        (b"org.primer.book.setup", b"https://openrouter.ai/api/v1/images",
                          b"AndroidKeyStore", b"AES/GCM/NoPadding")), "Missing connected features")
     return cert[0]
 

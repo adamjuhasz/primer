@@ -156,11 +156,11 @@ object Edition {
         else -> null
     }
     fun open(context: Context): PageSource =
-        (context.applicationContext as? ReaderLibrary)?.approved() ?: BundledBook.open(context)
+        (context.applicationContext as? ReaderLibrary)?.pages() ?: BundledBook.open(context)
     fun fault(e: Exception) = Unit
     fun trace(line: String) = Unit
 }
 
 internal interface ReaderLibrary {
-    fun approved(): PageSource?
+    fun pages(): PageSource?
 }

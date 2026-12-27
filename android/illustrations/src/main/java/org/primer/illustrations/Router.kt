@@ -14,7 +14,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
 
-private const val MODEL = "recraft/recraft-v4"
+private const val MODEL = "recraft/recraft-v4.1-flash-v2"
 private const val ROUTE = "recraft"
 private const val MAX_IMAGE = 8 * 1024 * 1024
 private const val MAX_BODY = 12 * 1024 * 1024
@@ -31,7 +31,7 @@ internal fun bounded(input: InputStream, limit: Int): ByteArray {
     }
 }
 
-internal class CatalogUnavailable(val status: Int) : java.io.IOException()
+class CatalogUnavailable(val status: Int) : java.io.IOException()
 
 private fun request(path: String, body: ByteArray?, key: String?): ByteArray {
     val conn = URL("https://openrouter.ai/api/v1/images$path").openConnection() as HttpsURLConnection
@@ -51,8 +51,8 @@ private fun request(path: String, body: ByteArray?, key: String?): ByteArray {
         }
         val limit = if (body == null) 1024 * 1024 else MAX_BODY
         val status = conn.responseCode
-        if (body == null && status != 200) throw CatalogUnavailable(status)
-        require(status == 200 && conn.contentLengthLong <= limit)
+        if (status != 200) throw CatalogUnavailable(status)
+        require(conn.contentLengthLong <= limit)
         return conn.inputStream.use { bounded(it, limit) }
     } finally {
         timer.cancel(false)
@@ -108,7 +108,7 @@ class Router(private val transport: (String, ByteArray?, String?) -> ByteArray =
         val usd = price["cost_usd"].asString
         require(usd.matches(Regex("""0\.[0-9]{1,12}""")))
         return usd.toBigDecimal().movePointRight(6).setScale(0, RoundingMode.CEILING)
-            .intValueExact().also { require(it in 1..Book.MAX_MICROS) }
+            .intValueExact().also { require(it in 1..7_000) }
     }
 
     fun generate(key: String, prompt: String, normalize: (ByteArray) -> ByteArray): Receipt {
@@ -132,9 +132,10 @@ class Router(private val transport: (String, ByteArray?, String?) -> ByteArray =
         require(encoded.length in 4..((MAX_IMAGE + 2) / 3 * 4))
         val raw = Base64.getDecoder().decode(encoded)
         require(raw.size <= MAX_IMAGE && Base64.getEncoder().encodeToString(raw) == encoded)
-        val cost = result["usage"]?.takeIf { it.isJsonObject }?.asJsonObject?.get("cost")
-            ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asString
-            ?.takeIf { it.matches(Regex("""[0-9]{1,4}(\.[0-9]{1,12})?""")) }
+        val cost = result["usage"]?.asJsonObject?.get("cost")?.let {
+            require(it.isJsonPrimitive && it.asJsonPrimitive.isNumber)
+            it.asString
+        }?.also { require(it.matches(Regex("""[0-9]{1,4}(\.[0-9]{1,12})?"""))) }
         return Receipt(normalize(raw), cost)
     }
 }

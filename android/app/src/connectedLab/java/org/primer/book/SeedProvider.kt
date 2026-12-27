@@ -1,0 +1,69 @@
+package org.primer.book
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.Binder
+import android.os.ParcelFileDescriptor
+import android.system.Os
+import android.system.OsConstants
+import android.system.StructPollfd
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Supervised build only. A write-once shell pipe, no file path or credential readback. */
+class SeedProvider : ContentProvider() {
+    private val receiving = AtomicBoolean()
+    private val app get() = requireNotNull(context).applicationContext as ConnectedApplication
+
+    override fun onCreate() = true
+    override fun getType(uri: Uri): String? = null
+
+    private fun checkCaller(uri: Uri, path: String) {
+        check(Binder.getCallingUid() == 2000 && uri.toString() == "content://org.primer.book.setup/$path")
+    }
+
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        checkCaller(uri, "pip-six-flash-v2")
+        check(mode == "w" && !app.noBackupFilesDir.resolve("router.bin").exists())
+        check(receiving.compareAndSet(false, true))
+        val (read, write) = ParcelFileDescriptor.createPipe()
+        Thread({
+            val bytes = ByteArray(74)
+            try {
+                ParcelFileDescriptor.AutoCloseInputStream(read).use { input ->
+                    val poll = StructPollfd().apply {
+                        fd = read.fileDescriptor
+                        events = OsConstants.POLLIN.toShort()
+                    }
+                    var count = 0
+                    while (count < bytes.size) {
+                        check(Os.poll(arrayOf(poll), 5000) == 1)
+                        val n = input.read(bytes, count, bytes.size - count)
+                        if (n < 0) break
+                        count += n
+                    }
+                    check(count == 73)
+                    app.provision(String(bytes, 0, count, Charsets.US_ASCII))
+                }
+            } catch (_: Exception) {
+                // Failure is observable only as an unprovisioned status.
+            } finally {
+                bytes.fill(0)
+                receiving.set(false)
+            }
+        }, "primer-setup").start()
+        return write
+    }
+
+    override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
+                       selectionArgs: Array<out String>?, sortOrder: String?): MatrixCursor {
+        checkCaller(uri, "status")
+        return MatrixCursor(arrayOf("summary")).apply { addRow(arrayOf(app.status())) }
+    }
+    override fun insert(uri: Uri, values: ContentValues?): Uri = throw UnsupportedOperationException()
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?): Int =
+        throw UnsupportedOperationException()
+    override fun delete(uri: Uri, selection: String?, args: Array<out String>?): Int =
+        throw UnsupportedOperationException()
+}

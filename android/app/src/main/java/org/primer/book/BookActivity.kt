@@ -125,14 +125,11 @@ class BookActivity : Activity() {
         openWhenUnlocked()
     }
 
-    internal fun reloadAfterReview() {
+    internal fun refreshPictures() {
+        if (isDestroyed || book == null) return
         cancelDecode()
         cache.clear()
-        inputAt = 0L
-        book = null
-        reader = reader.reduce(Event.ImportCommitted(0))
         render()
-        openWhenUnlocked()
     }
 
     private fun openWhenUnlocked() {
