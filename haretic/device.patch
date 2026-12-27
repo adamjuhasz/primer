@@ -373,7 +373,7 @@ index 129b6b828c8fadbcd692d8b913c4db0412b28455..6aef2abbd4b98f3ef323e7f15ab3d1fd
 -# Hi-846 rear camera: libcamera simple pipeline + software ISP on CAMSV.
  $(call inherit-product, $(LOCAL_PATH)/camera/camera.mk)
 diff --git a/haretic_r1.mk b/haretic_r1.mk
-index 2a7c92030e134c0f4361626a76e7e06e463846e5..9a365888ca2ed10ad91cc02f7aaf5551359acd67 100644
+index 2a7c92030e134c0f4361626a76e7e06e463846e5..5191403bfaf5fee6468755826735975f54fa22ab 100644
 --- a/haretic_r1.mk
 +++ b/haretic_r1.mk
 @@ -1,20 +1,78 @@
@@ -462,9 +462,9 @@ index 2a7c92030e134c0f4361626a76e7e06e463846e5..9a365888ca2ed10ad91cc02f7aaf5551
 -PRODUCT_MODEL := rabbit r1
 +PRODUCT_DEVICE := r1
 +# One silent Primer frame for normal boot, dark theme, userspace reboot and shutdown.
++PRODUCT_PRODUCT_PROPERTIES += ro.product.bootanim.file=primer.zip
 +PRODUCT_COPY_FILES += \
-+    device/rabbit/r1/primer/bootanimation.zip:$(TARGET_COPY_OUT_PRODUCT)/media/bootanimation.zip \
-+    device/rabbit/r1/primer/bootanimation.zip:$(TARGET_COPY_OUT_PRODUCT)/media/bootanimation-dark.zip \
++    device/rabbit/r1/primer/bootanimation.zip:$(TARGET_COPY_OUT_PRODUCT)/media/primer.zip \
 +    device/rabbit/r1/primer/bootanimation.zip:$(TARGET_COPY_OUT_PRODUCT)/media/userspace-reboot.zip \
 +    device/rabbit/r1/primer/bootanimation.zip:$(TARGET_COPY_OUT_PRODUCT)/media/shutdownanimation.zip
 +PRODUCT_BRAND := PrimerOS

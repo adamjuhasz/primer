@@ -12,6 +12,7 @@ ROOT = Path(sys.argv.pop())
 DEVICE = ROOT / 'device/rabbit/r1'
 SCRIPT = """
 SRC_TARGET_DIR := build/make/target
+TARGET_COPY_OUT_PRODUCT := product
 inherit-product = $(eval parents += $(1))
 include device/rabbit/r1/haretic_r1.mk
 include device/rabbit/r1/device.mk
@@ -26,6 +27,8 @@ all:
 	@echo $(parents)
 	@echo $(TARGET_HEALTH_HAL) $(TARGET_THERMAL_HAL) $(TARGET_SUPPORTS_SUSPEND) $(TARGET_POWER_HAL)
 	@echo $(TARGET_HOSTAPD_AND_WPA_SUPPLICANT_FORM) $(TARGET_BLUETOOTH_HAL) $(TARGET_SENSORS_HAL) $(TARGET_AUDIO_HAL)
+	@echo $(filter ro.product.bootanim.file=%,$(PRODUCT_PRODUCT_PROPERTIES))
+	@echo $(foreach pair,$(PRODUCT_COPY_FILES),$(if $(findstring :product/media/,$(pair)),$(pair)))
 """
 
 
@@ -64,7 +67,12 @@ class Product(unittest.TestCase):
     def test_direct_selections(self):
         result = self.evaluate()
         self.assertEqual(result.returncode, 0, result.stderr)
-        packages, parents, health, peripherals = result.stdout.splitlines()
+        packages, parents, health, peripherals, selector, media = result.stdout.splitlines()
+        self.assertEqual(selector, 'ro.product.bootanim.file=primer.zip')
+        # Lineage defines both default animation targets even on this minimal product.
+        self.assertCountEqual(media.split(), [
+            'device/rabbit/r1/primer/bootanimation.zip:product/media/' + name + '.zip'
+            for name in ('primer', 'userspace-reboot', 'shutdownanimation')])
         self.assertEqual(health, 'r1 linaro-libpm true perfmgr-lineage')
         self.assertEqual(peripherals, 'apex-mainline_common default-aidl mainline mainline')
         apps = set(packages.split())

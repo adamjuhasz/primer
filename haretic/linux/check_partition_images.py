@@ -85,7 +85,14 @@ def verify(root, package, reader, usb=False, branding=None):
         subprocess.run([avb, 'verify_image', '--image', vbmeta, '--key', key], check=True)
         files = {name: list(paths) for name, paths in FILES.items()}
         if branding:
-            for filename in ('bootanimation', 'bootanimation-dark', 'userspace-reboot', 'shutdownanimation'):
+            prop = 'PRODUCT/etc/build.prop'
+            choices = [(path, line) for path in names if path.endswith('/build.prop')
+                       for line in archive.read(path).splitlines()
+                       if line.startswith(b'ro.product.bootanim.file=')]
+            check(choices == [(prop, b'ro.product.bootanim.file=primer.zip')],
+                  'Expected Primer startup file for both themes')
+            files['product'].append('etc/build.prop')
+            for filename in ('primer', 'userspace-reboot', 'shutdownanimation'):
                 relative = 'media/' + filename + '.zip'
                 check(archive.read('PRODUCT/' + relative) == branding.read_bytes(),
                       'Unexpected artwork ' + relative)
@@ -131,6 +138,6 @@ if __name__ == '__main__':
     parser.add_argument('target_files', type=Path)
     parser.add_argument('--reader', type=Path)
     parser.add_argument('--usb', action='store_true', help='Check maintenance payloads inside images')
-    parser.add_argument('--branding', type=Path, help='Compare all four startup media files to the supplied ZIP')
+    parser.add_argument('--branding', type=Path, help='Verify the startup selector and all three media files')
     args = parser.parse_args()
     verify(args.android.resolve(), args.target_files.resolve(), args.reader, args.usb, args.branding)
