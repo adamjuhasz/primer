@@ -18,6 +18,20 @@ The first target retrieves missing pinned device source and small source excerpt
 
 The output is `.local/haretic/PrimerOS-source.zip`. It excludes the lab APK, TEST book, upstream binaries and signing keys. `SHA256SUMS` detects accidental damage. It is not a signature.
 
+## Primer artwork
+
+The root `Primer-Icon.png` supplies the regular and round adaptive icon in all Android variants. Gradle copies it into generated resources. `make test-haretic` follows the compiled manifest and drawable references and compares decoded pixels with the original. The boot picture is a separate opaque 480×640 `Primer-Boot.png`. Normal and dark startup, userspace reboot and shutdown all use the same silent frame.
+
+To reproduce both boot formats offline, use an empty output directory and the unmodified logo file from the pinned Haretic nightly. Skip the last command if the private nightly is unavailable.
+
+```sh
+mkdir -p .local/primer-art
+python3 haretic/branding/boot.py .local/primer-art
+python3 haretic/branding/early.py "$ORIGINAL_LOGO" .local/primer-art/primer.rgb .local/primer-art/primer-logo.bin
+```
+
+The early splash tool checks the original digest and refuses to overwrite existing output. It replaces frame zero and preserves all 59 remaining compressed streams. This separate file does not enter Android target-files. The existing restricted installer protects the entire logo partition. Neither this tool nor the source bundle changes a device. Kernel logo suppression and display transitions still require observation on hardware.
+
 ## Virtual reader
 
 ```sh
@@ -73,6 +87,7 @@ git -C frameworks/base apply "$BUNDLE/immersive/primer-immersive.patch"
 git -C frameworks/base apply "$BUNDLE/power/primer-power.patch"
 git -C frameworks/base apply "$BUNDLE/watchdog/heartbeat.patch"
 cp "$BUNDLE/watchdog/PrimerWatchdog.java" "$BUNDLE/watchdog/RebootGuard.java" frameworks/base/services/core/java/com/android/server/wm/
+cp "$BUNDLE/bootanimation.zip" device/rabbit/r1/primer/bootanimation.zip
 cp "$BUNDLE/PrimerBook.apk" device/rabbit/r1/primer/PrimerBook.apk
 ```
 

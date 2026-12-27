@@ -56,6 +56,27 @@ def check_filter(component, expected):
     require(actual == sorted(expected), f"Unexpected intent filter {actual}")
 
 
+def check_icon(apk, app):
+    resources = dump(apk, "--values", "resources")
+
+    def drawable(name):
+        pattern = (r'\n +resource (0x[0-9a-f]+) org\.primer\.book:drawable/' + name
+                   + r': [^\n]+\n +\(string8\) "(res/[^"]+)"')
+        match, = re.findall(pattern, resources)
+        return match
+
+    icon, xml = drawable("icon")
+    art, png = drawable("primer_icon")
+    require(app.get("android:icon") == app.get("android:roundIcon") == "@" + icon,
+            "Expected one adaptive icon for both launcher shapes")
+    tree = subprocess.check_output([TOOLS / "aapt", "dump", "xmltree", apk, xml], text=True)
+    require("E: adaptive-icon " in tree and
+            re.search(r"android:src\([^)]+\)=@" + art + r"$", tree, re.M),
+            "Adaptive icon must reference the Primer artwork")
+    subprocess.run(["java", "-Djava.awt.headless=true", "haretic/branding/CheckIcon.java",
+                    apk, png], check=True)
+
+
 def check_manifest(apk, lab):
     root = manifest(apk)
     require(root.get("package") == "org.primer.book", "Unexpected package")
@@ -71,6 +92,7 @@ def check_manifest(apk, lab):
     require("android:name" not in app.attrib and "android:permission" not in app.attrib,
             "Unexpected application override")
 
+    check_icon(apk, app)
     check_home_admin(apk, app)
 
 

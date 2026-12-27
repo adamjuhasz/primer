@@ -37,6 +37,7 @@ run_task() {
         python3 haretic/test_components.py
         python3 haretic/watchdog/test.py
         python3 haretic/power/test.py
+        python3 -m unittest discover -s haretic/branding
         python3 haretic/platform_test.py
         python3 haretic/framework/test.py .local/framework
         python3 haretic/immersive/test.py .local/framework

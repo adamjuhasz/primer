@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 from urllib.request import urlopen
+from branding.boot import build as build_branding
 from power.test import stage as power_sources
 from preflight import PATCHES, WATCHDOG
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
@@ -124,6 +125,8 @@ def stage(root):
                 continue
             expected = run('git', 'rev-parse', PINS[DEVICE]['revision']+':'+name, cwd=repo)
             check(expected == run('git', 'hash-object', device/name, cwd=device), f'Changed input {name}')
+    build_branding(root)
+    shutil.copyfile(root/'bootanimation.zip', device/'primer/bootanimation.zip')
     shutil.copyfile(APK, device/'primer/PrimerBook.apk')
     return device
 
@@ -162,6 +165,10 @@ def package(output):
     for name in WATCHDOG:
         files['watchdog/'+name] = (HERE/'watchdog'/name).read_bytes()
     files['PrimerBook.apk'] = APK.read_bytes()
+    files['Primer-Boot.png'] = (ROOT/'Primer-Boot.png').read_bytes()
+    files['bootanimation.zip'] = (output/'bootanimation.zip').read_bytes()
+    for name in ('BootPixels.java', 'boot.py', 'early.py'):
+        files['branding/'+name] = (HERE/'branding'/name).read_bytes()
     for apk in output.glob('*.apk'):
         files['host-checks/'+apk.name] = apk.read_bytes()
     files['SHA256SUMS'] = ''.join(f'{sha(data)}  {name}\n' for name, data in sorted(files.items())).encode()

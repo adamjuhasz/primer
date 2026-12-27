@@ -51,7 +51,7 @@ def check_daemon(tools, module, work):
     print('PASS_HOST normal boot ADB daemon and init service')
 
 
-def verify(root, package, reader, usb=False):
+def verify(root, package, reader, usb=False, branding=None):
     check(os.getuid() != 0, 'Use the unprivileged build account')
     tools = root / 'out/host/linux-x86/bin'
     avb = tools / 'avbtool'
@@ -84,6 +84,20 @@ def verify(root, package, reader, usb=False):
               sorted((*PARTITIONS, 'boot', 'dtbo')), 'Unexpected protected partitions')
         subprocess.run([avb, 'verify_image', '--image', vbmeta, '--key', key], check=True)
         files = {name: list(paths) for name, paths in FILES.items()}
+        if branding:
+            for filename in ('bootanimation', 'bootanimation-dark', 'userspace-reboot', 'shutdownanimation'):
+                relative = 'media/' + filename + '.zip'
+                check(archive.read('PRODUCT/' + relative) == branding.read_bytes(),
+                      'Unexpected artwork ' + relative)
+                files['product'].append(relative)
+            check(not any('com.android.bootanimation' in path and '/apex/' in path for path in names),
+                  'Check for an APEX override')
+            with archive.open('IMAGES/boot.img') as boot:
+                header = boot.read(1632)
+            cmdline = header[64:576].split(b'\0')[0] + header[608:1632].split(b'\0')[0]
+            check(header.startswith(b'ANDROID!') and cmdline.split().count(b'logo.nologo=1') == 1,
+                  'Unexpected boot image or missing kernel logo option')
+            print('PASS_HOST kernel logo disabled in boot command line')
         if usb:
             modules = [path for path in names if re.fullmatch(
                 r'SYSTEM/apex/com\.android\.adbd(?:@\d+)?\.c?apex', path)]
@@ -117,5 +131,6 @@ if __name__ == '__main__':
     parser.add_argument('target_files', type=Path)
     parser.add_argument('--reader', type=Path)
     parser.add_argument('--usb', action='store_true', help='Check maintenance payloads inside images')
+    parser.add_argument('--branding', type=Path, help='Compare all four startup media files to the supplied ZIP')
     args = parser.parse_args()
-    verify(args.android.resolve(), args.target_files.resolve(), args.reader, args.usb)
+    verify(args.android.resolve(), args.target_files.resolve(), args.reader, args.usb, args.branding)

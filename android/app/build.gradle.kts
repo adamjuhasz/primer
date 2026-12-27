@@ -2,7 +2,18 @@ plugins {
     id("com.android.application")
     kotlin("android")
 }
+// Keep a single source image, with a valid Android resource name in the build tree.
+val iconRes = layout.buildDirectory.dir("generated/primerIcon/res")
+val primerIcon = tasks.register<Sync>("preparePrimerIcon") {
+    into(iconRes)
+    into("drawable-nodpi") {
+        from(rootProject.file("../Primer-Icon.png"))
+        rename { "primer_icon.png" }
+    }
+}
+
 android {
+    sourceSets["main"].res.srcDir(iconRes)
     namespace = "org.primer.book"
     compileSdk = 36
     defaultConfig {
@@ -74,6 +85,7 @@ android {
     sourceSets["lab"].java.srcDir("src/appliance/java")
     sourceSets["lab"].manifest.srcFile("src/appliance/AndroidManifest.xml")
 }
+tasks.named("preBuild") { dependsOn(primerIcon) }
 kotlin { jvmToolchain(17) }
 dependencies {
     implementation(project(":core"))

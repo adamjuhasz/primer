@@ -21,7 +21,7 @@ index 3eaa82c44257804fa8ccbc0596f28378132a0819..1361e98ce66ea903cafde54a3fd25979
 +PRODUCT_MAKEFILES := $(LOCAL_DIR)/haretic_r1.mk
 +COMMON_LUNCH_CHOICES := haretic_r1-cp2a-user
 diff --git a/BoardConfig.mk b/BoardConfig.mk
-index eb7722b53ed6d6fbf968580d4592728d903ae506..0fbf7ee6dfd8fa9df669b54a4017d6625d261840 100644
+index eb7722b53ed6d6fbf968580d4592728d903ae506..7bb20054fc46bcf41754ee7438a70c7282103045 100644
 --- a/BoardConfig.mk
 +++ b/BoardConfig.mk
 @@ -33,7 +33,6 @@ include $(DEVICE_PATH)/connectivity/BoardConfigConnectivity.mk
@@ -32,7 +32,16 @@ index eb7722b53ed6d6fbf968580d4592728d903ae506..0fbf7ee6dfd8fa9df669b54a4017d662
  endif
  # expdb requires its bounded mapper before pstore_blk is loaded.
  BOARD_VENDOR_KERNEL_MODULES_LOAD := false
-@@ -98,18 +97,10 @@ BOARD_R1_DYNAMIC_PARTITIONS_SIZE := 4294967296
+@@ -57,6 +56,8 @@ BOARD_MKBOOTIMG_ARGS += \
+ BOARD_KERNEL_CMDLINE += $(filter-out binder.impl=rust,$(MAINLINE_COMMON_KERNEL_PARAMS))
+ BOARD_KERNEL_CMDLINE += $(MAINLINE_COMMON_ANDROIDBOOT_PARAMS)
+ BOARD_KERNEL_CMDLINE += bootopt=64S3,32N2,64N2 androidboot.fstab_suffix=r1
++# Suppress the kernel framebuffer logo. Keep the early artwork until display takeover.
++BOARD_KERNEL_CMDLINE += logo.nologo=1
+ # Reboot on panic; the kernel default would hang. A soft lockup panics too.
+ BOARD_KERNEL_CMDLINE += panic=-1 softlockup_panic=1
+ # Boot deadman: the hardware watchdog runs from its probe, and the kernel feeds
+@@ -98,18 +99,10 @@ BOARD_R1_DYNAMIC_PARTITIONS_SIZE := 4294967296
  BOARD_R1_DYNAMIC_PARTITIONS_PARTITION_LIST := system system_ext product vendor
  BOARD_BUILD_SUPER_IMAGE_BY_DEFAULT := true
  
@@ -54,7 +63,7 @@ index eb7722b53ed6d6fbf968580d4592728d903ae506..0fbf7ee6dfd8fa9df669b54a4017d662
  
  TARGET_ENABLE_MEDIADRM_64 := true
  TARGET_LMKD_STATS_LOG := true
-@@ -119,9 +110,6 @@ include vendor/rabbit/r1-pvr/BoardConfigPvr.mk
+@@ -119,9 +112,6 @@ include vendor/rabbit/r1-pvr/BoardConfigPvr.mk
  BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/pvr
  endif
  
@@ -64,7 +73,7 @@ index eb7722b53ed6d6fbf968580d4592728d903ae506..0fbf7ee6dfd8fa9df669b54a4017d662
  include $(DEVICE_PATH)/media/BoardConfigMedia.mk
  # r1-md-probe.ko is a bring-up diagnostic that binds the same DT node as
  # mtk-ccci.ko; the prebuilt_kernel glob must not install it into vendor.
-@@ -130,10 +118,5 @@ BOARD_VENDOR_KERNEL_MODULES := $(filter-out %/r1-md-probe.ko,$(BOARD_VENDOR_KERN
+@@ -130,10 +120,5 @@ BOARD_VENDOR_KERNEL_MODULES := $(filter-out %/r1-md-probe.ko,$(BOARD_VENDOR_KERN
  # Properties whose values contain spaces, which PRODUCT_*_PROPERTIES would split.
  TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor.prop
  
@@ -364,10 +373,10 @@ index 129b6b828c8fadbcd692d8b913c4db0412b28455..6aef2abbd4b98f3ef323e7f15ab3d1fd
 -# Hi-846 rear camera: libcamera simple pipeline + software ISP on CAMSV.
  $(call inherit-product, $(LOCAL_PATH)/camera/camera.mk)
 diff --git a/haretic_r1.mk b/haretic_r1.mk
-index 2a7c92030e134c0f4361626a76e7e06e463846e5..0110f09c526653e85a4634a5200bc1aaa973bbad 100644
+index 2a7c92030e134c0f4361626a76e7e06e463846e5..9a365888ca2ed10ad91cc02f7aaf5551359acd67 100644
 --- a/haretic_r1.mk
 +++ b/haretic_r1.mk
-@@ -1,20 +1,72 @@
+@@ -1,20 +1,78 @@
  # SPDX-License-Identifier: Apache-2.0
 -# Explicit experimental product; the installer verifies its kernel SOC config.
 -# haretic's own defaults, ahead of LineageOS's product overlay: set before the inherit, as
@@ -381,8 +390,6 @@ index 2a7c92030e134c0f4361626a76e7e06e463846e5..0110f09c526653e85a4634a5200bc1aa
 -    $(call find-copy-subdir-files,*.ogg,device/rabbit/r1/sounds/notifications,$(TARGET_COPY_OUT_PRODUCT)/media/audio/notifications)
 -# The notification sound a new install starts with, where LineageOS only suggests its own
 -PRODUCT_PRODUCT_PROPERTIES += ro.config.notification_sound=haretic.ogg
--
--$(call inherit-product, device/rabbit/r1/lineage_r1.mk)
 +# Use Lineage scan exclusions for ARM-only duplicate prebuilts and omitted apps.
 +PRODUCT_SOURCE_ROOT_DIRS += -prebuilts/misc/protobuf_vendorcompat -device/rabbit/r1/apps -device/rabbit/r1/tunnels
 +
@@ -432,7 +439,8 @@ index 2a7c92030e134c0f4361626a76e7e06e463846e5..0110f09c526653e85a4634a5200bc1aa
 +
 +    PRODUCT_SYSTEM_SERVER_APPS += \
 +        TelecomShim
-+
+ 
+-$(call inherit-product, device/rabbit/r1/lineage_r1.mk)
 +else
 +  PRODUCT_PACKAGES += \
 +      Telecom \
@@ -453,6 +461,12 @@ index 2a7c92030e134c0f4361626a76e7e06e463846e5..0110f09c526653e85a4634a5200bc1aa
 -PRODUCT_MANUFACTURER := haretic
 -PRODUCT_MODEL := rabbit r1
 +PRODUCT_DEVICE := r1
++# One silent Primer frame for normal boot, dark theme, userspace reboot and shutdown.
++PRODUCT_COPY_FILES += \
++    device/rabbit/r1/primer/bootanimation.zip:$(TARGET_COPY_OUT_PRODUCT)/media/bootanimation.zip \
++    device/rabbit/r1/primer/bootanimation.zip:$(TARGET_COPY_OUT_PRODUCT)/media/bootanimation-dark.zip \
++    device/rabbit/r1/primer/bootanimation.zip:$(TARGET_COPY_OUT_PRODUCT)/media/userspace-reboot.zip \
++    device/rabbit/r1/primer/bootanimation.zip:$(TARGET_COPY_OUT_PRODUCT)/media/shutdownanimation.zip
 +PRODUCT_BRAND := PrimerOS
 +PRODUCT_MANUFACTURER := Rabbit
 +PRODUCT_MODEL := r1
