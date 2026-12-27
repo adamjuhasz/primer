@@ -24,5 +24,4 @@ internal fun legacyAccepted(json: String): Boolean {
     return obj["safe"].asBoolean
 }
 
-internal const val PLAN_MICROS = 1500
 internal const val WRITER_MODEL = "deepseek/deepseek-v4.1-flash-1214"

@@ -69,7 +69,7 @@ class MapleBookTest {
             book.next()
             assertEquals(n + 1, book.count)
             assertArrayEquals(images[n % images.size], book.page(n))
-            assertEquals("pages=${n+1} pending=false spendMicros=${8000 + 8041 * n} budgetMicros=10000000", book.status())
+            assertEquals("pages=${n+1} pending=false spendMicros=${8000 + 8041 * n} unknownPrices=0", book.status())
             fails { book.next(n) }
         }
         assertEquals(maplePrompt(SEED), prompts.first())
@@ -83,15 +83,15 @@ class MapleBookTest {
         assertEquals(listOf("draw") + List(101) { listOf("plan", "draw") }.flatten(), calls)
     }
 
-    @Test fun budgetPausesBeforeWriterAndSurvivesRestartAndResumesAtHigherLimit() {
-        fun limited() = MapleBook(temp.root, { it }, router, writer, 17499)
-        limited().next()
-        repeat(2) { assertThrows(BudgetPaused::class.java) { limited().next() } }
-        assertEquals(listOf("draw"), calls)
-        assertArrayEquals(images[0], limited().page(0))
+    @Test fun continuedGenerationBeyondFormerLimitsSurvivesRestartAndDoesNotOverflow() {
+        drawCost = "3000.000001"
         open().next()
-        assertEquals(2,open().count)
+        open().next()
+        val reopened = open()
+        assertEquals("pages=2 pending=false spendMicros=6000000043 unknownPrices=0", reopened.status())
+        assertArrayEquals(images[1], reopened.page(1))
         assertEquals(listOf("draw","plan","draw"), calls)
+        assertEquals("3000.000001", reopened.inferences(1).single().toByteArray().json()["priceUsd"].asString)
     }
 
     @Test fun previousEditionRetainsItsProofAndInspectionCharge() {
@@ -113,14 +113,14 @@ class MapleBookTest {
         assertEquals(listOf("draw","plan","draw"), calls)
     }
 
-    @Test fun lostDrawCannotBeRepurchased() = lostResponse("draw", 16041)
+    @Test fun lostDrawCannotBeRepurchased() = lostResponse("draw", 8041)
     @Test fun lostPlanCannotBeRepurchased() {
         open().next()
         timeout = "plan"
         fails { open().next() }
-        assertEquals("pages=1 pending=true spendMicros=9500 budgetMicros=10000000",open().status())
+        assertEquals("pages=1 pending=true spendMicros=8000 unknownPrices=0",open().status())
         open().next()
-        assertEquals("pages=2 pending=false spendMicros=17500 budgetMicros=10000000",open().status())
+        assertEquals("pages=2 pending=false spendMicros=16000 unknownPrices=1",open().status())
         assertEquals(1,calls.count { it == "plan" })
         assertTrue(open().details().contains("changes the adventure"))
     }
@@ -134,7 +134,7 @@ class MapleBookTest {
         timeout = ""
         fails { open().next() }
         assertEquals(first, calls)
-        assertEquals("pages=1 pending=true spendMicros=$total budgetMicros=10000000", open().status())
+        assertEquals("pages=1 pending=true spendMicros=$total unknownPrices=0", open().status())
     }
 
     @Test fun losingReadinessBetweenStagesPreservesThePlanAndDrawing() {
@@ -150,7 +150,7 @@ class MapleBookTest {
 
     @Test fun failedNormalizationCanResumeFromPaidRawBytes() {
         fails { open { error("decoder interrupted") }.next() }
-        assertEquals("pages=0 pending=false spendMicros=8000 budgetMicros=10000000", open().status())
+        assertEquals("pages=0 pending=false spendMicros=8000 unknownPrices=0", open().status())
         open().next()
         assertArrayEquals(images[0], open().page(0))
         assertEquals(listOf("draw"), calls)
@@ -166,11 +166,13 @@ class MapleBookTest {
         assertEquals(listOf("draw"), calls)
     }
 
-    @Test fun excessiveChargeBlocksAnotherOrder() {
+    @Test fun unreportedImagePriceDoesNotStopOrInventACharge() {
+        drawCost = "null"
+        open().next()
         drawCost = "0.008001"
-        repeat(2) { fails { open().next() } }
-        assertEquals(listOf("draw"), calls)
-        assertEquals("pages=0 pending=true spendMicros=8000 budgetMicros=10000000", open().status())
+        open().next()
+        assertEquals("pages=2 pending=false spendMicros=8042 unknownPrices=1", open().status())
+        assertEquals(listOf("draw","plan","draw"), calls)
     }
 
     @Test fun tamperedImageCannotBeReadOrSentAsReference() {
@@ -230,7 +232,7 @@ class MapleBookTest {
         assertEquals("stop", record["finishReason"].asString)
         assertEquals("Unexpected caption.", record["result"].asString)
         assertEquals("0.0000351".toBigDecimal(), record["priceUsd"].asBigDecimal)
-        assertEquals(1500, record["reservedMicrosUsd"].asInt)
+        assertFalse(record.has("reservedMicrosUsd"))
         assertFalse(record.has("accountedMicrosUsd"))
         open().next()
         assertEquals(rejected, open().inferences()[1])
@@ -246,7 +248,7 @@ class MapleBookTest {
         assertTrue(row["priceUsd"].isJsonNull && row["result"].isJsonNull)
         assertTrue(row["latencyUs"].asLong >= 0)
         assertEquals("failed-transport", row["outcome"].asString)
-        assertEquals(8000, row["reservedMicrosUsd"].asInt)
+        assertFalse(row.has("reservedMicrosUsd"))
         fails { open().next() }
         assertEquals(listOf(entry), open().inferences())
     }

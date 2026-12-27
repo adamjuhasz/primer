@@ -4,13 +4,13 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonNull
 import com.google.gson.JsonObject
 import java.io.File
+import java.math.BigInteger
 import java.security.MessageDigest
 import java.util.Base64
 
 /** One record per exclusive billing slot. No HTTP headers, exception messages or raw envelopes. */
 internal class InferenceLog(
-    private val dir: File, private val index: Int, private val part: String,
-    reserved: Int
+    private val dir: File, private val index: Int, private val part: String
 ) {
     companion object {
         private const val LIMIT = 24 * 1024
@@ -39,7 +39,6 @@ internal class InferenceLog(
     private val row = JsonObject().apply {
         addProperty("page", index + 1)
         addProperty("stage", part)
-        addProperty("reservedMicrosUsd", reserved)
         add("priceUsd", JsonNull.INSTANCE)
         add("latencyUs", JsonNull.INSTANCE)
         add("result", JsonNull.INSTANCE)
@@ -99,13 +98,7 @@ internal class InferenceLog(
     // Capture visible model output before validation, including an unusable caption.
     fun received(response: JsonObject, key: String) {
         phase = "response"
-        val usage = response["usage"]?.takeIf { it.isJsonObject }?.asJsonObject
-        val cost = usage?.get("cost")?.takeIf { it.isJsonPrimitive }?.asJsonPrimitive
-        if (cost != null && cost.isNumber && cost.asString.length <= 24) {
-            val amount = cost.asString.toBigDecimalOrNull()
-            if (amount != null && amount.scale() in 0..16 && amount.signum() >= 0)
-                row.addProperty("priceUsd", amount)
-        }
+        runCatching { response.reportedPrice() }.getOrNull()?.let { row.addProperty("priceUsd", it) }
         if (part == "draw") return
         val choice = response["choices"]?.takeIf { it.isJsonArray }?.asJsonArray
             ?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject ?: return
@@ -131,7 +124,7 @@ internal class InferenceLog(
         })
     }
 
-    fun finish(cost: Int?, error: Exception?) {
+    fun finish(cost: BigInteger?, error: Exception?) {
         if (!started) return
         if (cost != null) row.addProperty("accountedMicrosUsd", cost)
         if (error is CatalogUnavailable) row.addProperty("httpStatus", error.status)

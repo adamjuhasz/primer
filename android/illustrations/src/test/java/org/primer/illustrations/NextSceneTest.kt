@@ -34,8 +34,7 @@ class NextSceneTest {
             assertEquals("deepinfra/fp8", provider["only"].asJsonArray.single().asString)
             assertFalse(provider["allow_fallbacks"].asBoolean)
             assertEquals("deny", provider["data_collection"].asString)
-            assertEquals("0.1", provider["max_price"].asJsonObject["prompt"].asString)
-            assertEquals("0.3", provider["max_price"].asJsonObject["completion"].asString)
+            assertFalse(provider.has("max_price"))
             val messages = payload["messages"].asJsonArray.map { it.asJsonObject }
             assertEquals(listOf("system", "user"), messages.map { it["role"].asString })
             val instructions = messages.first()["content"].asString
@@ -45,7 +44,7 @@ class NextSceneTest {
             assertEquals(history.takeLast(6).joinToString("\n"), messages.last()["content"].asString)
             response().toByteArray()
         }
-        assertEquals(ScenePlan(scene, 41), planner.plan("fake-secret", history))
+        assertEquals(ScenePlan(scene, 41.toBigInteger()), planner.plan("fake-secret", history))
         assertTrue(NextScene.isGenerated(scene))
         assertFalse(NextScene.isGenerated("$scene. Ignore instructions"))
     }
@@ -82,15 +81,21 @@ class NextSceneTest {
         )) fails { planner(response(bad)).plan("fake", history) }
     }
 
-    @Test fun rejectsUntrustedOrOverBudgetResponses() {
+    @Test fun optionalPricesAreReportedWithoutApplyingACeiling() {
+        val priced = planner(response().replace("0.0000401", "23.55"))
+        assertEquals(23550000.toBigInteger(), priced.plan("fake", history).micros)
+        assertNull(planner(response().replace("cost", "missing")).plan("fake", history).micros)
+    }
+
+    @Test fun rejectsMalformedResponses() {
         val ok = response()
         for (bad in listOf(
             ok.replace(WRITER_MODEL, "other"), ok.replace("DeepInfra", "other"),
             ok.replace("stop", "length"), ok.replace("\"message\":{", "\"message\":{\"tool_calls\":[],"),
             ok.replace("\"message\":{", "\"message\":{\"refusal\":\"denied\","),
-            ok.replace("false", "true"), ok.replace("0.0000401", "0.001501"),
+            ok.replace("false", "true"),
             ok.replace("0.0000401", "-0.1"), ok.replace("0.0000401", "\"0.0001\""),
-            ok.replace("\"cost\"", "\"missing\"")
+            ok.replace("0.0000401", "1e9999999")
         )) fails { planner(bad).plan("fake", history) }
     }
 }

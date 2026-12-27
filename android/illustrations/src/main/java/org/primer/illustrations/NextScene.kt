@@ -2,9 +2,9 @@ package org.primer.illustrations
 
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
-import java.math.RoundingMode
+import java.math.BigInteger
 
-internal data class ScenePlan(val scene: String, val micros: Int)
+internal data class ScenePlan(val scene: String, val micros: BigInteger?)
 
 /** A single short visual beat. No chat history, tap coordinates or user-authored prompts. */
 class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArray = ::request) {
@@ -63,7 +63,6 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
                 add("only", JsonArray().apply { add("deepinfra/fp8") })
                 addProperty("allow_fallbacks", false)
                 addProperty("data_collection", "deny")
-                add("max_price", JsonObject().apply { addProperty("prompt", 0.1); addProperty("completion", 0.3) })
             })
             add("messages", JsonArray().apply {
                 add(JsonObject().apply { addProperty("role", "system"); addProperty("content", instructions) })
@@ -86,12 +85,7 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
         log?.checking("repeat")
         require(previous.none { it.equals(scene, ignoreCase = true) })
         log?.checking("usage")
-        val usage = result["usage"].asJsonObject
-        require(usage["is_byok"]?.asBoolean != true)
-        val cost = usage["cost"].asJsonPrimitive
-        require(cost.isNumber && cost.asString.length <= 24)
-        val usd = cost.asBigDecimal
-        require(usd.scale() in 0..16 && usd.signum() >= 0 && usd <= "0.0015".toBigDecimal())
-        return ScenePlan(scene, usd.movePointRight(6).setScale(0, RoundingMode.CEILING).intValueExact())
+        require(result["usage"]?.takeUnless { it.isJsonNull }?.asJsonObject?.get("is_byok")?.asBoolean != true)
+        return ScenePlan(scene, result.reportedPrice()?.toMicros())
     }
 }

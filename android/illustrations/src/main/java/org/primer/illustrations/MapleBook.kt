@@ -1,17 +1,15 @@
 package org.primer.illustrations
 
 import java.io.File
-import java.math.RoundingMode
+import java.math.BigInteger
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Base64
 
-class BudgetPaused : IllegalStateException()
-
 /** One supervised run. Slot numbers are permanent, including after a crash or an app update. */
 class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
                 private val router: Router = Router(),
-                private val writer: NextScene = NextScene(), private val budget: Int = 10_000_000) {
+                private val writer: NextScene = NextScene()) {
     companion object {
         fun measured(parent: File, convert: (ByteArray) -> ByteArray, mark: (String) -> Unit): MapleBook {
             val transport = { path: String, body: ByteArray?, key: String? ->
@@ -82,12 +80,12 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         return Page(scene, proof, "v2|$n|$scene")
     }
 
-    private val stages = mapOf("plan" to PLAN_MICROS, "draw" to 8000, "inspect" to PLAN_MICROS)
-    // A lost text call stays charged. On the next explicit tap let Klein improvise
+    private val stages = listOf("plan", "draw", "inspect")
+    // A lost text call may have been charged. On the next explicit tap let Klein improvise
     // from the last image instead of replaying the request or resetting the story.
     private fun resolvePlan(n: Int) {
         val bill = file(n, "bill-plan")
-        if (n == 0 || !bill.isFile || bill.read(24).decodeToString() != "pending") return
+        if (n == 0 || !bill.isFile || bill.read(64).decodeToString() != "pending") return
         check(!file(n,"bill-draw").exists() && !file(n,"bill-inspect").exists())
         val planned = file(n, "scene")
         if (!planned.exists()) {
@@ -95,64 +93,66 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
             planned.writeSafely(next.toByteArray())
             storage.syncDirectory()
         }
-        bill.writeSafely("lost $PLAN_MICROS".toByteArray())
+        bill.writeSafely("unknown".toByteArray())
         storage.syncDirectory()
     }
 
     // Rebuild once per process, then only scan the open slot. Completed slots are immutable.
     private val ledgerLock = Any()
     private var closed = 0
-    private var settled = 0
-    private fun ledger(): Pair<Int, Boolean> = synchronized(ledgerLock) {
+    private data class Charges(val micros: BigInteger, val unknown: Int, val pending: Boolean)
+    private var settled = Charges(BigInteger.ZERO, 0, false)
+    private fun ledger(): Charges = synchronized(ledgerLock) {
         val end = count
-        var spend = settled
+        var spend = settled.micros
+        var unknown = settled.unknown
         var pending = false
         for (n in closed..end) {
             if (n < end) {
                 require(file(n, "bill-draw").isFile && (n == 0 || file(n, "bill-plan").isFile))
                 if (file(n, "review").exists()) require(file(n, "bill-inspect").isFile)
             }
-            for ((part, max) in stages) {
+            for (part in stages) {
                 val charge = file(n, "bill-$part")
                 if (Files.notExists(charge.toPath())) continue
-                val receipt = charge.read(24).decodeToString()
-                if (receipt.isEmpty() || receipt == "pending") {
-                    pending = true
-                    spend += max
-                } else {
-                    require(receipt.matches(Regex("done [0-9]{1,4}")) || (part == "plan" && receipt == "lost $PLAN_MICROS"))
-                    spend += receipt.substringAfter(' ').toInt().also { require(it in 0..max) }
+                val receipt = charge.read(64).decodeToString()
+                when {
+                    receipt.isEmpty() || receipt == "pending" -> pending = true
+                    receipt == "unknown" -> unknown++
+                    receipt.matches(Regex("done [0-9]{1,54}")) ||
+                        (part == "plan" && receipt == "lost 1500") -> {
+                        // Preserve historical amounts already booked by older releases.
+                        spend += receipt.substringAfter(' ').toBigInteger()
+                    }
+                    else -> error("Invalid receipt")
                 }
             }
             if (n < end && !pending) {
-                settled = spend
+                settled = Charges(spend, unknown, false)
                 closed = n + 1
             }
         }
-        return spend to pending
+        Charges(spend, unknown, pending)
     }
 
     fun status(): String {
-        val (spend, pending) = ledger()
-        return "pages=$count pending=$pending spendMicros=$spend budgetMicros=$budget"
+        val (spend, unknown, pending) = ledger()
+        return "pages=$count pending=$pending spendMicros=$spend unknownPrices=$unknown"
     }
 
-    private fun paid(n: Int, part: String, ready: () -> Boolean, call: (InferenceLog) -> Int) {
-        val (spent, pending) = ledger()
-        val max = stages.getValue(part)
-        check(n == count && !pending && ready())
-        if (spent + max > budget) throw BudgetPaused()
+    private fun paid(n: Int, part: String, ready: () -> Boolean, call: (InferenceLog) -> BigInteger?) {
+        check(n == count && !ledger().pending && ready())
         val charge = file(n, "bill-$part")
         check(charge.createNewFile())
         charge.writeSafely("pending".toByteArray())
         storage.syncDirectory()
-        val log = InferenceLog(dir, n, part, max)
+        val log = InferenceLog(dir, n, part)
         val cost = try {
             val amount = call(log)
             log.checking("receipt")
-            require(amount in 0..max)
+            require(amount == null || amount.signum() >= 0)
             storage.syncDirectory()
-            charge.writeSafely("done $amount".toByteArray())
+            charge.writeSafely((if (amount == null) "unknown" else "done $amount").toByteArray())
             storage.syncDirectory()
             amount
         } catch (e: Exception) {
@@ -170,13 +170,10 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         val target = file(n, "page")
         check(listOf("commit", "review", "bill-inspect").all { Files.notExists(file(n, it).toPath()) })
         resolvePlan(n)
-        val (spent, pending) = ledger()
-        check(!pending)
+        check(!ledger().pending)
         val needsDraw = !raw.exists() && !target.exists()
         val needsPlan = n > 0 && !sceneFile.exists()
-        val reserve = (if (needsDraw) 8000 else 0) + (if (needsPlan) PLAN_MICROS else 0)
-        if (spent + reserve > budget) throw BudgetPaused()
-        if (reserve > 0) check(dir.usableSpace > 64L * 1024 * 1024)
+        if (needsDraw || needsPlan) check(dir.usableSpace > 64L * 1024 * 1024)
         val reference = if (needsDraw && n > 0) page(n - 1) else null
         if (!sceneFile.exists()) {
             if (n == 0) sceneFile.writeSafely(SEED.toByteArray())
@@ -200,8 +197,7 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
                 raw.writeSafely(receipt.image)
                 log.image(receipt.image)
                 log.checking("usage")
-                receipt.cost?.toBigDecimal()?.movePointRight(6)
-                    ?.setScale(0, RoundingMode.CEILING)?.intValueExact() ?: 8000
+                receipt.cost?.toBigDecimal()?.toMicros()
             }
         }
         check(file(n, "bill-draw").isFile && (n == 0 || file(n, "bill-plan").isFile))

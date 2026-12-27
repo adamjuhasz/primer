@@ -8,6 +8,8 @@ import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.net.URL
 import java.util.Base64
 import java.util.concurrent.Executors
@@ -154,10 +156,16 @@ class Router(private val transport: (String, ByteArray?, String?) -> ByteArray =
         val raw = Base64.getDecoder().decode(encoded)
         require(raw.size <= MAX_IMAGE && Base64.getEncoder().encodeToString(raw) == encoded)
         log?.checking("usage")
-        val cost = result["usage"]?.asJsonObject?.get("cost")?.let {
-            require(it.isJsonPrimitive && it.asJsonPrimitive.isNumber)
-            it.asString
-        }?.also { require(it.matches(Regex("""[0-9]{1,4}(\.[0-9]{1,12})?"""))) }
-        return Receipt(normalize(raw), cost)
+        return Receipt(normalize(raw), result.reportedPrice()?.toPlainString())
     }
 }
+
+// Bound untrusted numeric syntax and exponent expansion. Prices never gate a subsequent call.
+internal fun JsonObject.reportedPrice(): BigDecimal? {
+    val usage = get("usage")?.takeUnless { it.isJsonNull }?.asJsonObject ?: return null
+    val price = usage["cost"]?.takeUnless { it.isJsonNull }?.asJsonPrimitive ?: return null
+    require(price.isNumber && price.asString.length <= 32)
+    return price.asBigDecimal.also { require(it.signum() >= 0 && it.scale() in -16..24) }
+}
+
+internal fun BigDecimal.toMicros() = movePointRight(6).setScale(0, RoundingMode.CEILING).toBigIntegerExact()

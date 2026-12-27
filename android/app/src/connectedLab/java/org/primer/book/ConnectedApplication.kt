@@ -82,8 +82,6 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
                 timing.mark("ready")
                 state = "complete"
                 success = true
-            } catch (_: BudgetPaused) {
-                state = "budget-paused"
             } catch (e: CatalogUnavailable) {
                 state = "http-${e.status}"
             } catch (_: Exception) {
