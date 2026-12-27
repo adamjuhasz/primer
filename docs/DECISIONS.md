@@ -59,3 +59,7 @@
 ## 2026-12-27 UTC · Post-install baseline
 
 The observed installation already used the upstream Haretic nightly. Keep that installation as the first target for the [post-install configuration](STOCK_HARETIC.md). Check setup and enrollment support before account creation. Retain the system drivers and prefer an independently signed, updatable Primer Home and reader with lock task. The current stockLab is test-only. Its two-process heartbeat does not provide whole-device reboot. Keep the independent OS build available for platform changes if the real controls or failure recovery require them. Child use remains blocked.
+
+## 2026-12-27 UTC · R1 supervised enrollment
+
+Use the removable stockLab Android test owner as a hardware integration build. The exact APK and content match the API 37 control. Retain authorized USB debugging for adult maintenance during this phase. Replacing the OS again is unnecessary for the first real-device test. The R1 exposed a keyguard focus issue absent from the AOSP control. Skip the unsecured swipe screen on this dedicated device, after checking it has no credential. Do not remove credentials or change the screen timeout. Keep the deployment blocked for children pending qualified signing, approved books, maintenance, containment, failure recovery and hardware tests.
