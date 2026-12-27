@@ -1,11 +1,12 @@
 SHELL := /bin/bash
-.PHONY: help doctor bootstrap fixtures build-os test-os demo-os virtual preview-mac test-host lint build emulator stop demo review-demo provision-kiosk test-stress test-matrix test-emulator test-kiosk test-boots test-crashes bench-emulator battery-model hardware-plan evidence
+.PHONY: help doctor bootstrap fixtures fetch-haretic build-haretic test-haretic build-os test-os demo-os virtual preview-mac test-host lint build emulator stop demo review-demo provision-kiosk test-stress test-home test-home-escape test-matrix test-emulator test-kiosk test-boots test-crashes bench-emulator battery-model hardware-plan evidence
 help:
 	@echo 'Apple Silicon, JDK17, Node 24.11.1, Python 3.11+. make bootstrap APPROVE_SETUP=yes after SDK license approval.'
 	@echo 'doctor | fixtures (regenerates TEST signatures) | test-host | lint | build | battery-model | hardware-plan | evidence'
+	@echo 'fetch-haretic (small source inputs) | build-haretic (host components) | test-haretic (offline, no device)'
 	@echo 'build-os | test-os | demo-os (virtual Linux ARM64, Apple Silicon, Go 1.26, Swift, pinned local Docker Desktop kernel)'
-	@echo 'virtual (host preview) | preview-mac | emulator [HEADLESS=yes] | demo [PACK=...] | review-demo | provision-kiosk | test-stress | test-matrix | test-emulator | test-kiosk | test-boots | test-crashes | bench-emulator | stop'
-	@echo 'All Android emulator actions require SERIAL=emulator-5570 (33), emulator-5574 (36), emulator-5578 (34 kiosk), emulator-5582 (34 faults), emulator-5584 or emulator-5586 (34 validation). One disposable AVD only.'
+	@echo 'virtual (host preview) | preview-mac | emulator [HEADLESS=yes] | demo [PACK=...] | review-demo | provision-kiosk | test-stress | test-home (API36 emulator-5590, first run PROVISION=yes) | test-home-escape | test-matrix | test-emulator | test-kiosk | test-boots | test-crashes | bench-emulator | stop'
+	@echo 'All Android emulator actions require SERIAL=emulator-5570 (33), emulator-5574 (36), emulator-5578 (34 kiosk), emulator-5582 (34 faults), emulator-5584 or emulator-5586 (34 validation), emulator-5590 (36 Haretic lab). One disposable AVD only.'
 	@echo 'provision-kiosk requires PROVISION=yes for device owner setup. No reset command.'
-doctor bootstrap fixtures build-os test-os demo-os virtual preview-mac test-host lint build emulator stop demo review-demo provision-kiosk test-stress test-matrix test-emulator test-kiosk test-boots test-crashes bench-emulator battery-model hardware-plan evidence:
+doctor bootstrap fixtures fetch-haretic build-haretic test-haretic build-os test-os demo-os virtual preview-mac test-host lint build emulator stop demo review-demo provision-kiosk test-stress test-home test-home-escape test-matrix test-emulator test-kiosk test-boots test-crashes bench-emulator battery-model hardware-plan evidence:
 	@bash tooling/task.sh $@

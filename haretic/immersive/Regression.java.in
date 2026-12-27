@@ -1,0 +1,169 @@
+import java.util.function.Consumer;
+
+// The marked blocks are compiled from the patched framework. Dependencies are host fakes.
+class Regression {
+    static final int LOCK_TASK_MODE_NONE = 0, LOCKED = 1, PINNED = 2;
+    static final int FEATURE_UNDEFINED = -1, INVALID_WINDOW_TYPE = -1;
+    static final String BOOK = "org.primer.book";
+    static class android {
+        static class app {
+            static class ActivityManager {
+                static final int LOCK_TASK_MODE_LOCKED = LOCKED;
+            }
+        }
+    }
+    static class ActivityRecord {
+        int mUserId, uid = 42;
+        String packageName = BOOK;
+        Task task;
+        Task getTask() { return task; }
+        int getUid() { return uid; }
+        String getPackageName() { return packageName; }
+    }
+    static class Task {
+        int mUserId;
+        ActivityRecord realActivity = new ActivityRecord();
+        ActivityRecord base = new ActivityRecord();
+        ActivityRecord getRootActivity() { return base; }
+    }
+    static class RootDisplayArea {
+        int mFeatureId = 17;
+    }
+    static class WindowState {
+        ActivityRecord mActivityRecord = new ActivityRecord();
+        int uid = 42;
+        int getOwningUid() { return uid; }
+        RootDisplayArea getRootDisplayArea() { return new RootDisplayArea(); }
+        int getWindowType() { return 1; }
+    }
+    static class DisplayContent {
+        boolean isDefaultDisplay = true;
+        DisplayPolicy policy;
+        DisplayPolicy getDisplayPolicy() { return policy; }
+    }
+    static class Service {
+        final Object mGlobalLock = new Object();
+        int mCurrentUserId;
+        ActivityTaskManagerService mAtmService = new ActivityTaskManagerService();
+        DisplayContent display = new DisplayContent();
+        DisplayContent getDefaultDisplayContentLocked() { return display; }
+    }
+    static class ActivityTaskManagerService {
+        int mDeviceOwnerUid = -1;
+        Service mWindowManager;
+        LockTaskController controller = new LockTaskController();
+        LockTaskController getLockTaskController() { return controller; }
+@OWNER@
+    }
+    static class LockTaskController {
+        Service mWindowManager;
+        Task root = new Task();
+        int mLockTaskModeState;
+        Task getRootTask() { return root; }
+        int getLockTaskModeState() { return mLockTaskModeState; }
+        LockTaskController mTaskChangeNotificationController = this;
+        void notifyLockTaskModeChanged(int mode) {}
+@REFRESH@
+        void start(int lockTaskModeState) {
+@START@
+        }
+        void stop() {
+@STOP@
+        }
+    }
+    static class Type { static int statusBars() { return 1; } }
+    static class DisplayPolicy {
+        Service mService = new Service();
+        DisplayContent mDisplayContent = mService.display;
+        WindowState mSystemUiControllingWindow = new WindowState();
+        boolean mIsImmersiveMode, mReportedImmersiveMode, immersive;
+        String events = "";
+        int getDisplayId() { return 0; }
+        boolean isImmersiveMode(WindowState win) { return immersive; }
+        void callStatusBarSafely(Consumer<DisplayPolicy> fn) { fn.accept(this); }
+        void immersiveModeChanged(int id, int root, boolean show, int type) {
+            if (id != 0 || root != 17 || type != 1) throw new AssertionError();
+            events += show ? "+" : "-";
+        }
+        void update(boolean value) {
+            immersive = value;
+            WindowState win = mSystemUiControllingWindow;
+@UPDATE@
+        }
+@POLICY@
+        void checkMismatch(Runnable change, Runnable restore) {
+            change.run();
+            update(true);
+            check("+");
+            restore.run();
+            update(true);
+            check("-");
+        }
+        void check(String expected) {
+            if (!events.equals(expected) || mIsImmersiveMode != immersive) {
+                throw new AssertionError("Expected " + expected + ", got " + events);
+            }
+            events = "";
+        }
+    }
+    public static void main(String[] args) {
+        DisplayPolicy p = new DisplayPolicy();
+        Service service = p.mService;
+        service.display.policy = p;
+        ActivityTaskManagerService atm = service.mAtmService;
+        LockTaskController controller = atm.controller;
+        controller.mWindowManager = atm.mWindowManager = service;
+        WindowState win = p.mSystemUiControllingWindow;
+        ActivityRecord activity = win.mActivityRecord;
+        Task root = controller.root;
+        activity.task = root;
+        atm.setDeviceOwnerUid(42);
+        p.update(true);
+        p.check("+");
+        if (p.suppressPrimerBarSwipe(win, 3)) throw new AssertionError("not locked");
+        controller.start(LOCKED);
+        p.check("-");
+        if (!p.suppressPrimerBarSwipe(win, 3) || p.suppressPrimerBarSwipe(win, 2)
+                || p.suppressPrimerBarSwipe(new WindowState(), 3)) throw new AssertionError("bar policy");
+        p.update(true);
+        p.check("");
+        controller.stop();
+        p.check("+");
+        controller.start(PINNED);
+        if (p.suppressPrimerBarSwipe(win, 3)) throw new AssertionError("pinned");
+        p.check("");
+        p.update(false);
+        p.update(true);
+        p.check("-+");
+        p.update(false);
+        controller.stop();
+        controller.start(LOCKED);
+        p.update(true);
+        p.check("-");
+        atm.setDeviceOwnerUid(-1);
+        if (p.suppressPrimerBarSwipe(win, 3)) throw new AssertionError("not owner");
+        p.check("+");
+        atm.setDeviceOwnerUid(42);
+        p.check("-");
+        // Each mismatch must restore the ordinary notification, then hide on recovery.
+        p.checkMismatch(() -> root.mUserId = 10, () -> root.mUserId = 0);
+        p.checkMismatch(() -> service.mCurrentUserId = 10, () -> service.mCurrentUserId = 0);
+        p.checkMismatch(() -> win.uid = 43, () -> win.uid = 42);
+        p.checkMismatch(() -> root.base.uid = 43, () -> root.base.uid = 42);
+        p.checkMismatch(() -> root.base.packageName = "other", () -> root.base.packageName = BOOK);
+        p.checkMismatch(() -> root.realActivity.packageName = "other",
+                () -> root.realActivity.packageName = BOOK);
+        p.checkMismatch(() -> activity.packageName = "other", () -> activity.packageName = BOOK);
+        p.checkMismatch(() -> activity.task = new Task(), () -> activity.task = root);
+        p.checkMismatch(() -> service.display.isDefaultDisplay = false,
+                () -> service.display.isDefaultDisplay = true);
+        p.checkMismatch(() -> controller.root = null, () -> controller.root = root);
+        p.checkMismatch(() -> win.mActivityRecord = null, () -> win.mActivityRecord = activity);
+        ActivityRecord base = root.base;
+        p.checkMismatch(() -> root.base = null, () -> root.base = base);
+        p.update(false);
+        p.update(true);
+        p.check("");
+        System.out.println("PASS_HOST: immersive confirmation, status-bar swipes, panic and session guards");
+    }
+}

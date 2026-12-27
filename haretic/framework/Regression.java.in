@@ -1,0 +1,159 @@
+// Minimal stand-ins for framework dependencies. The marked blocks come from patched sources.
+class Regression {
+    static final int LOCK_TASK_MODE_LOCKED = 1, LOCK_TASK_LAUNCH_MODE_ALWAYS = 2,
+            LOCK_TASK_LAUNCH_MODE_NEVER = 3, INVALID_UID = -1, RESULT_CANCELED = 0,
+            START_ABORTED = 4;
+    static final String BOOK = "org.primer.book";
+    static class Intent {
+        boolean emergency, alert;
+    }
+    static class ActivityRecord {
+        int mUserId;
+        String packageName = BOOK;
+        static int getLockTaskLaunchMode(Info info, ActivityOptions options) {
+            return info.mode;
+        }
+    }
+    static class Task {
+        int mUserId;
+        ActivityRecord activity = new ActivityRecord();
+        Task realActivity = this;
+        String name = BOOK;
+        String getPackageName() { return name; }
+        ActivityRecord getRootActivity() { return activity; }
+    }
+    static class LockTaskController {
+        int mLockTaskModeState = LOCK_TASK_MODE_LOCKED;
+        boolean blocking = true;
+        Task root = new Task();
+        Task getRootTask() { return root; }
+        boolean isBlockingInTaskEnabled(int user) { return blocking; }
+        boolean isPackageAllowlisted(int user, String name) { return BOOK.equals(name); }
+        boolean isEmergencyCallIntent(Intent intent) { return intent.emergency; }
+        boolean isWirelessEmergencyAlert(Intent intent) { return intent.alert; }
+@CONTROLLER@
+    }
+    static class Info {
+        boolean componentSpecified;
+        Info applicationInfo = this;
+        String packageName = "external";
+        int mode;
+    }
+    static class ActivityOptions {
+        boolean canceled;
+        static void abort(ActivityOptions options) { options.canceled = true; }
+    }
+    static class BlockedAppActivity {
+        static Intent createIntent(int user, String name) { return new Intent(); }
+    }
+    static class Supervisor {
+        Object resolveIntent(Intent intent, String type, int user, int flags, int uid, int pid) {
+            return new Object();
+        }
+        Info resolveActivity(Intent intent, Object resolved, int flags, Object profiler) {
+            return new Info();
+        }
+    }
+    static class Interceptor {
+        LockTaskController controller = new LockTaskController();
+        Interceptor mService = this;
+        LockTaskController getLockTaskController() { return controller; }
+        Supervisor mSupervisor = new Supervisor();
+        boolean mCancelPrimerViolation;
+        Intent mIntent;
+        Info mAInfo;
+        Object mRInfo, mInTask, mInTaskFragment;
+        String mResolvedType;
+        ActivityOptions mActivityOptions;
+        int mUserId, mCallingPid, mCallingUid, mRealCallingPid, mRealCallingUid, mStartFlags;
+        boolean intercept(Intent intent, Object resolved, Info info, String resolvedType,
+                Object inTask, Object inTaskFragment, int pid, int uid, ActivityOptions options,
+                Object display, boolean specified) {
+            mIntent = intent;
+            mAInfo = info;
+            mActivityOptions = options;
+@RESET@
+            return interceptLockTaskModeViolationPackageIfNeeded();
+        }
+@INTERCEPT@
+    }
+    final Interceptor mInterceptor = new Interceptor();
+    final LockTaskController controller = mInterceptor.controller;
+    final Info request = new Info();
+    final Intent original = new Intent();
+    int results;
+    void sendResult(int uid, String who, int code, int result, Object data, Object token, Object grants) {
+        if (result != RESULT_CANCELED || grants != null) throw new AssertionError();
+        results++;
+    }
+    int start(boolean abort) {
+        Intent intent = original;
+        Info aInfo = request;
+        Object rInfo = null, inTask = null, inTaskFragment = null, suggestedLaunchDisplayArea = null;
+        Object intentGrants = new Object();
+        String resolvedType = null, resultWho = null;
+        int callingPid = 0, callingUid = 0, requestCode = 0;
+        ActivityOptions checkedOptions = new ActivityOptions();
+        Regression resultRecord = this;
+        results = 0;
+@START@
+        return intent == original ? 0 : 1;
+    }
+    void check(int expected, boolean abort) {
+        int actual = start(abort);
+        boolean canceled = expected == START_ABORTED;
+        if (actual != expected || results != (canceled ? 1 : 0)
+                || mInterceptor.mActivityOptions.canceled != canceled
+                || (canceled && !abort && mInterceptor.mIntent != original)) {
+            throw new AssertionError("expected " + expected + ", got " + actual);
+        }
+    }
+    public static void main(String[] args) {
+        Regression t = new Regression();
+        t.check(START_ABORTED, false);
+        t.request.packageName = BOOK;
+        t.check(0, false);
+        t.request.mode = LOCK_TASK_LAUNCH_MODE_NEVER;
+        t.check(START_ABORTED, false);
+        t.request.mode = LOCK_TASK_LAUNCH_MODE_ALWAYS;
+        t.check(0, false);
+        t.check(START_ABORTED, true);
+        t.request.mode = 0;
+        t.request.packageName = "external";
+        t.controller.blocking = false;
+        t.check(0, false);
+        t.controller.blocking = true;
+        for (int mode : new int[]{0, 2}) {
+            t.controller.mLockTaskModeState = mode;
+            t.check(0, false);
+        }
+        t.controller.mLockTaskModeState = LOCK_TASK_MODE_LOCKED;
+        t.original.emergency = true;
+        t.check(1, false);
+        t.original.emergency = false;
+        t.original.alert = true;
+        t.check(1, false);
+        t.original.alert = false;
+        Task root = t.controller.root;
+        root.mUserId = 10;
+        t.check(1, false);
+        root.mUserId = 0;
+        root.activity.mUserId = 10;
+        t.check(1, false);
+        root.activity.mUserId = 0;
+        root.activity.packageName = "other";
+        t.check(1, false);
+        root.activity.packageName = BOOK;
+        root.name = BOOK + ".other";
+        t.check(1, false);
+        root.name = BOOK;
+        root.realActivity = null;
+        t.check(1, false);
+        root.realActivity = root;
+        root.activity = null;
+        t.check(1, false);
+        t.controller.root = null;
+        t.check(1, false);
+        System.out.println("PASS_HOST: 17 launch cases");
+    }
+}

@@ -1,0 +1,79 @@
+{
+  "manifest": {
+    "repository": "haretic/android",
+    "revision": "c2b665add2ec58e160cfe86b218b35b4dfa0a22c"
+  },
+  "projects": {
+    "frameworks/base": {
+      "repository": "haretic/android_frameworks_base",
+      "revision": "deae936a3562542ec9cdba9b676e2d9b4d480539"
+    },
+    "vendor/lineage": {
+      "repository": "haretic/android_vendor_lineage",
+      "revision": "d9d726ea94f2d785b85d5f2ab9bc93542e3bcd58"
+    },
+    "build/make": {
+      "repository": "LineageOS/android_build",
+      "revision": "90d006387398ae6899145e6531a304500cfa0f70"
+    },
+    "device/rabbit/r1": {
+      "repository": "haretic/android_device_rabbit_r1",
+      "revision": "7e62f5006a6c8f28a2ea5fb96ea5b70722fc7506"
+    },
+    "device/mainline/common": {
+      "repository": "haretic/android_device_mainline_common",
+      "revision": "6e5197bd45db3e0a9122e55519bf2914c4e2337c"
+    },
+    "hardware/mainline/common": {
+      "repository": "haretic/android_hardware_mainline_common",
+      "revision": "e3b1b0f14fb0ed03eaf5765df58d80b6280ea070"
+    },
+    "external/mesa": {
+      "repository": "haretic/android_external_mesa",
+      "revision": "5d09a5775b715839349ccd34fa209694fb2bf8cf"
+    },
+    "external/drm_hwcomposer-upstream": {
+      "repository": "LineageOS/android_external_drm_hwcomposer-upstream",
+      "revision": "75c1e12adac7c5f2f5949afca98651fa7b42b19f"
+    },
+    "external/minigbm-upstream": {
+      "repository": "LineageOS/android_external_minigbm-upstream",
+      "revision": "b9132553f721ad5798d2ef6da958becf6f6f0d3a"
+    },
+    "vendor/mainline": {
+      "repository": "LineageOS/android_vendor_mainline",
+      "revision": "a3baa61e40ab74294ca0063b81155f259c855e6b"
+    },
+    "external/alsa-lib": {
+      "repository": "LineageOS/android_external_alsa-lib",
+      "revision": "533b21f75eb2bd3fe46e9259dccf1628e318f859"
+    },
+    "external/alsa-ucm-conf": {
+      "repository": "LineageOS/android_external_alsa-ucm-conf",
+      "revision": "b695e87520201d31a9207a1108648c3f83f71e11"
+    }
+  },
+  "frameworkFiles": {
+    "directory": "services/core/java/com/android/server/wm",
+    "sha256": {
+      "ActivityStartInterceptor.java": "6375ed5c6c37cfb9dfaaf72683708f5bb405c9ca70c33420731f60cffb639b63",
+      "ActivityStarter.java": "a42a261079b21c8a6012c76371b85fb95c141875d372fe307e1e77cd1dbd4af7",
+      "LockTaskController.java": "929fb43d3bba2487a1ab9498be18b3fcea86bed8a1808d4034188dbce379d903",
+      "DisplayPolicy.java": "2ce87c73590e121a0dcbc2aa018b2554ec94acf0770da642940dc51288466086",
+      "ActivityTaskManagerService.java": "4c0e1bbc9c6deaac4b7eeb5d5d9e84b264a833da006fdb6e7760ba35ad9d8347",
+      "InsetsPolicy.java": "9ac737cf40df869584b18507044e8b297bf69cda4779344f1db7541533e93de6"
+    }
+  },
+  "excluded": {
+    "external/linux-firmware-mainline": {
+      "repository": "LineageOS/android_external_linux-firmware-mainline",
+      "revision": "dbcbcf3f199516846bb6a7f18771e4bef28f06ce",
+      "reason": "Firmware excluded. Required by mainline_common.mk."
+    }
+  },
+  "unresolved": [
+    "Device prebuilt kernel, DTB, DTBO and modules",
+    "Vendor binaries and firmware for selected hardware features",
+    "Remaining inherited platform projects follow upstream manifest refs. This is a partial source lock."
+  ]
+}

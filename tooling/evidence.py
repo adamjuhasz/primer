@@ -42,6 +42,9 @@ report=dict(at=datetime.now(timezone.utc).isoformat(),
             version=json.loads(metadata.read_text())['elements'][0]['versionName'] if metadata.exists() else None,
             note='Command exit codes only. Review docs/STATUS.md for gate decisions and build logs for signature checks.',
             artifacts=[digest(p) for p in artifacts if p.exists()],
+            haretic=[digest(p) for p in (Path('.local/haretic/PrimerOS-source.zip'),
+                Path('android/app/build/outputs/apk/appliance/app-appliance-unsigned.apk'),
+                Path('android/app/build/outputs/apk/lab/app-lab.apk')) if p.is_file()],
             virtualLinux=[digest(p) for p in sorted(Path('.local/minimal').glob('*.iso')) if p.is_file()],
             missing=[str(p) for p in artifacts if not p.exists()],
             junit=junit,runs=runs,
@@ -50,14 +53,14 @@ report=dict(at=datetime.now(timezone.utc).isoformat(),
 report['reviewedGates'] = dict(re.findall(
     r'^\| ([HER][0-9]{2}) \| ([A-Z_]+) \|', Path('docs/STATUS.md').read_text(), re.M))
 signer=Path(os.environ['ANDROID_HOME'])/'build-tools/35.0.0/apksigner'
-for artifact in report['artifacts']:
+for artifact in report['artifacts'] + report['haretic']:
     if artifact['path'].endswith('.apk'):
         artifact['signatureVerified']=execute([signer,'verify',artifact['path']],capture_output=True,
                                          timeout=30).returncode==0
 output=Path('bench/results/evidence.json')
 output.write_text(json.dumps(report,indent=2)+'\n')
 print(output,'head',report['head'],'version',report['version'])
-for entry in report['artifacts']:
+for entry in report['artifacts'] + report['haretic']:
     print(entry)
 for run in runs:
     print(run['startUtc'],run['commit'],run['command'],'exit',run['exitCode'],run['log'])

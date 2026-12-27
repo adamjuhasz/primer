@@ -4,7 +4,7 @@ The child can tap, swipe, rotate, press every button, interrupt charging and att
 
 ## Debug AVD boundary
 
-Only the debug APK includes the Home filter and protected device-admin receiver. The owner policy sets persistent Home, allows only the app package and verifies LOCKED state. Screen pinning fails this check. The policy retains global actions for safe shutdown and deliberately leaves debugging available for guarded tests. Inspect the actual power menu for escape paths. A locked keyguard defers entry. Keep content credential-encrypted. Release needs an independently reviewed provisioning mechanism and safe fallback before first unlock.
+The debug, fault, appliance and lab variants include a Home filter and protected device-admin receiver. The older release placeholder does not. The owner policy sets persistent Home, allows only the app package and verifies LOCKED state. Screen pinning fails this check. The policy retains global actions for safe shutdown and deliberately leaves debugging available for guarded tests. Inspect the actual power menu for escape paths. A locked keyguard defers entry. Keep content credential-encrypted. Release needs an independently reviewed provisioning mechanism and safe fallback before first unlock.
 
 ## Escape matrix
 
@@ -36,3 +36,12 @@ The Mac reviews normalized assets by hash and signs the ordered manifest. Reject
 The [VM](MINIMAL_OS.md) receives a fixed-width stream of simulated input, never text commands. Its read-only root contains one executable. No Home app, SystemUI, keyboard UI, status bar, Settings, launcher, app switcher, USB passthrough or system notification service exists in the guest. The two independent replays check actual changes to the guest's only display stream. Unrecognized keys and conflicted gestures must leave the frame unchanged. Normal page turns are interleaved so silently ignoring all events fails. A user can close the Mac test window. The Mac is never a proposed child kiosk.
 
 A successful VM run leaves the original Android E03 failure open. It cannot address a bootloader menu, real kernel panic output, proprietary services, charging or USB prompts in other firmware. No physical transport is attached. A real port needs its own escape matrix with the display observed through every boot and failure. An OS for a telephone-capable configuration requires a specific emergency and safety review before deployment.
+
+
+## Haretic integration
+
+An approved release requires an independently authenticated parent enrollment flow and recovery even when Home cannot load. Never expose the lab owner tool, credentials, test assets or a permissive debug build. The development appliance stays on neutral fallback without its production trust path. Test both the locked and pre-enrollment states, including first unlock, delayed authentication, renderer failure and repeated reboot.
+
+Check the actual foreground window, the single resumed task, the screenshot and LOCKED together. On the API 36 control AVD, a blocked activity stayed resumed behind the focused book. Even a dismissible denial or transient bar fails the book-only criterion. A framework patch must preserve existing denials, ordinary sessions, safety gestures, emergency handling and safe power-off. Verify the effective power menu even with old settings, disabled overlays, key chords and language changes. Inspect the platform's separate SystemUI gesture implementations on the full build.
+
+Inventory the resolved image and loaded modules. Connectivity APEXes and low-level utilities can remain after disabling peripheral products. Verify no usable radio, ADB, WebView, store, camera or microphone route and no reachable network or debugging service. Review SELinux, signatures, nested payloads and recovery independently of filenames. No target-files archive has passed these checks.

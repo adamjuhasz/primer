@@ -1,0 +1,154 @@
+"""Lab HOME integration on disposable AOSP only. Never an R1 firmware test."""
+import hashlib
+import io
+import os
+import re
+import time
+import zipfile
+from datetime import datetime, timezone
+
+from PIL import Image, ImageChops, ImageStat
+from exercise import ACTIVITY, APK, OUT, PACK, PKG, awake, focused, home_task, require, verify_kiosk
+from guard import Device, HARETIC_LAB
+
+ADMIN = PKG + '/org.primer.policy.PrimerAdmin'
+LAB = APK / 'lab/app-lab.apk'
+
+
+def capture(d, label):
+    timestamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+    path = OUT / f'{d.name}-{label}-{timestamp}.png'
+    frame = d.run('exec-out', 'screencap', '-p')
+    with path.open('xb') as output:
+        output.write(frame)
+    print('Screenshot', path, flush=True)
+    return frame
+
+
+def acknowledge_tutorial(d):
+    # Adult provisioning only. Never dismiss anything after the cold boot under test.
+    if os.getenv('PROVISION') != 'yes' or focused(d):
+        return
+    state = d.shell('dumpsys', 'activity', 'activities')
+    require('mLockTaskModeState=LOCKED' in state and
+            any('ResumedActivity:' in line and ACTIVITY in line for line in state.splitlines()),
+            'Expected locked reader behind tutorial')
+    windows = d.shell('dumpsys', 'window', 'windows')
+    dialog = re.findall(r'Window #\d+ Window\{[a-f0-9]+ u0 ImmersiveModeConfirmation\}:(.*?)(?=\n  Window #|\Z)',
+                        windows, re.S)
+    require(len(dialog) == 1 and all(token in dialog[0] for token in (
+        'mDisplayId=0 ', 'package=com.android.systemui ', 'IMMERSIVE_CONFIRMATION_WINDOW',
+        'Requested w=480 h=640', 'touchable region=SkRegion((0,0,480,276))',
+    )), 'Unexpected tutorial window')
+    frame = Image.open(io.BytesIO(capture(d, 'tutorial'))).convert('RGB')
+    require(frame.size == (480, 640) and frame.getpixel((385, 219)) == (73, 93, 146),
+            'Unexpected tutorial button')
+    current = [s.strip() for s in d.shell('dumpsys', 'window', 'displays').splitlines()
+               if 'mCurrentFocus=' in s]
+    require(len(current) == 1 and re.fullmatch(
+        r'mCurrentFocus=Window\{[a-f0-9]+ u0 ImmersiveModeConfirmation\}', current[0]),
+        'Tutorial lost focus')
+    d.shell('input', 'tap', '411', '219')
+    time.sleep(1)
+    print('Acknowledged Android full-screen tutorial before boot', flush=True)
+
+
+def check_apk(d):
+    paths = d.shell('pm', 'path', PKG).splitlines()
+    require(len(paths) == 1 and re.fullmatch(r'package:/data/app/[a-zA-Z0-9_~=/.-]+/base.apk', paths[0]),
+            'Expected one installed base APK')
+    remote = d.shell('sha256sum', paths[0][8:]).split()[0]
+    require(remote == hashlib.sha256(LAB.read_bytes()).hexdigest(), 'Lab binary mismatch')
+    print('Installed lab SHA-256', remote, flush=True)
+
+
+def live_home(d):
+    verify_kiosk(d)
+    state = d.shell('dumpsys', 'activity', 'activities')
+    resumed = [line for line in state.splitlines() if 'ResumedActivity:' in line]
+    require(home_task(state) and len(resumed) == 1 and ACTIVITY in resumed[0],
+            'Expected exactly one resumed book HOME')
+
+
+def setup(d):
+    require(d.serial == HARETIC_LAB and d.api == 36, 'Use dedicated Haretic lab AVD')
+    require(d.shell('getprop', 'ro.build.fingerprint').startswith('Android/sdk_phone64_arm64/emu64a:16/')
+            and d.shell('wm','size') == 'Physical size: 480x640'
+            and d.shell('wm','density') == 'Physical density: 186', 'Unexpected AVD')
+    users = d.shell('pm','list','users')
+    require(users.count('UserInfo{') == 1 and 'UserInfo{0:' in users and
+            re.findall(r'Accounts:\s*(\d+)', d.shell('dumpsys','account')) == ['0'], 'Need empty owner')
+    apps = d.shell('pm','list','packages','-3').splitlines()
+    owners = d.shell('dpm','list-owners')
+    if owners == 'no owners':
+        require(os.getenv('PROVISION') == 'yes' and apps in ([], ['package:' + PKG]),
+                'Fresh lab only, requires PROVISION=yes')
+        awake(d)
+        if not apps:
+            require(b'Success' in d.run('install','--no-incremental','-t',str(LAB),timeout=60),
+                    'Lab install failed')
+        check_apk(d)
+        reply = d.shell('dpm','set-device-owner',ADMIN)
+        print(reply, flush=True)
+        require('Success' in reply, 'Owner refused')
+        require('Status: ok' in d.shell('am','start','-W','-n',ACTIVITY), 'Initial start failed')
+        time.sleep(3)
+    else:
+        require(ADMIN in owners and 'DeviceOwner' in owners and apps == ['package:' + PKG],
+                'Unexpected lab owner or applications')
+        check_apk(d)
+    acknowledge_tutorial(d)
+    live_home(d)
+    d.stop()
+    d.boot()
+    time.sleep(4)
+    check_apk(d)
+    live_home(d)
+
+
+def test(d):
+    setup(d)
+    with zipfile.ZipFile(PACK) as archive:
+        def check(label, page):
+            time.sleep(.65)
+            frame = d.run('exec-out','screencap','-p')
+            (OUT / f'{d.name}-{label}.png').write_bytes(frame)
+            live_home(d)
+            image = Image.open(io.BytesIO(frame)).convert('RGB')
+            reference = Image.open(io.BytesIO(archive.read(f'pages/page-{page:03}.jpg'))).convert('RGB')
+            require(image.size == reference.size == (480,640), 'Wrong frame dimensions')
+            error = ImageStat.Stat(ImageChops.difference(image,reference)).mean
+            print(label, 'expected page', page, 'mean absolute RGB error', error, flush=True)
+            require(max(error) < 2, 'Frame differs from expected book page')
+        check('boot',1)
+        for code, page in [('DOWN',2),('UP',1)]:
+            d.shell('input','keyevent','KEYCODE_DPAD_'+code)
+            check(code,page)
+        d.shell('input','tap','240','320')
+        check('tap',2)
+        d.shell('input','keyevent','KEYCODE_SLEEP')
+        try:
+            time.sleep(.8)
+            require('mWakefulness=Asleep' in d.shell('dumpsys','power'), 'No sleep')
+        finally:
+            d.shell('input','keyevent','KEYCODE_WAKEUP')
+        time.sleep(1)
+        check('wake',2)
+        d.shell('input','keyevent','KEYCODE_DPAD_UP')
+        check('reset',1)
+        for code in ('HOME','BACK'):
+            d.shell('input','keyevent','KEYCODE_'+code)
+            check(code,1)
+
+
+if __name__ == '__main__':
+    device = Device(os.getenv('SERIAL'))
+    try:
+        test(device)
+    except Exception:
+        if device.serial == HARETIC_LAB:
+            try:
+                capture(device, 'failure')
+            except Exception as error:
+                print('Failure screenshot unavailable:', error, flush=True)
+        raise

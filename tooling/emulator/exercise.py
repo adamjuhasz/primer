@@ -7,7 +7,7 @@ import struct
 import sys
 import time
 from pathlib import Path
-from guard import Device, ROOT, LOCAL, FAULT_PROFILES
+from guard import Device, ROOT, LOCAL, FAULT_PROFILES, READER_PROFILES
 
 PKG = 'org.primer.book'
 ACTIVITY = PKG+'/.BookActivity'
@@ -350,5 +350,5 @@ if __name__=='__main__':
         'test-boots': cycles, 'test-crashes': crashes,
     }
     if sys.argv[1] in ('demo', 'review-demo', 'test-emulator', 'bench-emulator'):
-        require(target.api in (33,36), 'Use a non-kiosk AVD for reader tests')
+        require(target.serial in READER_PROFILES, 'Use a non-kiosk AVD for reader tests')
     commands[sys.argv[1]](target)

@@ -1,0 +1,64 @@
+--- a/services/core/java/com/android/server/wm/LockTaskController.java
++++ b/services/core/java/com/android/server/wm/LockTaskController.java
+@@ -436,6 +436,22 @@
+         return isPackageAllowlisted(userId, packageName);
+     }
+ 
++    // Called only after isActivityAllowed rejected the resolved destination.
++    boolean shouldCancelPrimerViolation(int userId, Intent intent) {
++        if (mLockTaskModeState != LOCK_TASK_MODE_LOCKED || intent == null) {
++            return false;
++        }
++        final Task root = getRootTask();
++        if (root == null || root.mUserId != userId || root.realActivity == null
++                || !"org.primer.book".equals(root.realActivity.getPackageName())) {
++            return false;
++        }
++        final ActivityRecord activity = root.getRootActivity();
++        return activity != null && activity.mUserId == userId
++                && "org.primer.book".equals(activity.packageName)
++                && !isEmergencyCallIntent(intent) && !isWirelessEmergencyAlert(intent);
++    }
++
+     private boolean isWirelessEmergencyAlert(Intent intent) {
+         if (intent == null) {
+             return false;
+--- a/services/core/java/com/android/server/wm/ActivityStartInterceptor.java
++++ b/services/core/java/com/android/server/wm/ActivityStartInterceptor.java
+@@ -125,6 +125,7 @@
+     ResolveInfo mRInfo;
+     ActivityInfo mAInfo;
+     String mResolvedType;
++    boolean mCancelPrimerViolation;
+     Task mInTask;
+     TaskFragment mInTaskFragment;
+     ActivityOptions mActivityOptions;
+@@ -241,6 +242,7 @@
+         mRInfo = rInfo;
+         mAInfo = aInfo;
+         mResolvedType = resolvedType;
++        mCancelPrimerViolation = false;
+         mInTask = inTask;
+         mInTaskFragment = inTaskFragment;
+         mActivityOptions = activityOptions;
+@@ -476,6 +478,10 @@
+         if (controller.isActivityAllowed(mUserId, packageName, lockTaskLaunchMode)) {
+             return false;
+         }
++        if (controller.shouldCancelPrimerViolation(mUserId, mIntent)) {
++            mCancelPrimerViolation = true;
++            return true;
++        }
+         mIntent = BlockedAppActivity.createIntent(mUserId, mAInfo.applicationInfo.packageName);
+         mCallingPid = mRealCallingPid;
+         mCallingUid = mRealCallingUid;
+--- a/services/core/java/com/android/server/wm/ActivityStarter.java
++++ b/services/core/java/com/android/server/wm/ActivityStarter.java
+@@ -1441,6 +1441,7 @@
+                 request.componentSpecified)) {
+             // activity start was intercepted, e.g. because the target user is currently in quiet
+             // mode (turn off work) or the target application is suspended
++            abort |= mInterceptor.mCancelPrimerViolation;
+             intent = mInterceptor.mIntent;
+             rInfo = mInterceptor.mRInfo;
+             aInfo = mInterceptor.mAInfo;

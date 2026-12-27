@@ -1,6 +1,10 @@
 package org.primer.book
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.*
 import android.os.*
 import android.util.AtomicFile
@@ -74,6 +78,17 @@ private object Storage {
 class BookActivity : Activity() {
     private lateinit var surface: PageView
     private var book: Book? = null
+    private var waitingForUnlock = false
+    private var policyAttempt = 0L
+    private var canRead = !Edition.requiresLock
+    private val unlocked = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_USER_UNLOCKED && waitingForUnlock) {
+                openWhenUnlocked()
+                if (Edition.requiresLock && reader.visible) enterPolicy()
+            }
+        }
+    }
     private lateinit var position: AtomicFile
     private val decode = worker(1)
     private val cache = mutableMapOf<Int, Bitmap>()
@@ -99,6 +114,22 @@ class BookActivity : Activity() {
         setContentView(surface)
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {}
+        }
+        if (!getSystemService(UserManager::class.java).isUserUnlocked) {
+            waitingForUnlock = true
+            val filter = IntentFilter(Intent.ACTION_USER_UNLOCKED)
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(unlocked, filter, RECEIVER_NOT_EXPORTED)
+            else registerReceiver(unlocked, filter)
+            reader = reader.reduce(Event.ImportCommitted(0))
+        }
+        openWhenUnlocked()
+    }
+
+    private fun openWhenUnlocked() {
+        if (!getSystemService(UserManager::class.java).isUserUnlocked) return
+        if (waitingForUnlock) {
+            unregisterReceiver(unlocked)
+            waitingForUnlock = false
         }
         Storage.open {
             val context = applicationContext
@@ -127,18 +158,33 @@ class BookActivity : Activity() {
             systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsets.Type.systemBars())
         } else surface.cancel()
+        if (hasFocus && Edition.requiresLock && reader.visible) enterPolicy()
     }
 
     override fun onResume() {
         super.onResume()
-        Edition.enter(this)
         reader = reader.reduce(Event.Resume)
-        render()
+        enterPolicy()
+    }
+
+    private fun enterPolicy() {
+        val attempt = ++policyAttempt
+        Edition.enter(this) { verified ->
+            if (attempt == policyAttempt && reader.visible && !isDestroyed) {
+                canRead = verified
+                render()
+            }
+        }
     }
 
     override fun onPause() {
         section("Primer.pause") {
+            policyAttempt++
             surface.cancel()
+            if (Edition.requiresLock) {
+                canRead = false
+                surface.show(null, Mode.FALLBACK)
+            }
             reader = reader.reduce(Event.SleepRequested)
             cancelDecode()
         }
@@ -146,6 +192,7 @@ class BookActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (waitingForUnlock) unregisterReceiver(unlocked)
         cancelDecode()
         decode.shutdownNow()
         cache.clear()
@@ -173,6 +220,7 @@ class BookActivity : Activity() {
     }
 
     internal fun act(event: Event) = section("Primer.input") {
+        if (!canRead) return@section
         val now = SystemClock.elapsedRealtime()
         val before = reader.index
         reader = reader.reduce(Event.ClockAdvance(now - lastClock)).reduce(event)
@@ -187,6 +235,10 @@ class BookActivity : Activity() {
     private fun render(prefetch: Boolean = true) {
         cancelDecode()
         if (!reader.visible) return
+        if (!canRead) {
+            surface.show(null, Mode.FALLBACK)
+            return
+        }
         val index = reader.index
         val ticket = generation
         val current = book
@@ -229,6 +281,7 @@ class BookActivity : Activity() {
     }
 
     internal fun drawn() {
+        if (!canRead) return
         if (reader.mode == Mode.PAGE && !reader.ready) return
         if (inputAt != 0L && (reader.mode == Mode.END || reader.mode == Mode.PAGE)) {
             Storage.save(position, checkNotNull(book), reader.index)

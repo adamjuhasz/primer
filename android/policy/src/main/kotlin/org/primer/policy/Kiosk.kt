@@ -31,8 +31,8 @@ object Kiosk {
         UserManager.DISALLOW_SYSTEM_ERROR_DIALOGS,
     )
 
-    /** Debug AVD only. Retain ADB for the guarded harness and global actions for power-off. */
-    fun enter(activity: Activity): Boolean {
+    /** Keep global actions for power-off. Debugging policy requires a verified parent recovery path. */
+    fun enter(activity: Activity, verified: (Boolean) -> Unit = {}): Boolean {
         val policy = activity.getSystemService(DevicePolicyManager::class.java)
         val app = activity.packageName
         if (!policy.isDeviceOwnerApp(app)) return false
@@ -76,8 +76,13 @@ object Kiosk {
         // request, without polling or treating the request itself as proof.
         activity.window.decorView.postDelayed({
             if (!activity.isDestroyed) {
-                val locked = manager.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_LOCKED
+                val locked = runCatching {
+                    manager.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_LOCKED &&
+                        policy.isDeviceOwnerApp(app) && policy.isLockTaskPermitted(app) &&
+                        !activity.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+                }.getOrDefault(false)
                 Log.i("Primer", "lock task verification locked=$locked")
+                verified(locked)
             }
         }, 250L)
         return manager.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_LOCKED

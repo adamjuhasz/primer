@@ -17,7 +17,9 @@ KIOSK_SUFFIXES = {
     'emulator-5584': '-validation', 'emulator-5586': '-validation2',
 }
 FAULT_PROFILES = ('emulator-5580', 'emulator-5582', 'emulator-5584', 'emulator-5586')
-PROFILES = {**READER_PROFILES, **dict.fromkeys(KIOSK_SUFFIXES, 34)}
+HARETIC_LAB = 'emulator-5590'
+KIOSK_SUFFIXES.update({'emulator-5588': '-haretic-lab', HARETIC_LAB: '-haretic-lab2'})
+PROFILES = {**READER_PROFILES, **dict.fromkeys(KIOSK_SUFFIXES, 34), HARETIC_LAB: 36, 'emulator-5588': 36}
 
 
 def inventory(raw):
@@ -110,7 +112,7 @@ class Device:
             cfg = self.path / 'config.ini'
             settings = dict(line.split('=',1) for line in cfg.read_text().splitlines() if '=' in line)
             clean = {k.strip():v.strip() for k,v in settings.items()}
-            clean.update({'hw.lcd.width':'480','hw.lcd.height':'640','hw.lcd.density':'240',
+            clean.update({'hw.lcd.width':'480','hw.lcd.height':'640','hw.lcd.density': '186' if self.serial in ('emulator-5588', HARETIC_LAB) else '240',
                           'hw.keyboard':'yes','hw.ramSize':'2048','hw.initialOrientation':'portrait',
                           'hw.camera.back':'none','hw.camera.front':'none','skin.dynamic':'yes',
                           'skin.name':'480x640','skin.path':'480x640','showDeviceFrame':'no',

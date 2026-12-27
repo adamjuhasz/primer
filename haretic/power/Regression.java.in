@@ -1,0 +1,170 @@
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+// Fragments compiled from the patched SystemUI sources use these host stand-ins.
+class Regression {
+    static final String TAG = "test";
+    static class Log {
+        static void w(String tag, String text, Exception e) {}
+    }
+    static class com {
+        static class android {
+            static class systemui {
+                static class res {
+                    static class R {
+                        static class bool {
+                            static final int config_restrictPowerMenuActions = 1;
+                            static final int config_powerMenuPinnedApps = 2;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    static class org {
+        static class lineageos {
+            static class platform {
+                static class internal {
+                    static class R {
+                        static class array {
+                            static final int config_restartActionsList = 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    static class android {
+        static class R {
+            static class id { static final int list = 1; }
+        }
+    }
+    static class Resources {
+        boolean restricted;
+        boolean getBoolean(int id) { return id == 1 ? restricted : true; }
+        String[] getStringArray(int id) { return new String[]{"restart_recovery"}; }
+    }
+    enum GlobalActionType {
+        POWER, EMERGENCY;
+        String getConfigKey() { return name().toLowerCase(); }
+    }
+    static class ActivityManager {
+        static boolean isUserAMonkey() { return false; }
+    }
+    static class UserManager {
+        static final String DISALLOW_SAFE_BOOT = "no_safe_boot";
+        boolean denySafeBoot;
+        boolean hasUserRestrictionForUser(String key, int user) { return denySafeBoot; }
+    }
+    static class GlobalActionsEvent {
+        static final int GA_SHUTDOWN_PRESS = 1, GA_SHUTDOWN_LONG_PRESS = 2, GA_CLOSE_TAP_OUTSIDE = 3;
+    }
+    static class PowerMenuPinnedApps {
+        static PowerMenuPinnedApps create(Regression context, Object list, int user,
+                Object starter, Runnable dismiss) {
+            context.footers++;
+            return new PowerMenuPinnedApps();
+        }
+    }
+    static class ConstraintLayout {}
+    static class PowerMenuStatsPanel {
+        static void addTo(ConstraintLayout container, Regression layout) { layout.panels++; }
+    }
+    static class EmergencyAffordanceAction {}
+    static class EmergencyDialerAction {}
+    final Resources mResources = new Resources();
+    final UserManager mUserManager = new UserManager();
+    final Regression mContext = this, mUserTracker = this, mUiEventLogger = this,
+            mWindowManagerFuncs = this, mShadeController = this, mKeyguardStateController = this,
+            mLineageGlobalActions = this, mInteractor = this, mEmergencyAffordanceManager = this,
+            mGlobalActionsLayout = this;
+    final Object mActivityStarter = null;
+    String[] saved = {"settings", "restart", "screenshot"};
+    int shutdowns, reboots, shades, footers, panels;
+    boolean keyguard, affordance, telephony;
+    Regression getContext() { return this; }
+    Resources getResources() { return mResources; }
+    int getUserHandle() { return 0; }
+    void log(int event) {}
+    void reboot(boolean safeMode, String reason) { reboots++; }
+    void shutdown() { shutdowns++; }
+    boolean isShowing() { return keyguard; }
+    void animateExpandQs() { shades++; }
+    void animateExpandShade() { shades++; }
+    void dismiss() {}
+    Object findViewById(int id) { return null; }
+    void setFooter(Object footer, java.util.function.BooleanSupplier visible) {}
+    String[] getUserActionsArray() { return saved; }
+    List<GlobalActionType> getPossibleGlobalActions() { return List.of(GlobalActionType.POWER); }
+    boolean needsEmergencyAffordance() { return affordance; }
+    boolean shouldDisplayEmergency() { return telephony; }
+    void addIfShouldShowAction(List<Object> list, Object action) { list.add(action); }
+    static void require(boolean condition) { if (!condition) throw new AssertionError(); }
+@ACTIONS@
+@RESTART@
+    interface Action {
+        boolean onLongPress();
+        boolean showDuringKeyguard();
+        boolean showBeforeProvisioning();
+        void onPress();
+    }
+    class Shutdown implements Action {
+@SHUTDOWN@
+    void attach() {
+        Regression dialog = this;
+        ConstraintLayout container = new ConstraintLayout();
+@FOOTER@
+@STATS@
+    }
+@SHADE@
+    List<Object> emergencyActions() {
+        List<Object> tempActions = new ArrayList<>();
+@AFFORDANCE@
+        for (String name : loadPowerMenuActions()) {
+            if (!name.equals("emergency")) continue;
+            switch (GlobalActionType.EMERGENCY) {
+@EMERGENCY@
+                default: throw new AssertionError();
+            }
+        }
+        return tempActions;
+    }
+    public static void main(String[] args) {
+        Regression t = new Regression();
+        Shutdown power = t.new Shutdown();
+        require(Arrays.equals(t.loadPowerMenuActions(), t.saved));
+        require(t.getRestartActions().length == 1);
+        t.attach();
+        t.openShadeAndDismiss();
+        require(t.footers == 1 && t.panels == 1 && t.shades == 1);
+        t.mUserManager.denySafeBoot = true;
+        require(!power.onLongPress() && t.reboots == 0);
+        t.mUserManager.denySafeBoot = false;
+        require(power.onLongPress() && t.reboots == 1);
+        t.saved = null;
+        require(Arrays.equals(t.loadPowerMenuActions(), new String[]{"power"}));
+        t.mResources.restricted = true;
+        for (String[] override : new String[][]{null, {}, {"settings", "restart", "screenshot"}}) {
+            t.saved = override;
+            require(Arrays.equals(t.loadPowerMenuActions(), new String[]{"power", "emergency"}));
+            require(t.getRestartActions().length == 0);
+            t.attach();
+            t.openShadeAndDismiss();
+            t.keyguard = true;
+            t.openShadeAndDismiss();
+            require(t.footers == 1 && t.panels == 1 && t.shades == 1);
+            require(power.onLongPress() && t.reboots == 1 && t.shutdowns == 0);
+        }
+        require(power.showDuringKeyguard() && power.showBeforeProvisioning());
+        power.onPress();
+        require(t.shutdowns == 1);
+        require(t.emergencyActions().isEmpty());
+        t.telephony = true;
+        require(t.emergencyActions().get(0) instanceof EmergencyDialerAction);
+        t.affordance = true;
+        require(t.emergencyActions().size() == 1);
+        require(t.emergencyActions().get(0) instanceof EmergencyAffordanceAction);
+        System.out.println("PASS_HOST: restricted and ordinary power menu paths");
+    }
+}

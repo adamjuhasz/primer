@@ -27,12 +27,29 @@ android {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
+        create("appliance") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            versionNameSuffix = "-appliance"
+            manifestPlaceholders["labOnly"] = "false"
+        }
+        create("lab") {
+            initWith(getByName("appliance"))
+            matchingFallbacks += "release"
+            signingConfig = signingConfigs.getByName("debug")
+            versionNameSuffix = "-lab"
+            manifestPlaceholders["labOnly"] = "true"
+        }
     }
+    sourceSets["lab"].java.srcDir("src/appliance/java")
+    sourceSets["lab"].manifest.srcFile("src/appliance/AndroidManifest.xml")
 }
 kotlin { jvmToolchain(17) }
 dependencies {
     implementation(project(":core"))
     implementation(project(":content"))
+    add("applianceImplementation", project(":policy"))
+    add("labImplementation", project(":policy"))
     debugImplementation(project(":policy"))
     add("faultImplementation", project(":policy"))
     androidTestImplementation("androidx.test:runner:1.6.2")
@@ -48,3 +65,10 @@ android.sourceSets["fault"].java.srcDir("src/debug/java")
 android.sourceSets["fault"].assets.srcDir(layout.buildDirectory.dir("test-key"))
 tasks.matching { it.name == "preDebugBuild" || it.name == "preFaultBuild" }.configureEach { dependsOn(testKey) }
 android.sourceSets["androidTest"].assets.srcDirs("../../contracts/vectors", "../../fixtures/packs")
+
+val labBook by tasks.registering(Sync::class) {
+    from("../../contracts/TEST.der", "../../fixtures/packs/demo.primer")
+    into(layout.buildDirectory.dir("lab-assets"))
+}
+android.sourceSets["lab"].assets.srcDir(layout.buildDirectory.dir("lab-assets"))
+tasks.matching { it.name == "preLabBuild" }.configureEach { dependsOn(labBook) }

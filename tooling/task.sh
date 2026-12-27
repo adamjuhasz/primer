@@ -26,11 +26,24 @@ run_task() {
       android/gradlew -p android :core:test :content:test :virtual:test :app:testDebugUnitTest ;;
     lint) npm --prefix parent-tools run lint; android/gradlew -p android :app:lintDebug :policy:lintDebug :app:lintRelease; git diff --check ;;
     build) android/gradlew -p android :app:assembleFault :app:assembleDebug :app:assembleDebugAndroidTest :probe:assembleDebug :probe:assembleDebugAndroidTest :app:assembleRelease; python3 tooling/inspect_apk.py ;;
+    fetch-haretic) python3 haretic/build.py --fetch ;;
+    build-haretic|test-haretic)
+      android/gradlew -p android --offline :app:assembleAppliance :app:assembleLab :app:lintAppliance :app:lintLab
+      python3 -u haretic/build.py
+      if [[ "$1" == test-haretic ]]; then
+        python3 haretic/power/test.py
+        python3 haretic/platform_test.py
+        python3 haretic/framework/test.py .local/framework
+        python3 haretic/immersive/test.py .local/framework
+        python3 -m unittest discover -s haretic/tests
+      fi ;;
     build-os|test-os|demo-os) bash minimal/task.sh "$1" ;;
     preview-mac) bash tooling/preview-mac.sh ;;
     virtual) android/gradlew -p android --offline :virtual:run ;;
     emulator) python3 tooling/emulator/guard.py start ;;
     stop) python3 tooling/emulator/guard.py stop ;;
+    test-home-escape) python3 -u tooling/emulator/home_escape.py ;;
+    test-home) python3 -u tooling/emulator/haretic.py ;;
     test-matrix) python3 tooling/emulator/matrix.py ;;
     test-stress) python3 tooling/emulator/stress.py ;;
     demo|review-demo|provision-kiosk|test-emulator|bench-emulator|test-kiosk|test-boots|test-crashes) python3 tooling/emulator/exercise.py "$1" ;;
@@ -51,7 +64,7 @@ main() {
   rc=${PIPESTATUS[0]}
   selected=''
   case "${SERIAL:-}" in
-    emulator-557[02468]|emulator-558[0246]) selected="$SERIAL" ;;
+    emulator-557[02468]|emulator-558[02468]|emulator-5590) selected="$SERIAL" ;;
   esac
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$stamp" "$commit" "$1" "$rc" "$log" "$selected" >>.local/history.tsv
   exit "$rc"

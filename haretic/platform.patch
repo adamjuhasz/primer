@@ -1,0 +1,140 @@
+--- a/target/product/base_system.mk
++++ b/target/product/base_system.mk
+@@ -19,6 +19,8 @@
+ # When adding a module to this list, you must also add it to the deps of the system_image_defaults
+ # module in target/product/generic/Android.bp. See tools/filelistdiff/README.md for more details.
+ #
++# Primer keeps the framework connectivity APEXes and shell utilities.
++# Gate only direct optional selections for the dedicated product.
+ # LINT.IfChange
+ PRODUCT_PACKAGES += \
+     abx \
+@@ -51,14 +53,14 @@
+     boringssl_self_test \
+     bpfloader \
+     bu \
+-    bugreport \
+-    bugreportz \
++    $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,bugreport) \
++    $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,bugreportz) \
+     build_flag_system \
+     casefolding_remover \
+     cgroups.json \
+     charger \
+     cmd \
+-    com.android.adbd \
++    $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,com.android.adbd) \
+     com.android.adservices \
+     com.android.appsearch \
+     com.android.bt \
+@@ -105,7 +107,7 @@
+     E2eeContactKeysProvider \
+     e2fsck \
+     enhanced-confirmation.xml \
+-    evemu-record \
++    $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,evemu-record) \
+     ExtShared \
+     flags_health_check \
+     framework-graphics \
+@@ -269,7 +271,7 @@
+     rss_hwm_reset \
+     run-as \
+     sanitizer.libraries.txt \
+-    schedtest \
++    $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,schedtest) \
+     screencap \
+     sdcard \
+     secdiscard \
+@@ -282,7 +284,7 @@
+     SettingsProvider \
+     sfdo \
+     sgdisk \
+-    Shell \
++    $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,Shell) \
+     shell_and_utilities_system \
+     sm \
+     snapuserd \
+@@ -298,7 +300,7 @@
+     traced_probes \
+     tradeinmode \
+     tune2fs \
+-    uiautomator \
++    $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,uiautomator) \
+     uinput \
+     uncrypt \
+     usbd \
+@@ -307,13 +309,13 @@
+     voip-common \
+     vold \
+     watchdogd \
+-    wifi.rc \
++    $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,wifi.rc) \
+     wm \
+ # LINT.ThenChange(/target/product/generic/Android.bp)
+ 
+ ifeq ($(RELEASE_CROSS_DEVICE_SYNC),true)
+   PRODUCT_PACKAGES += \
+-        CrossDeviceSync
++        $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,CrossDeviceSync)
+ endif
+ 
+ # This is the telecom cmd binary, NOT Telecom APK.
+@@ -351,7 +353,7 @@
+ # Product does not support Dynamic System Update
+ ifneq ($(PRODUCT_NO_DYNAMIC_SYSTEM_UPDATE),true)
+     PRODUCT_PACKAGES += \
+-        DynamicSystemInstallationService \
++        $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,DynamicSystemInstallationService) \
+ 
+ endif
+ 
+@@ -368,12 +370,12 @@
+ # Check if the build supports Profiling module
+ ifeq ($(RELEASE_PACKAGE_PROFILING_MODULE),true)
+     PRODUCT_PACKAGES += \
+-       com.android.profiling
++       $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,com.android.profiling)
+ endif
+ 
+ ifeq ($(RELEASE_USE_WEBVIEW_BOOTSTRAP_MODULE),true)
+     PRODUCT_PACKAGES += \
+-        com.android.webview.bootstrap
++        $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,com.android.webview.bootstrap)
+ endif
+ 
+ ifeq ($(RELEASE_TELEPHONY_MODULE),true)
+@@ -393,12 +395,12 @@
+ 
+ ifeq ($(RELEASE_WEBAPP_MODULE),true)
+     PRODUCT_PACKAGES += \
+-       com.android.webapp
++       $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,com.android.webapp)
+ endif
+ 
+ ifeq ($(RELEASE_BETTERTOGETHER_MODULE),true)
+     PRODUCT_PACKAGES += \
+-       com.android.bettertogether
++       $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,com.android.bettertogether)
+ endif
+ 
+ # include in framework regardless of flag, so that we have overlap
+@@ -434,7 +436,7 @@
+ # it to be installed on system. This symlink can be removed once we are sure
+ # that there are no devices using wificond.
+ PRODUCT_PACKAGES += \
+-    wificond_compat_symlink_module \
++    $(if $(filter haretic_r1,$(TARGET_PRODUCT)),,wificond_compat_symlink_module) \
+ 
+ # Prevent timeouts to check availability of hwservicmanager during boot
+ PRODUCT_SYSTEM_PROPERTIES += hwservicemanager.always_sets_disabled=true
+@@ -563,8 +565,10 @@
+ PRODUCT_SYSTEM_PROPERTIES += persist.pcc.audit_mode.batching.flush_time_ms=10000
+ 
+ # When the flag RELEASE_ADBD_OPEN_VSOCK_PORT is enabled, open adbd on vsock port 8382 as default.
++ifneq ($(TARGET_PRODUCT),haretic_r1)
+ ifneq ($(RELEASE_ADBD_OPEN_VSOCK_PORT),)
+ PRODUCT_SYSTEM_PROPERTIES += service.adb.listen_addrs?=vsock:8382
++endif
+ endif
+ 
+ # Include kernel configs.

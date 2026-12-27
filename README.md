@@ -1,12 +1,16 @@
 # PrimerOS
 
-A finite offline picture book for a virtual Rabbit R1. The dedicated virtual Linux system boots straight into the book. The separate Android implementation uses Kotlin, one Activity and a native Canvas. The adult-side tools run separately on the Mac. This is a **development build with synthetic TEST art**. Device-owner lockdown has known failures. No child use or physical installation.
+PrimerOS is a finite, offline picture book for one Rabbit R1. The selected OS is a [stripped Haretic fork](haretic/README.md) with a native Kotlin reader as Home. The Mac handles adult review separately. **Development only.** Virtual tests use synthetic TEST art. Lockdown and recovery remain blocked. There is no flashable release.
+
+## Build the R1 components
+
+After local toolchain setup, run `make fetch-haretic` once, then `make test-haretic` to assemble the appliance and lab variants, apply the pinned patches, compile three overlays and run host checks. `make build-haretic` builds the same source bundle without the extended tests. See [Haretic integration](haretic/README.md) for the guarded API 36 virtual reader, source inputs and Linux builder prerequisites. The [test ledger](docs/STATUS.md) separates host results from stock emulator and physical evidence.
 
 | The little rabbit and the moon | Last picture | Finite ending |
 |---|---|---|
 | ![Opening](docs/evidence/primer-r1-api33-start.png) | ![Night](docs/evidence/primer-r1-api33-page99.png) | ![Ending](docs/evidence/primer-r1-api33-end.png) |
 
-## Boot the minimal system
+## Earlier Linux VM experiment
 
 Run `make demo-os` on this Apple Silicon Mac. It creates and opens **PrimerOS VM.app**. Click to advance, use the wheel or arrows in either direction, tap Space for logical sleep or wake, or hold Space at least two seconds and release to power off. Each cold boot starts on page one. The Mac window is closable.
 

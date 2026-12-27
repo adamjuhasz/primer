@@ -11,12 +11,14 @@ import primer.content.PackStore
 import java.io.File
 
 object Edition {
-    fun enter(activity: Activity) {
+    const val requiresLock = false
+    fun enter(activity: Activity, verified: (Boolean) -> Unit) {
         val locked = runCatching { Kiosk.enter(activity) }.getOrElse {
             Log.e("Primer", "policy failed", it)
             false
         }
         Log.i("Primer", "locked=$locked")
+        verified(true)
     }
 
     fun key(code: Int) = when (code) {

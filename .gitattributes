@@ -1,0 +1,3 @@
+# Unified diffs encode unchanged blank lines as a single space.
+haretic/*.patch whitespace=-blank-at-eol
+haretic/**/*.patch whitespace=-blank-at-eol

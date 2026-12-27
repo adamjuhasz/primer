@@ -1,0 +1,15 @@
+<manifest>
+  <!-- Overlay for haretic/android at c2b665add2ec58e160cfe86b218b35b4dfa0a22c. Firmware excluded. -->
+  <extend-project name="haretic/android_frameworks_base" path="frameworks/base" revision="deae936a3562542ec9cdba9b676e2d9b4d480539" upstream="refs/heads/lineage-24.0" />
+  <extend-project name="haretic/android_vendor_lineage" path="vendor/lineage" revision="d9d726ea94f2d785b85d5f2ab9bc93542e3bcd58" upstream="refs/heads/lineage-24.0" />
+  <extend-project name="LineageOS/android_build" path="build/make" revision="90d006387398ae6899145e6531a304500cfa0f70" upstream="refs/heads/lineage-24.0" />
+  <project name="haretic/android_device_rabbit_r1" path="device/rabbit/r1" revision="7e62f5006a6c8f28a2ea5fb96ea5b70722fc7506" upstream="refs/heads/main" />
+  <project name="haretic/android_device_mainline_common" path="device/mainline/common" revision="6e5197bd45db3e0a9122e55519bf2914c4e2337c" upstream="refs/heads/lineage-24.0" />
+  <project name="haretic/android_hardware_mainline_common" path="hardware/mainline/common" revision="e3b1b0f14fb0ed03eaf5765df58d80b6280ea070" upstream="refs/heads/lineage-24.0" />
+  <project name="haretic/android_external_mesa" path="external/mesa" revision="5d09a5775b715839349ccd34fa209694fb2bf8cf" upstream="refs/heads/lineage-24.0" />
+  <project name="LineageOS/android_external_drm_hwcomposer-upstream" path="external/drm_hwcomposer-upstream" revision="75c1e12adac7c5f2f5949afca98651fa7b42b19f" upstream="refs/heads/lineage-24.0" />
+  <project name="LineageOS/android_external_minigbm-upstream" path="external/minigbm-upstream" revision="b9132553f721ad5798d2ef6da958becf6f6f0d3a" upstream="refs/heads/lineage-24.0" />
+  <project name="LineageOS/android_vendor_mainline" path="vendor/mainline" revision="a3baa61e40ab74294ca0063b81155f259c855e6b" upstream="refs/heads/lineage-24.0" />
+  <project name="LineageOS/android_external_alsa-lib" path="external/alsa-lib" revision="533b21f75eb2bd3fe46e9259dccf1628e318f859" upstream="refs/heads/lineage-24.0" />
+  <project name="LineageOS/android_external_alsa-ucm-conf" path="external/alsa-ucm-conf" revision="b695e87520201d31a9207a1108648c3f83f71e11" upstream="refs/heads/lineage-24.0" />
+</manifest>

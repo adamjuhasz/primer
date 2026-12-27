@@ -1,0 +1,157 @@
+--- a/services/core/java/com/android/server/wm/DisplayPolicy.java
++++ b/services/core/java/com/android/server/wm/DisplayPolicy.java
+@@ -334,6 +334,7 @@
+     private boolean mImeInsetsConsumed;
+ 
+     private boolean mIsImmersiveMode;
++    private boolean mReportedImmersiveMode;
+ 
+     // The windows we were told about in focusChanged.
+     private WindowState mFocusedWindow;
+@@ -2449,6 +2450,9 @@
+         }
+         if (swipeTarget == null || !mService.mPolicy.isUserSetupComplete()) {
+             // Swipe-up for navigation bar is disabled during setup
++            return;
++        }
++        if (suppressPrimerBarSwipe(mFocusedWindow, SHOW_TYPES_FOR_SWIPE)) {
+             return;
+         }
+         if (!mCanSystemBarsBeShownByUser) {
+@@ -2880,19 +2884,9 @@
+         appearance = configureNavBarOpacity(appearance, adjacentTasksVisible,
+                 freeformRootTaskVisible);
+ 
+-        // Show immersive mode confirmation if needed.
+-        final boolean wasImmersiveMode = mIsImmersiveMode;
+         final boolean isImmersiveMode = isImmersiveMode(win);
+-        if (wasImmersiveMode != isImmersiveMode) {
+-            mIsImmersiveMode = isImmersiveMode;
+-            // The immersive confirmation window should be attached to the immersive window root.
+-            final RootDisplayArea root = win != null ? win.getRootDisplayArea() : null;
+-            final int rootDisplayAreaId = root != null ? root.mFeatureId : FEATURE_UNDEFINED;
+-            final int windowType = win != null ? win.getWindowType() : INVALID_WINDOW_TYPE;
+-            // TODO(b/277290737): Move this to the client side, instead of using a proxy.
+-            callStatusBarSafely(statusBar -> statusBar.immersiveModeChanged(getDisplayId(),
+-                        rootDisplayAreaId, isImmersiveMode, windowType));
+-        }
++        mIsImmersiveMode = isImmersiveMode;
++        updateImmersiveConfirmation();
+ 
+         // Show transient bars for panic if needed.
+         final boolean requestHideNavBar =
+@@ -3070,6 +3064,54 @@
+             return candidate;
+         }
+         return null;
++    }
++
++    // Keep actual immersive state for panic gestures. A false notification also cancels
++    // a delayed first-use prompt queued before the device owner entered lock task.
++    void updateImmersiveConfirmation() {
++        final WindowState win = mSystemUiControllingWindow;
++        final boolean reportImmersive = mIsImmersiveMode && !isLockedPrimerWindow(win);
++        if (mReportedImmersiveMode != reportImmersive) {
++            mReportedImmersiveMode = reportImmersive;
++            // The immersive confirmation window should be attached to the immersive window root.
++            final RootDisplayArea root = win != null ? win.getRootDisplayArea() : null;
++            final int rootDisplayAreaId = root != null ? root.mFeatureId : FEATURE_UNDEFINED;
++            final int windowType = win != null ? win.getWindowType() : INVALID_WINDOW_TYPE;
++            // TODO(b/277290737): Move this to the client side, instead of using a proxy.
++            callStatusBarSafely(statusBar -> statusBar.immersiveModeChanged(getDisplayId(),
++                        rootDisplayAreaId, reportImmersive, windowType));
++        }
++
++    }
++
++    // Never block a power panic gesture (navigation only), the keyguard or another task.
++    boolean suppressPrimerBarSwipe(WindowState focused, int types) {
++        return (types & Type.statusBars()) != 0 && mIsImmersiveMode
++                && focused == mSystemUiControllingWindow && isLockedPrimerWindow(focused);
++    }
++
++    private boolean isLockedPrimerWindow(WindowState win) {
++        if (!mDisplayContent.isDefaultDisplay || win == null || win.mActivityRecord == null) {
++            return false;
++        }
++        final ActivityTaskManagerService atm = mService.mAtmService;
++        final LockTaskController controller = atm.getLockTaskController();
++        if (controller.getLockTaskModeState() != android.app.ActivityManager.LOCK_TASK_MODE_LOCKED) {
++            return false;
++        }
++        final ActivityRecord activity = win.mActivityRecord;
++        final int uid = activity.getUid();
++        final Task root = controller.getRootTask();
++        if (root == null || root != activity.getTask() || root.realActivity == null
++                || !"org.primer.book".equals(root.realActivity.getPackageName())
++                || !"org.primer.book".equals(activity.packageName)
++                || !atm.isDeviceOwner(uid) || uid != win.getOwningUid()
++                || activity.mUserId != mService.mCurrentUserId || root.mUserId != activity.mUserId) {
++            return false;
++        }
++        final ActivityRecord base = root.getRootActivity();
++        return base != null && base.mUserId == activity.mUserId && base.getUid() == uid
++                && "org.primer.book".equals(base.packageName);
+     }
+ 
+     private boolean isImmersiveMode(WindowState win) {
+--- a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
++++ b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+@@ -6387,6 +6387,9 @@
+ 
+     void setDeviceOwnerUid(int uid) {
+         mDeviceOwnerUid = uid;
++        if (mWindowManager != null) {
++            getLockTaskController().refreshImmersiveConfirmation();
++        }
+     }
+ 
+     boolean isAffiliatedProfileOwner(int uid) {
+--- a/services/core/java/com/android/server/wm/LockTaskController.java
++++ b/services/core/java/com/android/server/wm/LockTaskController.java
+@@ -592,6 +592,17 @@
+         }
+     }
+ 
++    void refreshImmersiveConfirmation() {
++        if (mWindowManager != null) {
++            synchronized (mWindowManager.mGlobalLock) {
++                final DisplayContent display = mWindowManager.getDefaultDisplayContentLocked();
++                if (display != null) {
++                    display.getDisplayPolicy().updateImmersiveConfirmation();
++                }
++            }
++        }
++    }
++
+     // This method should only be called on the handler thread
+     private void performStopLockTask(int userId) {
+         // Update the internal mLockTaskModeState early to avoid the scenario that SysUI queries
+@@ -602,6 +613,7 @@
+         final int oldLockTaskModeState = mLockTaskModeState;
+         mLockTaskModeState = LOCK_TASK_MODE_NONE;
+         mTaskChangeNotificationController.notifyLockTaskModeChanged(mLockTaskModeState);
++        refreshImmersiveConfirmation();
+         // When lock task ends, we enable the status bars.
+         try {
+             setStatusBarState(mLockTaskModeState, userId);
+@@ -789,6 +801,7 @@
+             }
+             mLockTaskModeState = lockTaskModeState;
+             mTaskChangeNotificationController.notifyLockTaskModeChanged(mLockTaskModeState);
++            refreshImmersiveConfirmation();
+             setStatusBarState(lockTaskModeState, userId);
+             setKeyguardState(lockTaskModeState, userId);
+             if (getDevicePolicyManager() != null) {
+--- a/services/core/java/com/android/server/wm/InsetsPolicy.java
++++ b/services/core/java/com/android/server/wm/InsetsPolicy.java
+@@ -247,6 +247,9 @@
+     }
+ 
+     void showTransient(@InsetsType int types, boolean isGestureOnSystemBar) {
++        if (mPolicy.suppressPrimerBarSwipe(mFocusedWin, types)) {
++            return;
++        }
+         @InsetsType
+         int showingTransientTypes = mShowingTransientTypes;
+         final InsetsState rawState = mStateController.getRawInsetsState();
