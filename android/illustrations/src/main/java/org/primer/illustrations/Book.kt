@@ -133,6 +133,22 @@ class Book(private val root: File, private val convert: (ByteArray) -> ByteArray
         changed()
     }
 
+    /** Prepaid, signed APK assets never create a provider reservation or change an existing page. */
+    fun seedMissing(load: (Int) -> ByteArray) {
+        val pages = story.indices.filter {
+            Files.notExists(page(it).toPath()) && Files.notExists(charge(it).toPath()) &&
+                Files.notExists(source(it).toPath())
+        }.associateWith { index ->
+            val raw = load(index)
+            require(raw.size in 1..8 * 1024 * 1024)
+            val jpeg = convert(raw)
+            validate(jpeg)
+            hash(index, jpeg).toByteArray() + jpeg
+        }
+        for ((index, bytes) in pages) page(index).writeSafely(bytes)
+        if (pages.isNotEmpty()) syncDirectory()
+    }
+
     fun generateMissing(quote: () -> Int, send: (String) -> Receipt, changed: () -> Unit) {
         // Earlier builds kept a shared journal. Never assume those requests were free.
         check(Files.notExists(File(root, "charges").toPath()))
@@ -172,7 +188,10 @@ class Book(private val root: File, private val convert: (ByteArray) -> ByteArray
     }
 
     companion object {
-        fun museDirectory(parent: File): File = File(parent, "pip-muse-image-2-v1").also {
+        fun flashDirectory(parent: File): File = directory(parent, "pip-recraft-v41-flash-v2-v1")
+        fun museDirectory(parent: File): File = directory(parent, "pip-muse-image-2-v1")
+
+        private fun directory(parent: File, name: String): File = File(parent, name).also {
             check(it.isDirectory || it.mkdir() || it.isDirectory)
         }
 

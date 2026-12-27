@@ -111,3 +111,9 @@ A new model needs its own cache namespace so that the previous provider's incomp
 ## 2026-12-27 UTC · Image benchmark accounting
 
 Use API-reported usage.cost for OpenRouter plus upstream_inference_cost only on explicitly linked-key requests. This avoids double-counting provider costs for regular routes. Group selection is by advertised starting prices within each billing unit, deduplicated by model ID and taking catalog table order on ties. Rank the measured results by actual cost per picture. Keep the panorama outlier visible in the primary results. A 240-request parallel burst measures host-observed HTTP latency under load, not sequential performance on the R1. This benchmark has no activation path in the reader.
+
+## 2026-12-27 UTC · Recraft V4.1 Flash V2
+
+The owner chose Flash V2 after comparing the same six scenes. Supersede the Muse default with `recraft/recraft-v4.1-flash-v2`, Recraft only, one 3:4 output, with a USD 0.007 quote ceiling. Let the route choose the format and resolution. Keep older caches as read-only fallbacks with their own billing records.
+
+Reuse the already purchased F02 images in the private connectedLab APK. Pin all six digests at build and inspection time. On device, normalize and fill only missing pages with no existing receipt or pending source. This avoids another paid request and leaves a fresh checkout independent of the private benchmark directory. No activation of the benchmark or new import interface on the R1.

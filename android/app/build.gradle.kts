@@ -1,3 +1,6 @@
+import java.security.MessageDigest
+import java.util.HexFormat
+
 plugins {
     id("com.android.application")
     kotlin("android")
@@ -102,3 +105,26 @@ android.sourceSets["stockFault"].assets.srcDir(layout.buildDirectory.dir("lab-as
 android.sourceSets["connectedLab"].assets.srcDir(layout.buildDirectory.dir("lab-assets"))
 tasks.matching { it.name in setOf("preLabBuild", "preStockLabBuild", "preStockFaultBuild", "preConnectedLabBuild") }
     .configureEach { dependsOn(labBook) }
+
+// The private benchmark folder is ignored by Git. A fresh checkout still builds without art.
+val flashBook by tasks.registering(Sync::class) {
+    val pins = file("../../contracts/pip-flash-v2.sha256")
+    val pictures = file("../../bench/results/primer-images/pictures")
+    inputs.file(pins)
+    val pages = pins.readLines().associate { it.substringAfter("  ") to it.substringBefore("  ") }
+    from(pictures) {
+        include(pages.keys)
+        into("flash-v2")
+    }
+    doFirst {
+        for ((name, expected) in pages) {
+            val page = pictures.resolve(name)
+            check(page.length() in 1..8388608)
+            val actual = MessageDigest.getInstance("SHA-256").digest(page.readBytes())
+            check(HexFormat.of().formatHex(actual) == expected) { "Changed Flash V2 image" }
+        }
+    }
+    into(layout.buildDirectory.dir("flash-assets"))
+}
+android.sourceSets["connectedLab"].assets.srcDir(layout.buildDirectory.dir("flash-assets"))
+tasks.matching { it.name == "preConnectedLabBuild" }.configureEach { dependsOn(flashBook) }

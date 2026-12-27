@@ -30,8 +30,9 @@ class IllustrationsTest {
             assertEquals("fake", key)
             val request = requireNotNull(body).decodeToString()
             assertTrue(request.contains(story[calls.size].prompt))
-            for (field in listOf(""""model":"meta/muse-image-2"""", """"only":["meta"]""",
-                """"n":1""", """"resolution":"768"""", """"aspect_ratio":"3:4"""", """"output_format":"jpeg"""")) {
+            assertFalse(request.contains("resolution") || request.contains("output_format"))
+            for (field in listOf(""""model":"recraft/recraft-v4.1-flash-v2"""", """"only":["recraft"]""",
+                """"n":1""", """"aspect_ratio":"3:4"""")) {
                 assertTrue(request.contains(field))
             }
             assertTrue(request.contains(""""allow_fallbacks":false"""))
@@ -151,15 +152,29 @@ class IllustrationsTest {
         assertEquals("pages=1/6 pending=false spendMicros=40000", fixed.status())
     }
 
+    @Test fun flashEditionUsesPrepaidImagesAndLeavesMuseAlone() {
+        val muse = Book(Book.museDirectory(dir.root))
+        muse.generateMissing({ 10000 }, { Receipt(image, "0.01") }) {}
+        val flash = Book(Book.flashDirectory(dir.root))
+        fails { flash.seedMissing { if (it == 5) jpeg(481) else image } }
+        assertNull(flash.image(0))
+        flash.seedMissing { image }
+        val restored = Book(Book.flashDirectory(dir.root))
+        restored.seedMissing { error("already cached") }
+        restored.generateMissing({ error("unnecessary quote") }, { error("unnecessary POST") }) { fail() }
+        assertEquals("pages=6/6 pending=false spendMicros=0", restored.status())
+        assertEquals("pages=6/6 pending=false spendMicros=60000", muse.status())
+    }
+
     @Test fun liveQuoteRejectsPricingChanges() {
         fun quote(price: String) = Router { path, body, key ->
             assertNull(body)
             assertNull(key)
-            if (path == "/models") """{"data":[{"id":"meta/muse-image-2"}]}""".toByteArray()
-            else """{"id":"meta/muse-image-2","endpoints":[{"provider_tag":"meta","pricing":[{"billable":"output_image","unit":"image","cost_usd":$price}]}]}""".toByteArray()
+            if (path == "/models") """{"data":[{"id":"recraft/recraft-v4.1-flash-v2"}]}""".toByteArray()
+            else """{"id":"recraft/recraft-v4.1-flash-v2","endpoints":[{"provider_tag":"recraft","pricing":[{"billable":"output_image","unit":"image","cost_usd":$price}]}]}""".toByteArray()
         }.quote()
-        assertEquals(10000, quote("0.01"))
-        for (price in listOf("0.010001", "0.040001", "0.11", "-1", "null", "0.0", """0.02,"variant":"HD"""")) {
+        assertEquals(7000, quote("0.007"))
+        for (price in listOf("0.007001", "0.010001", "0.040001", "0.11", "-1", "null", "0.0", """0.02,"variant":"HD"""")) {
             fails { quote(price) }
         }
     }

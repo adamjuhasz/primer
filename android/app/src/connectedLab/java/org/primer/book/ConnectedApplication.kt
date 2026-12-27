@@ -11,7 +11,23 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** All six local pictures are immediately readable. Each cached replacement has the same page index. */
 class ConnectedApplication : StockApplication(), ReaderLibrary {
     private val previous by lazy { Book(noBackupFilesDir) }
-    private val cache by lazy { Book(Book.museDirectory(noBackupFilesDir)) { raw -> normalize(raw) { state = it }.also { state = "caching" } } }
+    private val muse by lazy { Book(Book.museDirectory(noBackupFilesDir)) }
+    @Volatile private var seedFailed = false
+    private val cache by lazy {
+        val directory = Book.flashDirectory(noBackupFilesDir)
+        // Optional local benchmark images. No host publisher, import endpoint or startup network.
+        if (assets.list("flash-v2")?.isNotEmpty() == true) {
+            runCatching {
+                Book(directory) { normalize(it) }.seedMissing { page ->
+                    assets.open("flash-v2/F02-${page + 1}.webp").use { it.readBytes() }
+                }
+            }.onFailure {
+                seedFailed = true
+                state = "seed-failed"
+            }
+        }
+        Book(directory) { raw -> normalize(raw) { state = it }.also { state = "caching" } }
+    }
     private val vault by lazy { Vault(noBackupFilesDir) }
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -24,6 +40,7 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
         override val revision = 1
         override val pageCount = story.size
         override fun page(index: Int) = runCatching { cache.image(index) }.getOrNull()
+            ?: runCatching { muse.image(index) }.getOrNull()
             ?: runCatching { previous.image(index) }.getOrNull() ?: illustrate(index)
     }
 
@@ -57,9 +74,11 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
         worker.execute {
             try {
                 check(lockedAndAwake())
+                val active = cache
+                check(!seedFailed)
                 val router = Router()
                 var tested = false
-                cache.generateMissing({
+                active.generateMissing({
                     if (!tested) {
                         normalize(illustrate(0)) { state = "probe-$it" }
                         tested = true
