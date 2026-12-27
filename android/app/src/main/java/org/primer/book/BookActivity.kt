@@ -78,7 +78,8 @@ private object Storage {
 /** Optional extension. Offline editions continue to use the original reducer unchanged. */
 internal interface GrowingStory : PageSource {
     fun markFrame(page: Int, stage: String): Boolean
-    fun requestNext(expected: Int, done: (Boolean) -> Unit): Boolean
+    fun neighbor(page: Int, forward: Boolean): Int?
+    fun requestNext(from: Int, done: (Boolean) -> Unit): Boolean
 }
 
 class BookActivity : Activity() {
@@ -126,23 +127,19 @@ class BookActivity : Activity() {
         nextTapAt = now + 2000L
         val page = reader.index
         val token = ++turn
-        if (page + 1 == source.pageCount) {
-            waiting = true
-            if (source.requestNext(page + 1) { success ->
-                if (!isDestroyed && book === source) {
-                    waiting = false
-                    surface.setWaiting(false)
-                    if (token == turn && reader.visible && canRead && reader.index == page && hasWindowFocus()) {
-                        if (success) act(Event.Tap)
-                        else surface.showPaused()
-                    }
+        waiting = true
+        if (source.requestNext(page) { success ->
+            if (!isDestroyed && book === source) {
+                waiting = false
+                surface.setWaiting(false)
+                if (token == turn && reader.visible && canRead && reader.index == page && hasWindowFocus()) {
+                    if (success) act(Event.WheelNext)
+                    else surface.showPaused()
                 }
-            }) {
-                surface.setWaiting(true)
-            } else waiting = false
-            return
-        }
-        act(Event.Tap)
+            }
+        }) {
+            surface.setWaiting(true)
+        } else waiting = false
     }
 
     private lateinit var surface: PageView
@@ -306,13 +303,14 @@ class BookActivity : Activity() {
     internal fun act(event: Event) = section("Primer.input") {
         if (!canRead || book == null) return@section
         val source = book as? GrowingStory
-        if (source != null) {
+        val navigation = if (source != null && (event == Event.WheelNext || event == Event.WheelPrevious)) {
+            val target = source.neighbor(reader.index, event == Event.WheelNext) ?: return@section
             if (reader.count < source.pageCount) reader = reader.copy(count = source.pageCount)
-            if (event == Event.WheelNext && reader.index == reader.count - 1) return@section
-        }
+            Event.Follow(target)
+        } else event
         val now = SystemClock.elapsedRealtime()
         val before = reader.index
-        reader = reader.reduce(Event.ClockAdvance(now - lastClock)).reduce(event)
+        reader = reader.reduce(Event.ClockAdvance(now - lastClock)).reduce(navigation)
         lastClock = now
         if (reader.index != before) {
             turn++
@@ -336,9 +334,12 @@ class BookActivity : Activity() {
             surface.show(null, reader.mode)
             return
         }
-        cache.keys.removeAll { kotlin.math.abs(index - it) > 1 }
+        val adjacent = if (current is GrowingStory) {
+            listOfNotNull(index, current.neighbor(index, true), current.neighbor(index, false))
+        } else listOf(index, index + 1, index - 1)
+        cache.keys.retainAll(adjacent.toSet())
         cache[index]?.let { present(index, it) }
-        val order = if (prefetch) listOf(index, index + 1, index - 1) else listOf(index)
+        val order = if (prefetch) adjacent else listOf(index)
         val missing = order.filter { it in 0 until current.pageCount && it !in cache }
         if (missing.isEmpty()) return
         val enqueued = SystemClock.elapsedRealtimeNanos()

@@ -184,3 +184,8 @@ The owner removed the USD 10 allowance. Remove cumulative and per-call threshold
 - Replace the inherited LineageOS project at `frameworks/libs/systemui` with Haretic revision `07ae347cb49ef78fdb13b51d97fa6d6539d06d53`. Haretic's ThemeOverlayController uses both the custom palette and its color-role mapping. The diff from LineageOS `0e181d3` adds SchemeHaretic.java and selects that scheme in ColorScheme.java. Retain the upstream groups and require the exact removal in manifest validation. This keeps the UI behavior and avoids rewriting the framework to work around a missing dependency.
 
 - Pin Haretic's `external/libmonet` at `e3a53c4cb3e853fc6d576e4c7e912325400f1ee7` with the SystemUI library. SchemeHaretic calls TonalPalette.shifted(double). The paired implementation updates TonalPalette and ColorSpec2025 to apply the same tone shift. The inherited AOSP revision `f56ffa0` lacks that API.
+
+## 2026-12-27 UTC · Continue from any picture
+
+- A connected reader tap requests a fresh continuation from the visible page. The wheel follows parent links backward and the newest committed child forward. Keep previous futures as immutable archive entries for diagnostics. Preserve stable slot numbers for saved positions, artwork, usage and inference logs. Older linear pages imply the previous slot. A branch records its parent before charging and binds it to the image digest. Never reuse an interrupted plan or draw under another parent.
+- Follow at most five ancestor scenes for the writer and reference only the tapped JPEG for Klein. Publish the navigation index after the new image commits. The previous branch stays usable while drawing or if the turn fails. Keep the two-second cooldown, single worker and focus checks.

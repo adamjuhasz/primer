@@ -25,6 +25,8 @@ class MapleBookTest {
     private val calls = mutableListOf<String>()
     private val prompts = mutableListOf<String>()
     private val seeds = mutableMapOf(0 to SEED)
+    private var referenceSlot: Int? = null
+    private var expectedHistory: List<String>? = null
     private var timeout = ""
     private var badPlan: String? = null
     private var drawCost = "0.008"
@@ -45,7 +47,8 @@ class MapleBookTest {
         val history = requireNotNull(bytes).json()["messages"].asJsonArray.last().asJsonObject["content"].asString
         val start = seeds.keys.last { it <= prompts.size }
         val pages = prompts.size - start
-        assertEquals(minOf(pages, 5), history.lines().size)
+        if (expectedHistory == null) assertEquals(minOf(pages, 5), history.lines().size)
+        else assertEquals(expectedHistory, history.lines())
         if (pages == 1) assertEquals(seeds.getValue(start), history)
         val hero = if (seeds.getValue(start) == MOSS_SEED) "Moss" else "Maple"
         badPlan?.toByteArray() ?: answer("$hero ${actions[n % actions.size]} a tiny golden star beneath a curling fern.", "0.000041").toByteArray()
@@ -65,7 +68,7 @@ class MapleBookTest {
             assertFalse(body.toString().contains("base64"))
         } else {
             val reference = body["input_references"].asJsonArray.single().asJsonObject
-            assertEquals(data(n - 1), reference["image_url"].asJsonObject["url"].asString)
+            assertEquals(data(referenceSlot ?: (n - 1)), reference["image_url"].asJsonObject["url"].asString)
         }
         """{"data":[{"b64_json":"${data(n).substringAfter(',')}"}],"usage":{"cost":$drawCost}}""".toByteArray()
     }
@@ -73,6 +76,55 @@ class MapleBookTest {
     private fun open(convert: (ByteArray) -> ByteArray = { it }) = MapleBook(temp.root, convert, router, writer)
     private fun MapleBook.next(index: Int = count) = advance(index, { "fake" }, { true }, {})
     private fun fails(block: () -> Unit) = assertThrows(Exception::class.java) { block() }
+
+    @Test fun tappingEarlierScenesBranchesWithoutReplacingCachedImagesOrReusingTheirFuture() {
+        val book = open()
+        repeat(5) { book.next() }
+        val first = book.details().split(" | ").map { it.substringAfter('=') }
+        referenceSlot = 1
+        expectedHistory = first.take(2)
+        book.advanceFrom(5, 1, { "fake" }, { true }, {})
+        assertEquals(6, book.count)
+        assertEquals(5, book.neighbor(1, true))
+        assertEquals(1, book.neighbor(5, false))
+        assertNull(book.neighbor(5, true))
+        assertArrayEquals(images[2], book.page(2))
+        assertArrayEquals(images[5], book.page(5))
+        assertEquals(11, calls.size)
+
+        val reopened = open()
+        assertEquals(5, reopened.neighbor(1, true))
+        assertEquals(1, reopened.neighbor(5, false))
+        referenceSlot = null
+        expectedHistory = first.take(2) + reopened.details().substringAfterLast('=')
+        reopened.next()
+        assertEquals(6, reopened.neighbor(5, true))
+        referenceSlot = 0
+        expectedHistory = listOf(SEED)
+        reopened.advanceFrom(7, 0, { "fake" }, { true }, {})
+        assertEquals(7, open().neighbor(0, true))
+        assertEquals(15, calls.size)
+        assertEquals(2, open().inferences(3).size)
+    }
+
+    @Test fun interruptedBranchCannotReuseAPaidPlanForAnotherParent() {
+        val book = open()
+        repeat(3) { book.next() }
+        expectedHistory = listOf(SEED)
+        referenceSlot = 0
+        var ready = true
+        fails { book.advanceFrom(3, 0, { "fake" }, { ready }) { if (it == "drawing") ready = false } }
+        assertEquals(1, open().neighbor(0, true))
+        val before = calls.toList()
+        fails { open().next() }
+        fails { open().advanceFrom(3, 3, { "fake" }, { true }, {}) }
+        assertEquals(before, calls)
+        open().advanceFrom(3, 0, { "fake" }, { true }, {})
+        assertEquals(before + "draw", calls)
+        assertEquals(3, open().neighbor(0, true))
+        File(temp.root, "maple-star-v1/3-parent").writeText("1")
+        fails { open().page(3) }
+    }
 
     @Test fun keepsGoingBeyondSixAndOneHundredWithOnlyWriterAndImageCalls() {
         val book = open()

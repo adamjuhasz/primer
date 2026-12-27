@@ -23,7 +23,7 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
     private val seed = if (storyId % 2 == 0) SEED else MOSS_SEED
     private val dir = File(parent, folder).apply { check(isDirectory || mkdir()) }
     private val storage = Book(dir)
-    private data class Page(val scene: String, val proof: String, val tag: String)
+    private data class Page(val scene: String, val proof: String, val tag: String, val parent: Int)
     private fun file(n: Int, part: String) = File(dir, "$n-$part")
     private fun digest(tag: String, bytes: ByteArray): String {
         val hash = MessageDigest.getInstance("SHA-256")
@@ -33,12 +33,36 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
     private fun File.read(limit: Int) = inputStream().use { bounded(it, limit) }
 
     // Index only small metadata. Verify each JPEG on the decode worker as it is read.
-    @Volatile private var pages = buildList<Page> {
+    // Permanent archive slots can be far apart on the current path.
+    private class Index(val pages: List<Page>) {
+        val children = IntArray(pages.size) { -1 }.also { next ->
+            for (i in 1 until pages.size) next[pages[i].parent] = i
+        }
+    }
+    @Volatile private var index = Index(buildList {
         while (true) {
             val page = runCatching { metadata(size) }.getOrNull() ?: break
             add(page)
         }
+    })
+    private val pages get() = index.pages
+    fun neighbor(slot: Int, forward: Boolean): Int? {
+        val snapshot = index
+        val page = snapshot.pages.getOrNull(slot) ?: return null
+        return (if (forward) snapshot.children[slot] else page.parent).takeIf { it >= 0 }
     }
+
+    private fun history(parent: Int): List<String> {
+        val snapshot = pages
+        val scenes = mutableListOf<String>()
+        var slot = parent
+        while (slot >= 0 && scenes.size < NextScene.HISTORY_SIZE) {
+            scenes.add(snapshot[slot].scene)
+            slot = snapshot[slot].parent
+        }
+        return scenes.asReversed()
+    }
+
     val count get() = pages.size
     fun page(n: Int): ByteArray {
         val saved = pages[n]
@@ -75,12 +99,22 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
             val tag = "$n|$scene|$json"
             require(digest(tag, file(n, "page").read(Book.MAX_PAGE)) == proof)
             require(legacyAccepted(json))
-            return Page(scene, proof, tag)
+            return Page(scene, proof, tag, n - 1)
         }
         val proof = commit.read(43).decodeToString()
         require(proof.length == 43)
-        return Page(scene, proof, "v2|$n|$scene")
+        val parent = parentOf(n)
+        return Page(scene, proof, tag(n, parent, scene), parent)
     }
+
+    // Old archives and ordinary forward turns have no branch marker.
+    private fun parentOf(n: Int): Int {
+        val marker = file(n, "parent")
+        if (Files.notExists(marker.toPath())) return n - 1
+        return marker.read(10).decodeToString().toInt().also { require(it >= 0 && it < n - 1) }
+    }
+    private fun tag(n: Int, parent: Int, scene: String) =
+        if (parent == n - 1) "v2|$n|$scene" else "v3|$n|$parent|$scene"
 
     private val stages = listOf("plan", "draw", "inspect")
     // A lost text call may have been charged. On the next explicit tap let Klein improvise
@@ -166,24 +200,37 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
     }
 
     /** Worker only. Exactly one page per call, no generation from read, wake or restart. */
-    @Synchronized fun advance(n: Int, key: () -> String, ready: () -> Boolean, progress: (String) -> Unit) {
+    fun advance(n: Int, key: () -> String, ready: () -> Boolean, progress: (String) -> Unit) =
+        advanceFrom(n, n - 1, key, ready, progress)
+
+    @Synchronized fun advanceFrom(n: Int, parent: Int, key: () -> String, ready: () -> Boolean, progress: (String) -> Unit) {
         check(n == count && ready())
+        require(if (n == 0) parent == -1 else parent in 0 until n)
         val sceneFile = file(n, "scene")
         val raw = file(n, "raw")
         val target = file(n, "page")
         check(listOf("commit", "review", "bill-inspect").all { Files.notExists(file(n, it).toPath()) })
+        // An interrupted paid turn can only resume on its original parent.
+        val started = (stages.map { "bill-$it" } + listOf("scene", "raw", "page")).any { file(n, it).exists() }
+        if (started) check(parentOf(n) == parent)
         resolvePlan(n)
         check(!ledger().pending)
         val needsDraw = !raw.exists() && !target.exists()
         val needsPlan = n > 0 && !sceneFile.exists()
         if (needsDraw || needsPlan) check(dir.usableSpace > 64L * 1024 * 1024)
-        val reference = if (needsDraw && n > 0) page(n - 1) else null
+        val reference = if (needsDraw && n > 0) page(parent) else null
+        if (!started && parentOf(n) != parent) {
+            val marker = file(n, "parent")
+            if (parent == n - 1) Files.delete(marker.toPath())
+            else marker.writeSafely(parent.toString().toByteArray())
+            storage.syncDirectory()
+        }
         if (!sceneFile.exists()) {
             if (n == 0) sceneFile.writeSafely(seed.toByteArray())
             else {
                 progress("writing")
                 paid(n, "plan", ready) { log ->
-                    val plan = writer.plan(key(), pages.takeLast(NextScene.HISTORY_SIZE).map { it.scene }, log)
+                    val plan = writer.plan(key(), history(parent), log)
                     log.checking("archive")
                     sceneFile.writeSafely(plan.scene.toByteArray())
                     plan.micros
@@ -210,11 +257,11 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         validate(jpeg)
         target.writeSafely(jpeg)
         progress("publish")
-        val tag = "v2|$n|$scene"
+        val tag = tag(n, parent, scene)
         val proof = digest(tag, jpeg)
         storage.syncDirectory()
         file(n, "commit").writeSafely(proof.toByteArray())
         storage.syncDirectory()
-        pages = pages + Page(scene, proof, tag)
+        index = Index(pages + Page(scene, proof, tag, parent))
     }
 }

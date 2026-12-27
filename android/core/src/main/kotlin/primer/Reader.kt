@@ -3,6 +3,7 @@ package primer
 enum class Mode { BOOT, FALLBACK, PAGE, END, ASLEEP }
 sealed interface Event {
     data object Tap : Event
+    data class Follow(val slot: Int) : Event
     data object WheelNext : Event
     data object WheelPrevious : Event
     data object Wake : Event
@@ -42,7 +43,9 @@ data class Reader(
         is Event.DecodeSucceeded -> if (event.index == index && index < count) copy(ready = true) else this
         else -> {
             val step = if (event == Event.WheelPrevious) -1 else 1
-            val next = index + step
+            val next = if (event is Event.Follow) {
+                if (!growing || event.slot == index) -1 else event.slot
+            } else index + step
             if (!visible || (growing && next == count) || next !in 0..count || (index < count && !ready) ||
                 (last != null && now - last < debounceMs)) copy(coalesced = coalesced + 1)
             else copy(index = next, ready = false, last = now, accepted = accepted + 1)

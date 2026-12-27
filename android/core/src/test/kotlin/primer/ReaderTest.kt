@@ -5,6 +5,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun onlyGrowingReadersFollowNonAdjacentArchiveSlots() {
+        val reader = Reader(count = 8, index = 1, loaded = true, visible = true, ready = true)
+        assertEquals(1, reader.reduce(Event.Follow(7)).index)
+        val branch = reader.copy(growing = true)
+        for (slot in listOf(-1, 1, 8, 9)) assertEquals(1, branch.reduce(Event.Follow(slot)).index)
+        val next = branch.reduce(Event.Follow(7))
+        assertEquals(7, next.index)
+        assertFalse(next.ready)
+        assertEquals(7, next.reduce(Event.Follow(1)).index)
+        assertEquals(1, next.reduce(Event.DecodeSucceeded(7)).reduce(Event.ClockAdvance(101))
+            .reduce(Event.Follow(1)).index)
+    }
+
     @Test fun seededReplay() {
         var r = Reader().reduce(Event.Resume).reduce(Event.ImportCommitted(100))
         val random = Random(481)

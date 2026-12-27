@@ -91,8 +91,9 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
             override fun markFrame(page: Int, stage: String) =
                 lastTurn?.takeIf { archive === cache && it.storyId == archive.storyId && it.page == page }
                     ?.mark(stage) ?: false
-            override fun requestNext(expected: Int, done: (Boolean) -> Unit) =
-                archive === cache && expected == archive.count && expected > 0 && submit(expected, done)
+            override fun neighbor(page: Int, forward: Boolean) = archive.neighbor(page, forward)
+            override fun requestNext(from: Int, done: (Boolean) -> Unit) =
+                archive === cache && from in 0 until archive.count && submit(archive.count, from, done)
         }
     }
 
@@ -137,10 +138,10 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
 
     // Only the privileged setup command can start the initial run.
     fun generate() {
-        check(vault.saved() && cache.count == 0 && submit(0) { if (it) reader?.refreshPictures() })
+        check(vault.saved() && cache.count == 0 && submit(0, -1) { if (it) reader?.refreshPictures() })
     }
 
-    private fun submit(page: Int, done: (Boolean) -> Unit): Boolean {
+    private fun submit(page: Int, from: Int, done: (Boolean) -> Unit): Boolean {
         if (resetting.get() || !running.compareAndSet(false, true)) return false
         val source = cache
         val timing = TurnTiming(source.storyId, page)
@@ -151,7 +152,7 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
             try {
                 timing.mark("worker")
                 check(vault.saved())
-                source.advance(page, vault::load, { source === cache && !resetting.get() && lockedAndAwake() }) {
+                source.advanceFrom(page, from, vault::load, { source === cache && !resetting.get() && lockedAndAwake() }) {
                     if (source === cache) state = it
                     timing.mark(it)
                 }
