@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 
 from exercise import ACTIVITY, STOCK_HOME, home_task, verify_kiosk
 from guard import Device
-from haretic import ADMIN, LAB, STOCK_LAB, check_apk, lab_apk, lab_owner
+from haretic import ADMIN, LAB, STOCK_LAB, check_apk, check_stock_lock_policy, lab_apk, lab_owner
 
 EMPTY = """Current Device Policy Manager state:
   mHasFeature=true
@@ -13,6 +13,15 @@ EMPTY = """Current Device Policy Manager state:
 
 
 class OwnerTests(unittest.TestCase):
+    def test_stock_power_menu_is_blocked(self):
+        row = 'LockTaskPolicy {mPackages= org.primer.book; mFlags= 64 }'
+        old = row.replace('64', '80')
+        check_stock_lock_policy(f'  {row}\n    {row}')
+        for bad in ['', old, row + '\n' + old, row.replace('64', '0'),
+                    row.replace('book;', 'book, com.android.launcher3;')]:
+            with self.assertRaises(RuntimeError):
+                check_stock_lock_policy(bad)
+
     def owner(self, serial, *results):
         device = Device(serial)
         device.shell = Mock(side_effect=results)

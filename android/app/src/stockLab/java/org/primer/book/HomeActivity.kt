@@ -103,7 +103,9 @@ class HomeActivity : Activity() {
                 }
             }, "reader-budget").start()
         }
-        runCatching { launch(Kiosk.enter(this, ::launch)) }
+        // Haretic needs a registered power hold action to wake on a short press.
+        // Suppress the menu only while locked, leaving the physical wake policy intact.
+        runCatching { launch(Kiosk.enter(this, ::launch, allowPowerMenu = false)) }
     }
 
     private fun reserveLaunch(): Boolean = synchronized(HomeActivity::class.java) {

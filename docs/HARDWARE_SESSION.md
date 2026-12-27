@@ -78,10 +78,43 @@ The owner approved the test-only APK and then the wheel, owner and launch comman
 
 ### Adult maintenance and rollback
 
-Keep the authorized Mac and USB data cable available for supervised validation. Debugging remains enabled. This is a non-debuggable, debug-signed TEST_ONLY build with test art. No child handoff. No owner removal or physical restore was rehearsed. The policy restricts system UI, app installation and removal, factory reset, safe boot, file transfer and network settings. It preserves shutdown. Avoid revoking the only working maintenance connection until an alternative has been tested.
+Keep the authorized Mac and USB data cable available for supervised validation. Debugging remains enabled. This is a non-debuggable, debug-signed TEST_ONLY build with test art. No child handoff. Test-owner removal was subsequently rehearsed for an app update. Physical restore remains untested. The policy restricts system UI, app installation and removal, factory reset, safe boot, file transfer and network settings. The initial build exposed the power menu. The updated supervised build below requires the authorized Mac for routine shutdown. Avoid revoking the only working maintenance connection until an alternative has been tested.
 
 For separately authorized removal, re-establish the unique physical target, exact firmware, test-only APK and matching admin first. Never reuse a stale transport ID. Use the verified device shell to run `dpm remove-active-admin --user 0 org.primer.book/org.primer.policy.PrimerAdmin`. Confirm that ownership, policies and lock task have cleared before uninstalling only org.primer.book. Check Quickstep resolves as HOME. Restore the previously absent wheel preference by deleting only the wheel_ui entry in the Lineage secure provider, and restore the prior swipe screen with `locksettings set-disabled --user 0 false` if the device remains credential-free. Verify the resulting settings. Stop on a mismatch. No firmware operation is part of app removal.
 
 The configured inactivity timeout is 60,000 ms with a 7,000 ms dim interval. While charging, stay-on was false. The R1 transitioned into sleep for timeout at uptime 243,344 ms after the last recorded user activity at 183,335 ms (60,009 ms). It woke 2,209 ms later with reason 1 (power button). After wake, the locked reader regained focus, heartbeat advanced 12 → 13, and page 46 matched the test book exactly. An earlier sleep sample showed the heartbeat service unbound. The two separate 13-second checks were interrupted by wakes and do not establish a continuous 13-second sleep. This does not measure hardware suspend or battery draw.
 
 The owner reports wheel feedback while asleep without display wake. Input diagnostics confirm r1-wheel and och1970-wheel. Android denied direct reading of the vendor key layouts. The [Haretic source layout](https://github.com/haretic/android_device_rabbit_r1/blob/7e62f5006a6c8f28a2ea5fb96ea5b70722fc7506/keylayout/r1-wheel.kl) maps up/down without wake flags. Haretic's [settings](https://github.com/haretic/android_device_rabbit_r1/blob/7e62f5006a6c8f28a2ea5fb96ea5b70722fc7506/wheel/app/res/values/strings.xml) distinguish ticks and side-button wake. No haptic or wheel-wake changes made.
+
+## 2026-12-27 · Handheld escape tests after enrollment
+
+Scope was the physical Haretic R1, Android 17, 480×640, 186 dpi. Supervised inputs used Android's input command over the authorized USB connection. The Mac checked the single USB identity and pinned the transport. Confirmed the installed stockLab APK digest, test owner, lock task, reader foreground, wheel UI off and prior five-press gesture setting before testing. Images were compared in memory to the bundled pages. No arbitrary app launches, emergency activation, forced hardware reset, root or firmware changes.
+
+A 1,150 ms hold before mitigation gave GlobalActionsDialogLite focus over the book. Back dismissed it. Android's policy still mapped double press to the wheel taskbar even though the Haretic wheel UI was disabled. Reaching the taskbar itself was not demonstrated. The configurable long-press duration applies only to Assistant in [PhoneWindowManager](https://github.com/haretic/android_frameworks_base/blob/deae936a3562542ec9cdba9b676e2d9b4d480539/services/core/java/com/android/server/policy/PhoneWindowManager.java#L3135-L3140).
+
+Tested these settings via the verified R1 shell. All four were initially unset. The first override failed wake testing and was removed. The others apply beyond the reader.
+
+| Scope | Name | Value |
+|---|---|---|
+| global | power_button_long_press | 0 during experiment, now unset |
+| global | power_button_double_press | 0 |
+| secure user 0 | camera_double_tap_power_gesture_disabled | 1 |
+| secure user 0 | double_tap_power_button_gesture_enabled | 0 |
+
+The all-zero power policy suppressed the menu, but after idle sleep neither a double nor a single power-key press woke the device. Restoring the original long-press action restored wake. The [Haretic policy](https://github.com/haretic/android_frameworks_base/blob/deae936a3562542ec9cdba9b676e2d9b4d480539/services/core/java/com/android/server/policy/PhoneWindowManager.java#L1295-L1305) checks for a registered long press to wake on key down. Do not disable the global long-press handler on this build.
+
+The final stockLab app omits GLOBAL_ACTIONS from lock-task features while retaining BLOCK_ACTIVITY_START_IN_TASK. Active lock-task flags changed from 80 to 64. Keep the OS power menu action registered. The locked reader suppresses the menu. Ordinary on-device shutdown by long press is unavailable during the session. An adult can end the test owner session on the authorized Mac to regain the normal menu. Opening the menu after owner removal was not tested. Hardware cutoff, PMIC, bootloader and firmware are unchanged.
+
+The full touch matrix ran on the initially enrolled APK. The holds, repeated power presses and power plus wheel checks below ran on the updated APK. From idle sleep, a double press woke directly into the locked book without exposing a camera or taskbar.
+
+| Android inputs delivered to the physical R1 | Observed result |
+|---|---|
+| 1.15 s hold, 3.5 s hold, double and triple side presses | LOCKED, book focused and same page after each |
+| Side button with D-pad up and down, the wheel's app-mode events | Pages 85 → 84 → 85, no other surface |
+| Top center, left, right and diagonal swipes, second pull, tap on revealed top strip | Transient top strip up to 33 pixels. Original page returned without intervention |
+| Left and right edge Back, bottom swipe, slow swipe, two bottom corners, bottom drag, both horizontal app switches, lower downward swipe | Reader retained focus and lock. Final pixels identical |
+| Center hold for 1.1 s | Turned one page inside the book. Returned to page 85 via D-pad up |
+
+After a normal reboot, the updated app returned to page 85 with lock task active, policy flags 64 and heartbeat advancing. Reader focus held during and after a 3.2-second power press. After the 60-second idle timeout, a single KEYCODE_POWER woke the locked book to the identical page. Repeated left-edge Back, slow bottom-up and double top pull on this build. Each revealed a strip at most 33 pixels high and settled to page 85 with an exact image match and reader focus.
+
+These are sampled outcomes, not exhaustive proof. Android key combinations simulate wheel events after translation. The hardware daemon can treat a real simultaneous button and wheel gesture differently. Real multi-touch, racing wake with USB/charger changes and physical startup combinations require supervised checks. Do not simulate an emergency sequence or hold the hardware through a forced reset. Avoid child use until the broader gates are complete.

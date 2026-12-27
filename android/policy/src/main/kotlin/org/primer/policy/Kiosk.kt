@@ -33,8 +33,12 @@ object Kiosk {
         UserManager.DISALLOW_SYSTEM_ERROR_DIALOGS,
     )
 
-    /** Keep global actions for power-off. Debugging policy requires a verified parent recovery path. */
-    fun enter(activity: Activity, verified: (Boolean) -> Unit = {}): Boolean {
+    /** Hide global actions only on supervised deployments with separate adult maintenance. */
+    fun enter(
+        activity: Activity,
+        verified: (Boolean) -> Unit = {},
+        allowPowerMenu: Boolean = true,
+    ): Boolean {
         val policy = activity.getSystemService(DevicePolicyManager::class.java)
         val app = activity.packageName
         if (!policy.isDeviceOwnerApp(app)) return false
@@ -58,8 +62,8 @@ object Kiosk {
             check(home.resolveActivity(activity.packageManager) == activity.componentName)
             homeConfigured = true
         }
-        val features = DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or
-            DevicePolicyManager.LOCK_TASK_FEATURE_BLOCK_ACTIVITY_START_IN_TASK
+        val features = DevicePolicyManager.LOCK_TASK_FEATURE_BLOCK_ACTIVITY_START_IN_TASK or
+            (if (allowPowerMenu) DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS else 0)
         if (policy.getLockTaskFeatures(admin) != features) policy.setLockTaskFeatures(admin, features)
         check(policy.getLockTaskFeatures(admin) == features)
         if (!policy.getLockTaskPackages(admin).contentEquals(arrayOf(app))) {

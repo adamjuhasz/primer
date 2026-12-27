@@ -72,8 +72,18 @@ def check_apk(d):
     print('Installed lab SHA-256', remote, flush=True)
 
 
+def check_stock_lock_policy(dump):
+    # Android 17 prints both the admin's and the resolved lock-task policy.
+    # Only BLOCK_ACTIVITY_START_IN_TASK (64) is allowed. Adding 16 exposes power actions.
+    policies = [line.strip() for line in dump.splitlines() if 'LockTaskPolicy {' in line]
+    require(set(policies) == {f'LockTaskPolicy {{mPackages= {PKG}; mFlags= 64 }}'},
+            'Expected only Primer and no global actions in lock task')
+
+
 def live_home(d):
     verify_kiosk(d)
+    if d.serial == 'emulator-5602':
+        check_stock_lock_policy(d.shell('dumpsys', 'device_policy'))
     state = d.shell('dumpsys', 'activity', 'activities')
     resumed = [line for line in state.splitlines() if 'ResumedActivity:' in line]
     require(home_task(state, d.serial) and len(resumed) == 1 and ACTIVITY in resumed[0],

@@ -71,3 +71,9 @@ Use Android's global power_button_short_press=0 on this enrolled R1. The active 
 ## 2026-12-27 UTC · Rapid power presses
 
 The owner chose to turn off the five-press SOS shortcut for user 0, including outside Primer. Keep the emergency app installed, leave the long-press power menu intact and do not allowlist additional apps. The [Haretic gesture handler](https://github.com/haretic/android_frameworks_base/blob/deae936a3562542ec9cdba9b676e2d9b4d480539/services/core/java/com/android/server/GestureLauncherService.java#L531-L536) watches the secure setting. Avoid live SOS tests. To restore the prior system default after authorization, delete only the user 0 secure emergency_gesture_enabled override. Verify this preference again after OS updates.
+
+## 2026-12-27 UTC · Suppress the power menu inside stockLab
+
+The owner requested disabling a hold or delaying it at least 30 seconds. Haretic's duration override applies to Assistant. During an initial trial, globally disabling Android long press also prevented single and double power wake from idle sleep. Removed that override. Keep Android's long-press action and omit GLOBAL_ACTIONS only in stockLab lock task. Retain the in-task launch restriction. Other app variants default to their prior power policy. Disable Haretic's global wheel-taskbar double press and the secure double-press camera/target gestures. Preserve the current single-press wake, prior SOS preference and 60-second inactivity setting.
+
+This changes the original plan for normal shutdown while reading. The supervised setup needs the authorized parent Mac for routine shutdown or maintenance. Do not depend on a child-proof hardware hold duration. Leave the hardware emergency reset and all power protections alone. Require a tested adult-only shutdown route before child handoff.
