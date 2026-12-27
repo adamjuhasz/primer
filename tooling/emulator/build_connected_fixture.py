@@ -49,6 +49,7 @@ def build():
         tree = Path(tmp) / 'android'
         shutil.copytree(ROOT / 'android', tree, ignore=shutil.ignore_patterns('build', '.gradle', '.kotlin'))
         shutil.copyfile(ROOT / 'Primer-Icon.png', tree.parent / 'Primer-Icon.png')
+        shutil.copyfile(ROOT / 'Primer-Boot.png', tree.parent / 'Primer-Boot.png')
         router = tree / 'illustrations/src/main/java/org/primer/illustrations/Router.kt'
         code = router.read_text()
         router.write_text(code[:code.index('    mark("start")')] + FIXTURE +

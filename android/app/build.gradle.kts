@@ -2,13 +2,15 @@ plugins {
     id("com.android.application")
     kotlin("android")
 }
-// Keep a single source image, with a valid Android resource name in the build tree.
+// Share the unscaled source artwork with the firmware.
 val iconRes = layout.buildDirectory.dir("generated/primerIcon/res")
 val primerIcon = tasks.register<Sync>("preparePrimerIcon") {
     into(iconRes)
     into("drawable-nodpi") {
         from(rootProject.file("../Primer-Icon.png"))
-        rename { "primer_icon.png" }
+        from(rootProject.file("../Primer-Boot.png"))
+        rename("Primer-Icon.png", "primer_icon.png")
+        rename("Primer-Boot.png", "primer_cover.png")
     }
 }
 

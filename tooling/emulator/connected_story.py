@@ -6,7 +6,7 @@ from zipfile import ZipFile
 
 from connected_os import verify, status
 from exercise import awake, PKG, require
-from guard import Device
+from guard import CONNECTED_FIXTURES, Device
 from haretic import check_apk, lab_apk, lab_owner
 
 
@@ -45,7 +45,7 @@ def expect(d, story, count):
 
 
 def test(d):
-    require(d.serial == 'emulator-5608' and lab_owner(d), 'Use the isolated fixture AVD')
+    require(d.serial in CONNECTED_FIXTURES and lab_owner(d), 'Use the isolated fixture AVD')
     check_apk(d)
     with ZipFile(lab_apk(d)) as apk:
         dex = apk.read('classes.dex')

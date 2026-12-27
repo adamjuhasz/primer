@@ -6,7 +6,7 @@ import re
 import subprocess
 import zipfile
 
-from inspect_apks import FALSE, TRUE, TOOLS, check_home_admin, manifest, require
+from inspect_apks import FALSE, TRUE, TOOLS, check_home_admin, check_icon, manifest, require
 
 
 def inspect(apk, expected_cert):
@@ -27,6 +27,7 @@ def inspect(apk, expected_cert):
             all('android:process' not in item.attrib for item in app.iter()), 'Unexpected application components')
     for name in ('debuggable', 'testOnly', 'allowBackup', 'usesCleartextTraffic', 'defaultToDeviceProtectedStorage'):
         require(app.get('android:' + name, FALSE) == FALSE, 'Unsafe ' + name)
+    check_icon(apk, app)
     check_home_admin(apk, app)
     provider = app.find('provider')
     require(not len(provider) and provider.attrib == {

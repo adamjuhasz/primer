@@ -180,7 +180,7 @@ class BookActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) = section("Primer.start") {
         super.onCreate(savedInstanceState)
         window.setDecorFitsSystemWindows(false)
-        surface = PageView(this)
+        surface = PageView(this, application is ReaderLibrary && savedInstanceState == null)
         setContentView(surface)
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {}
@@ -310,6 +310,7 @@ class BookActivity : Activity() {
 
     internal fun act(event: Event) = section("Primer.input") {
         if (!canRead || book == null) return@section
+        surface.finishOpening()
         val source = book as? GrowingStory
         val navigation = if (source != null && (event == Event.WheelNext || event == Event.WheelPrevious)) {
             val target = source.neighbor(reader.index, event == Event.WheelNext) ?: return@section

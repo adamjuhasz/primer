@@ -22,7 +22,9 @@ API36_HOME = {'emulator-5592': '-haretic-lab3', 'emulator-5594': '-haretic-lab4'
 API36_LABS = {'emulator-5588': '-haretic-lab', 'emulator-5590': '-haretic-lab2', **API36_HOME}
 API37_LABS = {'emulator-5598': '-release-control', 'emulator-5602': '-stock-watchdog'}
 HARETIC_LABS = {**API36_HOME, **API37_LABS}
-CONNECTED_OS = {'emulator-5606': '-connected-os', 'emulator-5608': '-connected-os-fixture'}
+CONNECTED_FIXTURES = {'emulator-5608': '-connected-os-fixture', 'emulator-5610': '-fox-opening',
+                      'emulator-5612': '-fox-spread'}
+CONNECTED_OS = {'emulator-5606': '-connected-os', **CONNECTED_FIXTURES}
 API37_LABS.update(CONNECTED_OS)
 KIOSK_SUFFIXES.update(API37_LABS)
 KIOSK_SUFFIXES.update(API36_LABS)

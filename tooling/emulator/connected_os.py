@@ -4,7 +4,7 @@ import time
 from zipfile import ZipFile
 
 from exercise import PKG, awake, focused, require
-from guard import CONNECTED_OS, Device
+from guard import CONNECTED_FIXTURES, CONNECTED_OS, Device
 from haretic import check_stock_lock_policy, lab_apk, live_home, setup
 
 
@@ -23,7 +23,7 @@ def test(device):
     require(device.serial in CONNECTED_OS, 'Expected a dedicated connected AVD')
     with ZipFile(lab_apk(device)) as apk:
         code = apk.read('classes.dex')
-        fixture = device.serial == 'emulator-5608'
+        fixture = device.serial in CONNECTED_FIXTURES
         require((b'openrouter.ai' in code) != fixture and
                 (b'offline fixture received' in code) == fixture, 'Wrong transport for this AVD')
         require(not any(x in code for x in (b'HeartbeatService', b'HomeActivity', b'TEST_STALL')),

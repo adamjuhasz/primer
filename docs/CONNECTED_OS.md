@@ -10,6 +10,14 @@ The reader shares the connected story, cache, key vault, on-device inference log
 
 The incremental delta adds the native registered-only side-click relay, enables its product property, sets short-press behavior to zero and defaults the five-press shortcut off as configured on the supervised R1. Existing system settings can override product defaults. Sleeping wake presses, injected input, held or canceled presses and non-reader sessions must not count. Short clicks preserve the normal wake path. The wheel taskbar remains disabled. The kiosk disallows global actions while locked. The input overlay and OS framework have not run on physical hardware.
 
+## From boot to the first picture
+
+The early image, Android startup animation and native reader share artwork. See [the artwork inputs](../haretic/README.md#primer-artwork). The kernel keeps the nightly hardware stack and requests framebuffer logo suppression. Verify the visible handoff on hardware, including whether the display blanks during driver takeover. Leave safety warnings and charging displays intact.
+
+Both themes select `/product/media/primer.zip`. The animation can exit the star loop as soon as Android signals completion. The reader draws the exact final frame while waiting for unlocked storage, verified lock task and the first local page. Once the page is available the two sides of the book expand into it over 420 ms. This adds no minimum logo hold or network request. A touch or wheel input can finish the transition immediately. Sleep cancels active animation and ordinary wake does not replay it.
+
+On the Linux builder, pass `--branding /path/to/bootanimation.zip` to the partition checker with the corresponding `shutdownanimation.zip` in the same folder. It verifies the product selector, three media files and kernel command line. The separate logo image is outside Android target-files and the previous restricted installer refuses it.
+
 ## Hold the side button for 10 seconds to shut down
 
 On the PrimerOS shutdown build, hold the R1 side button continuously for ten seconds. Android requests an orderly power-off without a confirmation dialog. Releasing earlier cancels the timer. Short presses still wake a sleeping R1 and only short clicks in the active reader can reset the story. The ten-second action also works independently of reader focus by design. Neither a stuck kernel nor a frozen system server can be recovered by this software timer.
@@ -39,13 +47,16 @@ python3 tooling/emulator/guard.py start
 PROVISION=yes python3 tooling/emulator/connected_os.py
 python3 tooling/emulator/connected_edges.py
 python3 tooling/emulator/guard.py stop
-export SERIAL=emulator-5608
+export SERIAL=emulator-5612
 python3 tooling/emulator/build_connected_fixture.py
 python3 tooling/emulator/guard.py start
 PROVISION=yes python3 tooling/emulator/connected_os.py
 python3 tooling/emulator/connected_story.py
+python3 tooling/emulator/connected_opening.py
 python3 tooling/emulator/guard.py stop
 ```
+
+The opening test samples a no-snapshot AOSP restart. It requires a pixel match to the cover, an intermediate reveal and the previous full page in order, followed by verified locked HOME. Missing a transition frame fails the check. This profile skips the emulator's own boot animation. It tests the app, with no claim about the physical startup sequence.
 
 ## Incremental rebuild from the archived workspace
 

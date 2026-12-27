@@ -16,7 +16,17 @@ internal interface GenerationSound {
     fun release()
 }
 
-internal class PageView(private val host: BookActivity) : View(host) {
+internal class PageView(private val host: BookActivity, coldStart: Boolean) : View(host) {
+    private var opening = if (coldStart) BookOpening(
+        BitmapFactory.decodeResource(resources, R.drawable.primer_cover)
+    ) else null
+
+    fun finishOpening() {
+        if (opening == null || image == null) return
+        opening = null
+        invalidate()
+    }
+
     var sound: GenerationSound? = null
     private val pointer = Pointer()
     private val slop = ViewConfiguration.get(host).scaledTouchSlop.toFloat() * 2
@@ -60,6 +70,7 @@ internal class PageView(private val host: BookActivity) : View(host) {
         windowVisibility == VISIBLE && hasWindowFocus()
 
     fun setWaiting(waiting: Boolean) {
+        if (waiting) finishOpening()
         if (waiting == this.waiting) return
         if (waiting && !visiblePage()) return
         this.waiting = waiting
@@ -89,6 +100,7 @@ internal class PageView(private val host: BookActivity) : View(host) {
     }
 
     fun interruptEffects() {
+        finishOpening()
         sound?.stop()
         clearEffects()
     }
@@ -105,6 +117,7 @@ internal class PageView(private val host: BookActivity) : View(host) {
 
     override fun onDetachedFromWindow() {
         interruptEffects()
+        opening = null
         cloud = null
         super.onDetachedFromWindow()
     }
@@ -122,6 +135,7 @@ internal class PageView(private val host: BookActivity) : View(host) {
         val obscured = event.flags and (MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                finishOpening()
                 x0 = event.x
                 y0 = event.y
                 pointer.down(event.getPointerId(0))
@@ -155,6 +169,16 @@ internal class PageView(private val host: BookActivity) : View(host) {
             canvas.translate((width - scale * 480) / 2, (height - scale * 640) / 2)
             canvas.scale(scale, scale)
             val page = image
+            val cover = opening
+            if (cover != null) {
+                if ((page == null || ValueAnimator.areAnimatorsEnabled()) &&
+                    cover.draw(canvas, page, drawingTime)) {
+                    canvas.restore()
+                    if (page != null) postInvalidateOnAnimation()
+                    return
+                }
+                opening = null
+            }
             if (page != null) {
                 bounds.set(0f, 0f, 480f, 640f)
                 if (animating) {

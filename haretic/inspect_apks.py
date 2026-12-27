@@ -67,6 +67,7 @@ def check_icon(apk, app):
 
     icon, xml = drawable("icon")
     art, png = drawable("primer_icon")
+    _, cover = drawable("primer_cover")
     require(app.get("android:icon") == app.get("android:roundIcon") == "@" + icon,
             "Expected one adaptive icon for both launcher shapes")
     tree = subprocess.check_output([TOOLS / "aapt", "dump", "xmltree", apk, xml], text=True)
@@ -74,7 +75,7 @@ def check_icon(apk, app):
             re.search(r"android:src\([^)]+\)=@" + art + r"$", tree, re.M),
             "Adaptive icon must reference the Primer artwork")
     subprocess.run(["java", "-Djava.awt.headless=true", "haretic/branding/CheckIcon.java",
-                    apk, png], check=True)
+                    apk, png, cover], check=True)
 
 
 def check_manifest(apk, lab):
