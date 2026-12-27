@@ -24,6 +24,7 @@ class MapleBookTest {
     private var onDraw: () -> Unit = {}
     private val calls = mutableListOf<String>()
     private val prompts = mutableListOf<String>()
+    private val seeds = mutableMapOf(0 to SEED)
     private var timeout = ""
     private var badPlan: String? = null
     private var drawCost = "0.008"
@@ -42,9 +43,12 @@ class MapleBookTest {
         paid("plan", key)
         val n = calls.count { it == "plan" }
         val history = requireNotNull(bytes).json()["messages"].asJsonArray.last().asJsonObject["content"].asString
-        assertEquals(minOf(n, 6), history.lines().size)
-        if (n == 1) assertEquals(SEED, history)
-        badPlan?.toByteArray() ?: answer("Maple ${actions[n % actions.size]} a tiny golden star beneath a curling fern.", "0.000041").toByteArray()
+        val start = seeds.keys.last { it <= prompts.size }
+        val pages = prompts.size - start
+        assertEquals(minOf(pages, 6), history.lines().size)
+        if (pages == 1) assertEquals(seeds.getValue(start), history)
+        val hero = if (seeds.getValue(start) == MOSS_SEED) "Moss" else "Maple"
+        badPlan?.toByteArray() ?: answer("$hero ${actions[n % actions.size]} a tiny golden star beneath a curling fern.", "0.000041").toByteArray()
     }
 
     private val router = Router { path, bytes, key ->
@@ -54,8 +58,15 @@ class MapleBookTest {
         val body = requireNotNull(bytes).json()
         val n = prompts.size
         prompts.add(body["prompt"].asString)
-        if (n == 0) assertFalse(body.has("input_references"))
-        else assertEquals(data(n - 1), body["input_references"].asJsonArray.single().asJsonObject["image_url"].asJsonObject["url"].asString)
+        if (n in seeds) {
+            assertEquals(maplePrompt(seeds.getValue(n)), prompts.last())
+            assertFalse(body.has("input_references"))
+            assertFalse(body.toString().contains("data:image"))
+            assertFalse(body.toString().contains("base64"))
+        } else {
+            val reference = body["input_references"].asJsonArray.single().asJsonObject
+            assertEquals(data(n - 1), reference["image_url"].asJsonObject["url"].asString)
+        }
         """{"data":[{"b64_json":"${data(n).substringAfter(',')}"}],"usage":{"cost":$drawCost}}""".toByteArray()
     }
 
@@ -295,34 +306,66 @@ class MapleBookTest {
         val first = books.current
         repeat(2) { first.next() }
         val history = first.inferences()
-        val prior = calls.toList()
-        assertTrue(books.reset({ images[3] }, { true }))
+        seeds[2] = MOSS_SEED
+        assertTrue(books.reset({ "fake" }, { true }))
         val reopened = library()
         assertEquals(1, reopened.current.storyId)
         assertEquals(1, reopened.current.count)
-        assertArrayEquals(images[3], reopened.current.page(0))
+        assertArrayEquals(images[2], reopened.current.page(0))
         assertEquals("1=$MOSS_SEED", reopened.current.details())
-        assertTrue(reopened.current.inferences().isEmpty())
+        assertEquals("pages=1 pending=false spendMicros=8000 unknownPrices=0", reopened.current.status())
+        val seed = reopened.current.inferences().single().toByteArray().json()
+        assertEquals(maplePrompt(MOSS_SEED), seed["prompt"].asString)
+        assertEquals("0.008", seed["priceUsd"].asString)
+        assertFalse(seed.has("reference"))
         assertEquals(history, reopened.archive(0).inferences())
-        assertTrue(reopened.reset({ error("Maple must use the original seed") }, { true }))
+        reopened.current.next()
+        val mossHistory = reopened.current.inferences()
+        seeds[4] = SEED
+        assertTrue(reopened.reset({ "fake" }, { true }))
         val back = library()
         assertEquals(2, back.current.storyId)
-        assertArrayEquals(images[0], back.current.page(0))
+        assertArrayEquals(images[4], back.current.page(0))
         assertEquals("1=$SEED", back.current.details())
-        assertEquals(prior, calls)
+        assertEquals("pages=1 pending=false spendMicros=8000 unknownPrices=0", back.current.status())
+        val maple = back.current.inferences().single().toByteArray().json()
+        assertEquals(maplePrompt(SEED), maple["prompt"].asString)
+        assertEquals("0.008", maple["priceUsd"].asString)
+        assertFalse(maple.has("reference"))
+        back.current.next()
+        assertEquals(listOf("draw", "plan", "draw", "draw", "plan", "draw", "draw", "plan", "draw"), calls)
         assertEquals(history, back.archive(0).inferences())
+        assertEquals(mossHistory, back.archive(1).inferences())
     }
 
     @Test fun losingFocusBeforePublicationKeepsCurrentBookAndNextResetCanRecover() {
-        val books = StoryLibrary(temp.root) { id -> MapleBook(temp.root, { it }, router, writer, id) }
+        fun library() = StoryLibrary(temp.root) { id -> MapleBook(temp.root, { it }, router, writer, id) }
+        val books = library()
         assertFalse(books.reset({ error("no seed yet") }, { true }))
         books.current.next()
+        seeds[1] = MOSS_SEED
         var active = true
-        assertFalse(books.reset({ active = false; images[1] }, { active }))
+        onDraw = { active = false }
+        assertFalse(books.reset({ "fake" }, { active }))
         assertEquals(0, books.current.storyId)
         assertFalse(File(temp.root, "active-story").exists())
-        assertTrue(books.reset({ error("reuse prepared seed") }, { true }))
-        assertEquals(1, books.current.storyId)
-        assertEquals(listOf("draw"), calls)
+        val reopened = library()
+        assertEquals(1, reopened.archive(1).inferences().size)
+        assertTrue(reopened.reset({ error("reuse prepared seed") }, { true }))
+        assertEquals(1, reopened.current.storyId)
+        assertArrayEquals(images[1], reopened.current.page(0))
+        assertEquals("pages=1 pending=false spendMicros=8000 unknownPrices=0", reopened.current.status())
+        assertEquals(listOf("draw", "draw"), calls)
+    }
+
+    @Test fun lostResetResponseKeepsPreviousStoryAndBlocksRepurchaseAcrossRestart() {
+        fun library() = StoryLibrary(temp.root) { id -> MapleBook(temp.root, { it }, router, writer, id) }
+        library().current.next()
+        timeout = "draw"
+        fails { library().reset({ "fake" }, { true }) }
+        timeout = ""
+        fails { library().reset({ "fake" }, { true }) }
+        assertEquals(0, library().current.storyId)
+        assertEquals(listOf("draw", "draw"), calls)
     }
 }

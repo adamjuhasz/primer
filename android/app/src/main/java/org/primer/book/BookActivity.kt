@@ -87,6 +87,19 @@ class BookActivity : Activity() {
     internal fun activeReader() = book is GrowingStory && activeSince >= 0 && hasWindowFocus() && canRead &&
         reader.visible && reader.ready && reader.mode == Mode.PAGE && !isDestroyed && !isFinishing
 
+    internal fun beginStoryReset() {
+        turn++
+        waiting = true
+        surface.setWaiting(true)
+    }
+
+    internal fun cancelStoryReset(session: Long) {
+        if (isDestroyed || isFinishing) return
+        waiting = false
+        surface.setWaiting(false)
+        if (activeSince == session && activeReader()) surface.showPaused()
+    }
+
     internal fun storyChanged() {
         if (isDestroyed || isFinishing) return
         turn++

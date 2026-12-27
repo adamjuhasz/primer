@@ -17,19 +17,20 @@ class StoryLibrary(private val root: File, private val create: (Int) -> MapleBoo
 
     fun archive(id: Int): MapleBook {
         val active = current
-        require(id in 0..active.storyId)
+        // A reset interrupted after billing can have a journal before it becomes visible.
+        require(id >= 0 && id.toLong() <= active.storyId + 1L)
         if (id == active.storyId) return active
         check(File(root, storyFolder(id)).isDirectory)
         return create(id)
     }
 
-    @Synchronized fun reset(dinosaur: () -> ByteArray, active: () -> Boolean): Boolean {
+    @Synchronized fun reset(key: () -> String, active: () -> Boolean, progress: (String) -> Unit = {}): Boolean {
         if (!active() || current.count == 0 || root.usableSpace < 64L * 1024 * 1024) return false
         val id = Math.incrementExact(current.storyId)
         val next = create(id)
-        if (next.count == 0) {
-            next.openSeed(if (id % 2 == 1) dinosaur() else archive(0).page(0))
-        }
+        // Page zero always goes straight to Klein with only the new story's text.
+        // A paid seed prepared before focus loss can be published without another POST.
+        if (next.count == 0) next.advance(0, key, active, progress)
         check(next.count == 1)
         next.page(0)
         if (!active()) return false

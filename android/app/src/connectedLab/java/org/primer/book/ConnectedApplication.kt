@@ -19,11 +19,12 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
     @Volatile private var lastTurn: TurnTiming? = null
     private val library by lazy {
         StoryLibrary(noBackupFilesDir) { id ->
-            MapleBook.measured(noBackupFilesDir, id, ::convert) { lastTurn?.mark("$state-$it") }
+            MapleBook.measured(noBackupFilesDir, id, ::convert) { stage ->
+                lastTurn?.takeIf { it.storyId == id }?.mark("$state-$stage")
+            }
         }
     }
     private val cache get() = library.current
-    private val resetWorker = Executors.newSingleThreadExecutor()
     private val resetting = AtomicBoolean()
     private var clicks = SideClicks()
     private val sideClick = object : BroadcastReceiver() {
@@ -38,17 +39,33 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
             if (!clicks.click(session, intent.getLongExtra("down", -1),
                     intent.getLongExtra("up", -1), SystemClock.uptimeMillis())) return
             if (!resetting.compareAndSet(false, true)) return
-            resetWorker.execute {
-                val previous = cache
-                runCatching {
-                    library.reset(::dinosaurSeed) { activity.activeSince == session && lockedAndAwake() }
-                }
-                main.post {
-                    resetting.set(false)
-                    if (cache !== previous) {
-                        lastTurn = null
-                        state = "reset"
-                        reader?.storyChanged()
+            activity.beginStoryReset()
+            val previous = cache
+            val timing = TurnTiming(previous.storyId + 1, 0)
+            // Finish any outstanding POST on the same worker before drawing the seed.
+            worker.execute {
+                lastTurn = timing
+                timing.mark("worker")
+                state = "starting"
+                try {
+                    check(vault.saved())
+                    val active = { activity.activeSince == session && lockedAndAwake() }
+                    val changed = library.reset(vault::load, active) {
+                        state = it
+                        timing.mark(it)
+                    }
+                    state = if (changed) "reset" else "inactive"
+                    if (changed) timing.mark("ready")
+                } catch (e: CatalogUnavailable) {
+                    state = "http-${e.status}"
+                } catch (_: Exception) {
+                    state = "stopped-$state"
+                } finally {
+                    main.post {
+                        timing.mark("main")
+                        resetting.set(false)
+                        if (cache !== previous) reader?.storyChanged()
+                        else activity.cancelStoryReset(session)
                     }
                 }
             }
@@ -72,7 +89,8 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
             override val pageCount get() = maxOf(1, archive.count)
             override fun page(index: Int) = if (archive.count == 0) illustrate(0) else archive.page(index)
             override fun markFrame(page: Int, stage: String) =
-                lastTurn?.takeIf { archive === cache && it.page == page }?.mark(stage) ?: false
+                lastTurn?.takeIf { archive === cache && it.storyId == archive.storyId && it.page == page }
+                    ?.mark(stage) ?: false
             override fun requestNext(expected: Int, done: (Boolean) -> Unit) =
                 archive === cache && expected == archive.count && expected > 0 && submit(expected, done)
         }
@@ -117,7 +135,7 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
         generate()
     }
 
-    // Only the privileged setup command can purchase the opening and activate this run.
+    // Only the privileged setup command can start the initial run.
     fun generate() {
         check(vault.saved() && cache.count == 0 && submit(0) { if (it) reader?.refreshPictures() })
     }
@@ -125,7 +143,7 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
     private fun submit(page: Int, done: (Boolean) -> Unit): Boolean {
         if (resetting.get() || !running.compareAndSet(false, true)) return false
         val source = cache
-        val timing = TurnTiming(page)
+        val timing = TurnTiming(source.storyId, page)
         lastTurn = timing
         state = "starting"
         worker.execute {
@@ -148,7 +166,7 @@ class ConnectedApplication : StockApplication(), ReaderLibrary {
                 main.post {
                     timing.mark("main")
                     running.set(false)
-                    if (source === cache) done(success)
+                    if (source === cache && !resetting.get()) done(success)
                 }
             }
         }

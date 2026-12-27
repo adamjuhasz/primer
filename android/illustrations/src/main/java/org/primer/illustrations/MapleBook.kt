@@ -82,19 +82,6 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         return Page(scene, proof, "v2|$n|$scene")
     }
 
-    internal fun openSeed(jpeg: ByteArray) {
-        check(storyId > 0 && count == 0)
-        validate(jpeg)
-        file(0, "scene").writeSafely(seed.toByteArray())
-        file(0, "page").writeSafely(jpeg)
-        val tag = "v2|0|$seed"
-        val proof = digest(tag, jpeg)
-        storage.syncDirectory()
-        file(0, "commit").writeSafely(proof.toByteArray())
-        storage.syncDirectory()
-        pages = listOf(Page(seed, proof, tag))
-    }
-
     private val stages = listOf("plan", "draw", "inspect")
     // A lost text call may have been charged. On the next explicit tap let Klein improvise
     // from the last image instead of replaying the request or resetting the story.
@@ -123,7 +110,8 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         var unknown = settled.unknown
         var pending = false
         for (n in closed..end) {
-            if (n < end && (n > 0 || storyId == 0)) {
+            // Earlier resets stored local opening art without raw provider bytes or a bill.
+            if (n < end && (n > 0 || storyId == 0 || file(n, "raw").exists())) {
                 require(file(n, "bill-draw").isFile && (n == 0 || file(n, "bill-plan").isFile))
                 if (file(n, "review").exists()) require(file(n, "bill-inspect").isFile)
             }
