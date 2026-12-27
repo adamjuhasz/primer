@@ -127,8 +127,9 @@ class Router(private val transport: (String, ByteArray?, String?) -> ByteArray =
                 addProperty("prompt", prompt)
             } else {
                 validate(reference)
-                addProperty("prompt", "Use the provided image as the base. Illustrate the next story beat, one moment later. " +
-                    "Preserve $hero and the paper textures. Change the action, setting and composition to fit the new scene. $prompt")
+                addProperty("prompt", "Use the provided image as the base for $hero's appearance and the paper textures. " +
+                    "Jump ahead to the next story beat. Stage the new action in a fresh composition. " +
+                    "Let the scene description determine the setting and props. $prompt")
                 val url = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(reference)
                 val part = JsonObject().apply {
                     addProperty("type", "image_url")

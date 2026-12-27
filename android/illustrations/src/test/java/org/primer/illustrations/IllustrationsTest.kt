@@ -205,6 +205,8 @@ class IllustrationsTest {
             assertTrue(prompt.endsWith(base + hint.suffix))
             assertTrue(prompt.contains("provided image as the base"))
             assertTrue(prompt.contains("next story beat"))
+            assertTrue(prompt.contains("fresh composition"))
+            assertFalse(prompt.contains("one moment later"))
             val part = request["input_references"].asJsonArray.single().asJsonObject
             assertEquals("image_url", part["type"].asString)
             assertEquals("data:image/jpeg;base64," + Base64.getEncoder().encodeToString(image),

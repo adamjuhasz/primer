@@ -273,3 +273,8 @@ Local artifacts under bench/results/primer-images/ include the offline index.htm
 
 - HOST · `python3 -m unittest discover -s tooling/device` (5 tests) and `android/gradlew -p android --offline :core:test` passed. Included the owner's two measured triple-click timings in the gesture tests and a captured power-event sequence in the USB parser test. Verified the observer sends no broadcast and the full parser emits one event per completed click.
 - REAL_R1 · Confirmed five-prompt history on completed live turns 7 and 8, replayed physical timing through the parser and verified one live injected press delivered to the reader. See HARDWARE_SESSION.md. The temporary relay remains a supervised diagnostic. No permanent event forwarding, autonomous physical reset or new readiness claim.
+
+## 2026-12-27 UTC · Story pacing
+
+- HOST · d5c553c plus changes. `make test-host lint build-stock-lab` passed. 68 JVM tests passed (12 core, 11 content, 45 illustrations), including both characters, the scene leap and the image reference. Verified the packaged DEX contains the new directions and excludes the previous immediate-moment constraint. Build output android/app/build/outputs/apk/connectedLab/app-connectedLab.apk. Log .local/r1-session/story-leaps.log.
+- REAL_R1 · Installed and checked on USB 122. See HARDWARE_SESSION.md. No paid test turn. Actual model pacing remains to be assessed during reading. Hardware gates unchanged.

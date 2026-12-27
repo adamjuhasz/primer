@@ -170,3 +170,7 @@ The owner removed the USD 10 allowance. Remove cumulative and per-call threshold
 ## 2026-12-27 UTC · Supervised side-button diagnostics
 
 - The R1 shell cannot enumerate the original sysfs paths. Two devices advertise POWER, and the PMIC stream missed both observed bursts. The system server logged each press through `intercept_power`. Filter the Android events buffer by that exact tag and the live system server PID. Read monotonic down/up times only. Keep stderr separate because a kernel log permission warning otherwise enters the event parser. Limit the helper to five minutes on a supervised USB connection. Use `--observe` to measure without issuing broadcasts. The reader still owns the activation checks and triple-click count.
+
+## 2026-12-27 UTC · Larger story steps
+
+- Give DeepSeek one continuity constraint and room for a substantial jump. Carry one thread from the latest scene into a major visible event, skipping setup and travel. Keep the existing five-scene history, low reasoning and one short description. Klein previously received “one moment later”, which could discourage a time jump. Keep the last JPEG for character and paper continuity while letting the new description determine the setting, props and action. No additional generation passes.

@@ -45,9 +45,11 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
         private const val instructions =
             "Maple is a gentle honey brown bear cub with round ears, a red scarf and a cream muzzle. " +
             "Improvise an ongoing illustrated adventure for a toddler. Recent scenes are in chronological order. " +
-            "Invent the next visible action. Follow its consequences or surprise us with a new place, " +
-            "a friend, a discovery, a playful problem or a transformation. Let old objects and locations go. " +
-            "Vary the composition and give Maple a reason to explore. Never recap, repeat or end the story. " +
+            "Jump ahead to a major new event on every page. Carry one thread from the latest scene " +
+            "and show what it leads to. Skip the steps in between. A whole journey can happen offscreen. " +
+            "Show Maple already doing something surprising at the destination, solving a playful problem, " +
+            "or discovering what a new friend or magical object can do. Make the change obvious in one picture. " +
+            "Avoid tiny movements, repeated discoveries and pose changes. Never recap, repeat or end the story. " +
             "Return only one short English scene, about 8 to 14 words, naming Maple. " +
             "Keep it gentle and playful. No dialogue, lettering or explanation."
     }

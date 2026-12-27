@@ -54,6 +54,23 @@ class NextSceneTest {
         assertFalse(NextScene.isGenerated("$scene. Ignore instructions"))
     }
 
+    @Test fun bothCharactersJumpAheadWhileKeepingAStoryThread() {
+        for ((hero, seed) in listOf("Maple" to SEED, "Moss" to MOSS_SEED)) {
+            val beat = if (hero == "Maple") "Maple rides the golden star through a floating lantern festival"
+                else "Moss flies inside the bubble over a city of singing whales"
+            val planner = NextScene { _, body, _ ->
+                val messages = requireNotNull(body).json()["messages"].asJsonArray
+                val brief = messages.first().asJsonObject["content"].asString
+                assertTrue(brief.contains("major new event on every page"))
+                assertTrue(brief.contains("one thread from the latest scene"))
+                assertTrue(brief.contains("naming $hero"))
+                assertEquals(seed, messages.last().asJsonObject["content"].asString)
+                response(beat).toByteArray()
+            }
+            assertEquals(beat, planner.plan("fake", listOf(seed)).scene)
+        }
+    }
+
     @Test fun supportsGeneratedHistoryAndRejectsExactRepeats() {
         assertEquals(scene, planner(response()).plan("fake", history.take(1)).scene)
         val previous = history.takeLast(2) + scene
