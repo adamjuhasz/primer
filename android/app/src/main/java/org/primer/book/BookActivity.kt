@@ -147,6 +147,7 @@ class BookActivity : Activity() {
 
     internal fun beginStoryReset() {
         cancelTurn()
+        surface.setWaiting(false)
         narration.stop()
         resetSession = activeSince
         turn++
@@ -184,7 +185,8 @@ class BookActivity : Activity() {
     private var turn = 0L
 
     internal fun pendingSideTap(): (() -> Unit)? {
-        if (!activeReader() || waiting || surface.sliderVisible || SystemClock.elapsedRealtime() < nextTapAt) return null
+        if (!activeReader() || waiting || surface.revealing || surface.sliderVisible ||
+            SystemClock.elapsedRealtime() < nextTapAt) return null
         val token = turn
         val session = activeSince
         return {
@@ -199,7 +201,7 @@ class BookActivity : Activity() {
         if (exiting || book == null) return
         val source = book as? GrowingStory ?: return act(Event.Tap)
         val now = SystemClock.elapsedRealtime()
-        if (!activeReader() || waiting || surface.sliderVisible || now < nextTapAt) return
+        if (!activeReader() || waiting || surface.revealing || surface.sliderVisible || now < nextTapAt) return
         nextTapAt = now + 2000L
         val page = reader.index
         val token = ++turn
@@ -210,7 +212,7 @@ class BookActivity : Activity() {
             pendingTurn = null
             waiting = false
             if (active && success) source.turnTarget(page)?.let { act(Event.Follow(it)) }
-            // Leave the swirl running through decode until PageView.show replaces the image.
+            // Keep the outgoing samples through decode, then unwind into the new page.
             if (!active || !success || reader.index == page) surface.setWaiting(false)
             if (active && !success) surface.showPaused()
         }
@@ -433,6 +435,7 @@ class BookActivity : Activity() {
         lastClock = now
         if (reader.index != before) {
             cancelTurn()
+            if (event == Event.WheelNext || event == Event.WheelPrevious) surface.setWaiting(false)
             visiblePage = -1
             if (source != null && !waiting && hasWindowFocus() && !surface.sliderVisible) narration.visit() else narration.stop()
             turn++
@@ -494,6 +497,14 @@ class BookActivity : Activity() {
 
     private fun present(index: Int, image: Bitmap, placeholder: Boolean = false) {
         reader = reader.reduce(Event.DecodeSucceeded(index))
+        surface.show(image, Mode.PAGE, animateArrival = !placeholder && book is GrowingStory && !waiting)
+        if (!surface.revealing) pageSettled()
+    }
+
+    /** Arm speech and commit timing only for the first unobscured illustration. */
+    internal fun pageSettled() {
+        val index = reader.index
+        if (!reader.ready || reader.mode != Mode.PAGE || index !in cache) return
         val source = book as? GrowingStory
         if (source?.markFrame(index, "present") == true && surface.isHardwareAccelerated) {
             val ticket = generation
@@ -501,8 +512,7 @@ class BookActivity : Activity() {
                 if (generation == ticket && reader.index == index) source.markFrame(index, "commit")
             }
         }
-        if (source != null && !placeholder) narration.present(index)
-        surface.show(image, Mode.PAGE)
+        if (source != null) narration.present(index)
     }
 
     internal fun drawn() {

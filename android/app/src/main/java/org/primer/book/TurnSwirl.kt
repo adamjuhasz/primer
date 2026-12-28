@@ -2,6 +2,10 @@ package org.primer.book
 
 /** One main-thread turn. The result and the first animation frame can arrive in either order. */
 internal class TurnSwirl(private val finish: (Boolean) -> Unit) : Runnable {
+    companion object {
+        const val RETURN_MS = 560L
+        const val MIN_MS = 2_000L
+    }
     private var started = false
     private var elapsed = false
     private var ready = false
@@ -10,7 +14,8 @@ internal class TurnSwirl(private val finish: (Boolean) -> Unit) : Runnable {
     fun firstFrame(uptime: Long, schedule: (Runnable, Long) -> Unit) {
         if (closed || started || elapsed) return
         started = true
-        schedule(this, uptime + 2_000L)
+        // Hand off to decode in time for the return to count toward the two seconds.
+        schedule(this, uptime + MIN_MS - RETURN_MS)
     }
 
     override fun run() {

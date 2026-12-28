@@ -13,7 +13,7 @@ internal class ExitSlider(private val view: View) {
     private val state = ExitGesture()
     val visible get() = state.visible
     private val timeout = Runnable { cancel() }
-    private val label = StoryLabel(view.resources, "slide to unlock", 30f, 248f, Color.WHITE)
+    private val label = StoryLabel(view.resources, "slide to unlock", 30f, 248f, Color.WHITE, weight = 475f)
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND

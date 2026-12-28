@@ -13,14 +13,14 @@ class TurnSwirlTest {
         scheduled[deadline] = task
     }
 
-    @Test fun synchronousCacheHitWaitsForTwoSecondsFromFirstDraw() {
+    @Test fun synchronousCacheHitIncludesTheReturnInTwoSecondsFromFirstDraw() {
         turn.result(true)
         assertTrue(scheduled.isEmpty())
         frame(350)
         frame(400)
         assertTrue(completed.isEmpty())
-        assertEquals(setOf(2350L), scheduled.keys)
-        scheduled.getValue(2350L).run()
+        assertEquals(2350L, scheduled.keys.single() + TurnSwirl.RETURN_MS)
+        scheduled.values.single().run()
         assertEquals(listOf(true), completed)
     }
 
@@ -28,14 +28,14 @@ class TurnSwirlTest {
         frame(100)
         turn.result(true)
         assertTrue(completed.isEmpty())
-        scheduled.getValue(2100L).run()
+        scheduled.values.single().run()
         turn.result(true)
         assertEquals(listOf(true), completed)
     }
 
     @Test fun slowGenerationAdvancesAsSoonAsReady() {
         frame(100)
-        scheduled.getValue(2100L).run()
+        scheduled.values.single().run()
         assertTrue(completed.isEmpty())
         turn.result(true)
         assertEquals(listOf(true), completed)
@@ -44,7 +44,7 @@ class TurnSwirlTest {
     @Test fun cancelledTimerAndLateResultCannotTurnPage() {
         frame(100)
         turn.cancel()
-        scheduled.getValue(2100L).run()
+        scheduled.values.single().run()
         turn.result(true)
         val cached = TurnSwirl { completed.add(it) }
         cached.result(true)
@@ -64,7 +64,7 @@ class TurnSwirlTest {
         frame(200)
         turn.result(false)
         assertEquals(listOf(false), completed)
-        scheduled.getValue(2200L).run()
+        scheduled.values.single().run()
         assertEquals(listOf(false), completed)
     }
 }

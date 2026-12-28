@@ -8,7 +8,7 @@ The fox and book artwork contains five distinct letterforms. The hand-drawn P, r
 
 ## In the app
 
-Use `resources.getFont(R.font.primer_story)` in Kotlin or `@font/primer_story` in layouts. Android loads the checked-in resource offline. For fixed reader labels use `StoryLabel` to measure and center the ink once in the 480 × 640 design space. The connected slider and pause pill use 30 px. The finite offline book uses 34 px for its closing label.
+Use `resources.getFont(R.font.primer_story)` in Kotlin or `@font/primer_story` in layouts. Android loads the checked-in resource offline. For fixed reader labels use `StoryLabel` to measure and center the ink in the 480 × 640 design space. The connected slider uses 30 px at weight 475 and the pause pill uses 30 px at 525. The finite offline book closes with a 34 px italic label at 400.
 
 The regular upright face at 400 preserves the original lettering. The `wght` axis spans 300 through 700, including fractional weights. The app switches the `ital` axis between 0 and 1. For italic, the f descends below the line and several lowercase stems end in a curved stroke. The labels can change in place. Supply the whole style on each change and invalidate the enclosing view.
 

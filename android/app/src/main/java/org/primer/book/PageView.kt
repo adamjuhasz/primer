@@ -36,8 +36,8 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     private val brush = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val bounds = RectF()
     private val gold = 0xffffdfa0.toInt()
-    private val pausedLabel = StoryLabel(resources, "Paused", 30f, 120f, 0xfffff3d6.toInt())
-    private val endLabel = StoryLabel(resources, "The end", 34f, 320f, gold)
+    private val pausedLabel = StoryLabel(resources, "Paused", 30f, 120f, 0xfffff3d6.toInt(), weight = 525f)
+    private val endLabel = StoryLabel(resources, "The end", 34f, 320f, gold, italic = true)
     private var x0 = 0f
     private var y0 = 0f
     internal val dimensions get() = image?.let { it.width to it.height }
@@ -47,6 +47,8 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     private var cloud: PixelCloud? = null
     private var cloudStarted = 0L
     private var cloudDeadline = 0L
+    private var settleAt = 0L
+    val revealing get() = settleAt != 0L
     private var framePending = false
     private var paused = false
     private val clearPause = Runnable { paused = false; invalidate() }
@@ -58,13 +60,18 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     }
     private var cloudPending = false
     private val stopCloud = Runnable {
+        val settled = revealing
         setWaiting(false)
-        host.skipSwirl()
+        if (settled) host.pageSettled() else host.skipSwirl()
     }
     private val nextFrame = Runnable {
         framePending = false
-        if (waiting && ValueAnimator.areAnimatorsEnabled() && SystemClock.uptimeMillis() < cloudDeadline) invalidate()
-        else stopCloud.run()
+        if (waiting) {
+            val now = SystemClock.uptimeMillis()
+            if (!ValueAnimator.areAnimatorsEnabled() || now >= cloudDeadline ||
+                (revealing && now >= settleAt)) stopCloud.run()
+            else invalidate()
+        }
     }
 
     private fun visiblePage() = mode == Mode.PAGE && image != null && isShown &&
@@ -90,7 +97,8 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
                 invalidate()
             } else host.skipSwirl()
         } else {
-            sound?.fadeOut()
+            if (!revealing) sound?.fadeOut()
+            settleAt = 0L
             cloudPending = false
             removeCallbacks(nextFrame)
             removeCallbacks(stopCloud)
@@ -133,8 +141,20 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
         super.onDetachedFromWindow()
     }
 
-    fun show(bitmap: Bitmap?, next: Mode) {
-        if (bitmap !== image || next != mode) clearEffects()
+    fun show(bitmap: Bitmap?, next: Mode, animateArrival: Boolean = false) {
+        if (bitmap !== image || next != mode) {
+            val now = SystemClock.uptimeMillis()
+            if (animateArrival && bitmap != null && next == Mode.PAGE && waiting && !revealing &&
+                cloudStarted != 0L && now - cloudStarted >= 430L && now + PixelCloud.RETURN_MS <= cloudDeadline &&
+                visiblePage() && ValueAnimator.areAnimatorsEnabled()) {
+                checkNotNull(cloud).arrive(bitmap, now - cloudStarted)
+                settleAt = now + PixelCloud.RETURN_MS
+                pointer.cancel()
+                sound?.fadeOut()
+                removeCallbacks(nextFrame)
+                framePending = false
+            } else clearEffects()
+        }
         image = bitmap
         mode = next
         invalidate()
@@ -160,7 +180,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
                 x0 = event.x
                 y0 = event.y
                 pointer.down(event.getPointerId(0))
-                if (obscured) pointer.reject()
+                if (obscured || revealing) pointer.reject()
             }
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> pointer.reject()
             MotionEvent.ACTION_CANCEL -> cancel()
@@ -218,7 +238,8 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
                     cloud?.draw(canvas, page, bounds, now - cloudStarted, cloudDeadline - now)
                     if (!framePending) {
                         framePending = true
-                        postOnAnimationDelayed(nextFrame, 30L)
+                        // Full refresh only for the brief return. Throttle the open-ended wait.
+                        if (revealing) postOnAnimation(nextFrame) else postOnAnimationDelayed(nextFrame, 30L)
                     }
                 } else {
                     canvas.drawBitmap(page, null, bounds, brush)
