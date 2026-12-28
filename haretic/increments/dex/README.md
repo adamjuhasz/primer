@@ -49,3 +49,37 @@ visibility, including private IDs that Java may inline. It does not check
 resource values, overlays, generated styleable arrays, framework method
 availability, ART profiles, boot classpath, preoptimization or runtime
 behavior. Confirm those independently. Self-comparisons test the tool only.
+
+## Triage only
+
+Run the strict comparison first. Compare release builds with the same R8
+version, flags, classpath, input order and keep rules. A pristine repeat
+build helps distinguish reproducibility issues. Keep the R8 mapping and
+configuration from each build if emitted. Avoid changing optimizer rules or
+adding guards to hide compiler differences.
+
+```sh
+source tooling/env.sh
+python3 -m unittest haretic.increments.dex.test_diagnose -v
+python3 haretic/increments/dex/diagnose.py "$BEFORE" "$AFTER" \
+  --owner 'Lcom/android/server/policy/PhoneWindowManager;' \
+  > .local/increments/symbols.json
+```
+
+A successful exit only indicates report generation. Start with new external
+references. Verify their availability on the stock runtime. These are symbol
+pool differences for owners outside the JAR, including metadata, with no
+resolution of inherited members, reflection or dynamic loading. Then check
+visible_changes for symbols declared public or protected in a public or
+protected owner on either side. definitions lists all declaration changes,
+including package and private symbols, with decimal DEX access flags and,
+for classes, the superclass and interfaces. Check constants and annotations
+in the strict comparison.
+
+Repeat --owner for other changed classes. lambda_hints requires an unambiguous
+one-to-one match within the same class, synthetic flags, identical prototype
+and exact disassembled body ignoring debug directives. Only the declaration
+name may differ. Review every caller and any corresponding generated class
+or R8 dispatch branch manually. Swapped call sites, captured fields, dispatch
+IDs or referenced names may change behavior. Never globally suppress numeric
+suffixes or synthetic classes. No hints affect the comparison result.

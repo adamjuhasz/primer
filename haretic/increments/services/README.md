@@ -74,3 +74,11 @@ Host tests from the PrimerOS repository root use the cached policy if present.
 source tooling/env.sh
 python3 -m unittest haretic.increments.services.test_services haretic.tests.test_button_increment haretic.tests.test_watchdog_increment -v
 ```
+
+The stock R8 marker records release compilation, full mode and API 37.
+The Dec 27 appliance selected `SYSTEM_OPTIMIZE_JAVA=false`, retaining
+permission-only debug shrinking. The comparison builds request the stock
+release mode and verify both the Soong setting and final JAR marker.
+Compare class, method, external reference and resource drift with
+[the DEX diagnostics](../dex/README.md). Never copy the cold tree's ODEX
+artifacts across boot classpaths.

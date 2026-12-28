@@ -10,10 +10,20 @@ import subprocess
 import tarfile
 import tempfile
 import uuid
+import zipfile
+import zlib
 from dataclasses import dataclass
 
 BLOCK = 4096
 TARGET = 'system/framework/services.jar'
+PROFILE = TARGET + '.prof'
+OAT = 'system/framework/oat/arm64/'
+STOCK = {
+    860737536: 'c2b2a49d078c7a164a40bd4030c416e4d9dc3d56bac6d656fa8f7291143bfae1',
+    844537856: '555451983d881d15e1878ebf15af975616c1eb50d3c21a4da9fae12dadf1904a',
+}
+PREOPT_SHA = '12daeac01c5127648c1cb0eb38ef533e79500fc957582ade45a2393b8e331ba2'
+STOCK_CHECKSUM = 3483064699
 LABEL = 'security.selinux'
 
 
@@ -166,19 +176,113 @@ def extract(image, tree, entries):
     return files
 
 
-def rebuild(source, replacement, output):
+def validate_profile(jar, profile):
+    """Match the ART 015 DEX section against the three uncompressed DEX files."""
+    check(0 < profile.stat().st_size <= 1 << 20, 'profile size')
+    data = profile.read_bytes()
+    check(data.startswith(b'pro\0' b'015\0' + struct.pack('<I', 4)) and len(data) >= 76,
+          'unexpected ART profile header')
+    offset = 76
+    for index in range(4):
+        kind, at, size, expanded = struct.unpack_from('<4I', data, 12 + index * 16)
+        check(kind == index and at == offset and 0 < size <= len(data) - at,
+              'profile section layout')
+        offset += size
+        if index == 0:
+            check(expanded == 0, 'compressed DEX section')
+            dex_section = data[at:offset]
+        else:
+            check(0 < expanded <= 4 << 20, 'profile section limit')
+            decoder = zlib.decompressobj()
+            try:
+                raw = decoder.decompress(data[at:offset], expanded + 1)
+            except zlib.error as exc:
+                raise ValueError('corrupt profile compression') from exc
+            check(decoder.eof and not decoder.unused_data and len(raw) == expanded,
+                  'profile section length')
+    check(offset == len(data), 'profile trailing bytes')
+    expected = struct.pack('<H', 3)
+    checksum = 1
+    names = ('classes.dex', 'classes2.dex', 'classes3.dex')
+    with zipfile.ZipFile(jar) as archive:
+        members = archive.infolist()
+        check(len(members) <= 4096 and sum(m.file_size for m in members) <= 128 << 20
+              and len(set(archive.namelist())) == len(members)
+              and {n for n in archive.namelist() if n.lower().endswith('.dex')} == set(names),
+              'unexpected JAR contents')
+        for name in names:
+            member = archive.getinfo(name)
+            check(member.compress_type == zipfile.ZIP_STORED, 'compressed DEX')
+            dex = archive.read(member)  # Also verifies ZIP CRC.
+            check(len(dex) >= 112 and dex[:8] == b'dex\n039\0'
+                  and struct.unpack_from('<3I', dex, 32) == (len(dex), 112, 0x12345678)
+                  and zlib.adler32(dex[12:]) == struct.unpack_from('<I', dex, 8)[0],
+                  'invalid DEX header or checksum')
+            types, methods = struct.unpack_from('<I20xI', dex, 64)
+            key = b'services.jar' + (b'' if name == names[0] else b'!' + name.encode())
+            expected += struct.pack('<IIIH', member.CRC, types, methods, len(key)) + key
+            checksum ^= member.CRC
+    check(expected == dex_section, 'profile does not match DEX files')
+    return checksum
+
+
+def stock_preopt():
+    manifest = Path(__file__).with_name('preopt.sha256').read_bytes()
+    check(hashlib.sha256(manifest).hexdigest() == PREOPT_SHA, 'unexpected preopt manifest')
+    expected = {p: sha for sha, p in (line.split() for line in manifest.decode().splitlines())}
+    check(len(expected) == 59, 'unexpected preopt count')
+    return expected
+
+
+def verify_preopt(files):
+    expected = stock_preopt()
+    for path, sha in expected.items():
+        check(path in files and digest(files[path]).hex() == sha, 'stock preopt mismatch ' + path)
+    marker = f'/system/framework/services.jar*{STOCK_CHECKSUM}'.encode()
+    references = {p for p, f in files.items() if p.endswith('.odex') and marker in f.read_bytes()}
+    check(len(references) == 26 and references | {OAT + 'services.odex'} ==
+          {p for p in expected if p.endswith('.odex')}, 'unexpected services class loader contexts')
+    return expected
+
+
+def rebuild(source, replacement, output, profile=None):
     from dataclasses import replace
     check(os.geteuid() != 0 and source.is_file() and not output.exists(), 'use unprivileged, fresh output')
+    if profile:
+        check(replacement and source.stat().st_size in STOCK
+              and digest(source).hex() == STOCK[source.stat().st_size], 'expected pinned stock image')
     entries, epoch, fsid = inventory(source)
+    if replacement and not profile:
+        # Only bare synthetic fixtures have no profile or preoptimized code.
+        check(PROFILE not in entries and not any(p.endswith(('.odex', '.vdex', '.art')) for p in entries),
+              'replacement requires matching profile')
     with tempfile.TemporaryDirectory(dir=output.parent) as directory:
         tmp = Path(directory)
         files = extract(source, tmp / 'original', entries)
+        reviewed = {}
         if replacement:
-            check(replacement.is_file() and 0 < replacement.stat().st_size <= 128 << 20,
+            check(replacement.is_file() and not replacement.is_symlink()
+                  and 0 < replacement.stat().st_size <= 128 << 20,
                   'invalid replacement')
-            check(digest(files[TARGET]) != digest(replacement), 'identical services.jar')
-            files[TARGET] = replacement
-            entries[TARGET] = replace(entries[TARGET], size=replacement.stat().st_size)
+            updates = {TARGET: replacement}
+            if profile:
+                check(profile.is_file() and not profile.is_symlink()
+                      and 0 < profile.stat().st_size <= 1 << 20, 'invalid profile')
+                updates[PROFILE] = profile
+            reviewed = {p: digest(f) for p, f in updates.items()}
+            if profile:
+                check(validate_profile(files[TARGET], files[PROFILE]) == STOCK_CHECKSUM,
+                      'wrong stock DEX checksum')
+                check(validate_profile(replacement, profile) != STOCK_CHECKSUM,
+                      'unchanged DEX checksum')
+                for path, sha in verify_preopt(files).items():
+                    print('OMIT', sha, path)
+                    del entries[path], files[path]
+            for path, new in updates.items():
+                check(digest(files[path]) != reviewed[path], 'identical ' + path)
+                files[path] = new
+                entries[path] = replace(entries[path], size=new.stat().st_size)
+                print('REPLACE', reviewed[path].hex(), path)
         image = tmp / 'system.erofs'
         pack(image, entries, files, epoch, fsid)
         actual, new_epoch, new_id = inventory(image)
@@ -188,7 +292,8 @@ def rebuild(source, replacement, output):
             check(actual[path] == expected, 'metadata changed ' + path)
         rebuilt = extract(image, tmp / 'check', actual)
         for path, original in files.items():
-            check(digest(original) == digest(rebuilt[path]), 'content changed ' + path)
+            expected = reviewed[path] if path in reviewed else digest(original)
+            check(expected == digest(rebuilt[path]), 'content changed ' + path)
         os.link(image, output)
         print('PASS_HOST', len(entries), 'entries,', len(files), 'files,',
               sum(bool(e.link) for e in entries.values()), 'symlinks,',
@@ -203,5 +308,8 @@ if __name__ == '__main__':
     choice = parser.add_mutually_exclusive_group(required=True)
     choice.add_argument('--services', type=Path)
     choice.add_argument('--roundtrip', action='store_true')
+    parser.add_argument('--profile', type=Path)
     args = parser.parse_args()
-    rebuild(args.source, args.services, args.output)
+    if bool(args.services) != bool(args.profile):
+        parser.error('--services and --profile must be supplied together')
+    rebuild(args.source, args.services, args.output, args.profile)
