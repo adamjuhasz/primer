@@ -1,8 +1,8 @@
 # PrimerOS
 
-Primer runs as Home on a Rabbit R1 with Haretic. The [on-device reader](docs/R1_BOOK.md) asks DeepSeek for a story beat and FLUX 3 Image Klein for an illustration via OpenRouter. Each tap starts a new branch from the displayed page. The wheel replays saved pages offline. The current experiment has no image screening, object labeling or fixed ending.
+Primer runs as Home on a Rabbit R1 with Haretic. The [on-device reader](docs/R1_BOOK.md) uses one OpenRouter key for DeepSeek story pages, FLUX 3 Image Klein illustrations and Eleven v4 Turbo narration. Each seed picks Sarah, George or Lily and keeps that voice through the story. Each tap starts a new branch from the displayed page. The wheel replays saved pages offline. The current experiment has no image screening, object labeling or fixed ending.
 
-The [story and narration evaluation](docs/STORY_EVAL.md) compares editable prompts, rolling memories and read-aloud lines on the host. Run `make test-story-eval` for the offline tests. The experiment leaves the installed reader unchanged.
+The [story and narration evaluation](docs/STORY_EVAL.md) compares editable prompts, rolling memories and read-aloud lines on the host. Run `make test-story-eval` for the offline tests. The connected reader uses a version of the open-ended notes prompt. Running the evaluation itself leaves the installed reader unchanged.
 
 **Supervised engineering only.** Use connectedLab for app testing on the prebuilt Haretic nightly. Run `make build-stock-lab` to build and inspect that app family. The [custom system](docs/CONNECTED_OS.md) failed first boot on the R1. **Do not flash it.** See the [boot failure analysis](docs/INSTALL_VALIDATION.md). Custom firmware release and child-use gates remain blocked.
 

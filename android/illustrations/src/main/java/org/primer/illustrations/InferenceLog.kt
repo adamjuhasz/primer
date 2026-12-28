@@ -14,7 +14,7 @@ internal class InferenceLog(
 ) {
     companion object {
         private const val LIMIT = 24 * 1024
-        private val stages = listOf("plan", "retry", "draw", "inspect")
+        private val stages = listOf("plan", "retry", "draw", "inspect", "speak")
         private fun slot(dir: File, index: Int, part: String) = File(dir, "$index-inference-$part.json")
 
         // Only a definitive, logged rejection can authorize recovery of an old unfinished plan.
@@ -70,7 +70,12 @@ internal class InferenceLog(
         row.addProperty("model", model)
         val only = body["provider"]?.asJsonObject?.get("only")
         row.addProperty("route", only?.asJsonArray?.single()?.asString ?: model.substringAfter(':', "auto"))
-        if (part == "draw") {
+        if (part == "speak") {
+            val input = body["input"].asString
+            row.addProperty("prompt", input)
+            row.addProperty("voice", body["voice"].asString)
+            row.addProperty("estimatedMicrosUsd", speechMicros(input))
+        } else if (part == "draw") {
             row.addProperty("prompt", body["prompt"].asString)
             if (body.has("input_references")) row.addProperty("reference", "${index - 1}-page")
         } else {
@@ -134,8 +139,16 @@ internal class InferenceLog(
     }
 
     fun image(bytes: ByteArray) {
+        media(bytes, "image", "$index-raw")
+    }
+
+    fun speech(bytes: ByteArray) {
+        media(bytes, "audio", "mp3")
+    }
+
+    private fun media(bytes: ByteArray, kind: String, value: String) {
         row.add("result", JsonObject().apply {
-            addProperty("image", "$index-raw")
+            addProperty(kind, value)
             addProperty("bytes", bytes.size)
             addProperty("sha256Base64", Base64.getEncoder().encodeToString(
                 MessageDigest.getInstance("SHA-256").digest(bytes)))

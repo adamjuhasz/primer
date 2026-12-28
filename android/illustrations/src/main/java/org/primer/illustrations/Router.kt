@@ -44,10 +44,17 @@ internal fun timedRequest(path: String, body: ByteArray?, key: String?, mark: (S
     mark("start")
     require(path.startsWith('/'))
     val conn = URL("https://openrouter.ai/api/v1$path").openConnection() as HttpsURLConnection
-    val timer = deadlines.schedule({ conn.disconnect() }, if (body == null) 35 else 165, TimeUnit.SECONDS)
+    val speech = path == "/audio/speech"
+    val seconds = when {
+        speech -> 25L
+        body == null -> 35L
+        else -> 165L
+    }
+    val started = System.nanoTime()
+    val timer = deadlines.schedule({ conn.disconnect() }, seconds, TimeUnit.SECONDS)
     try {
         conn.connectTimeout = 10000
-        conn.readTimeout = if (body == null) 20_000 else 150_000
+        conn.readTimeout = if (body == null || speech) 20_000 else 150_000
         conn.useCaches = false
         conn.instanceFollowRedirects = false
         if (body != null) {
@@ -56,10 +63,12 @@ internal fun timedRequest(path: String, body: ByteArray?, key: String?, mark: (S
             conn.setFixedLengthStreamingMode(body.size)
             conn.setRequestProperty("Authorization", "Bearer ${requireNotNull(key)}")
             conn.setRequestProperty("Content-Type", "application/json")
+            if (speech) conn.setRequestProperty("Accept", "audio/mpeg")
             conn.outputStream.use { it.write(body) }
             mark("sent")
         }
         val limit = when {
+            speech -> MAX_SPEECH
             path == "/chat/completions" -> 64 * 1024
             body == null -> 1024 * 1024
             else -> MAX_BODY
@@ -68,7 +77,17 @@ internal fun timedRequest(path: String, body: ByteArray?, key: String?, mark: (S
         mark("headers")
         if (status != 200) throw CatalogUnavailable(status)
         require(conn.contentLengthLong <= limit)
-        return conn.inputStream.use { bounded(it, limit) }.also { mark("body") }
+        if (speech) {
+            val mime = conn.contentType?.substringBefore(';')?.trim()?.lowercase()
+            require(mime in setOf("audio/mpeg", "audio/mp3", "application/octet-stream"))
+        }
+        return conn.inputStream.use { bounded(it, limit) }.also {
+            if (speech) {
+                require(conn.contentLengthLong < 0 || conn.contentLengthLong == it.size.toLong())
+                require(System.nanoTime() - started < TimeUnit.SECONDS.toNanos(seconds))
+            }
+            mark("body")
+        }
     } finally {
         timer.cancel(false)
         conn.disconnect()

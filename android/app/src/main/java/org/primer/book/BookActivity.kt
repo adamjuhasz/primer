@@ -83,6 +83,8 @@ internal interface ReaderLibrary {
 /** Optional extension. Offline editions continue to use the original reducer unchanged. */
 internal interface GrowingStory : PageSource {
     fun createSound(): GenerationSound?
+    fun createNarration(): PageNarration? = null
+    fun hasIllustration(page: Int): Boolean = false
     fun markFrame(page: Int, stage: String): Boolean
     fun neighbor(page: Int, forward: Boolean): Int?
     fun requestNext(from: Int, done: (Boolean) -> Unit): Boolean
@@ -90,6 +92,15 @@ internal interface GrowingStory : PageSource {
 
 class BookActivity : Activity() {
     private var exiting = false
+    private val narration = NarrationSession()
+    private var resetSession = -1L
+    private var interruptions = 0L
+
+    internal fun interruptNarration() {
+        interruptions++
+        resetSession = -1L
+        narration.stop()
+    }
 
     internal fun exitToLauncher() {
         val library = application as? ReaderLibrary ?: return
@@ -114,12 +125,15 @@ class BookActivity : Activity() {
         reader.visible && reader.ready && reader.mode == Mode.PAGE && !isDestroyed && !isFinishing
 
     internal fun beginStoryReset() {
+        narration.stop()
+        resetSession = activeSince
         turn++
         waiting = true
         surface.setWaiting(true)
     }
 
     internal fun cancelStoryReset(session: Long) {
+        resetSession = -1L
         if (isDestroyed || isFinishing) return
         waiting = false
         surface.setWaiting(false)
@@ -134,6 +148,10 @@ class BookActivity : Activity() {
         cancelDecode()
         cache.clear()
         book = null
+        narration.stop()
+        narration.bind(null)
+        if (activeSince >= 0 && activeSince == resetSession && !surface.sliderVisible) narration.visit()
+        resetSession = -1L
         inputAt = 0L
         openWhenUnlocked()
     }
@@ -163,17 +181,22 @@ class BookActivity : Activity() {
         nextTapAt = now + 2000L
         val page = reader.index
         val token = ++turn
+        val session = interruptions
         waiting = true
         if (source.requestNext(page) { success ->
             if (!isDestroyed && book === source) {
                 waiting = false
                 val active = token == turn && reader.visible && canRead && reader.index == page && hasWindowFocus()
-                if (active && success) act(Event.WheelNext)
+                if (active && success) {
+                    act(Event.WheelNext)
+                    if (interruptions != session) narration.stop()
+                }
                 // On a successful turn PageView.show ends the effects once the bitmap is ready.
                 if (!active || !success || reader.index == page) surface.setWaiting(false)
                 if (active && !success) surface.showPaused()
             }
         }) {
+            narration.stop()
             surface.setWaiting(true)
         } else waiting = false
     }
@@ -213,6 +236,7 @@ class BookActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.setDecorFitsSystemWindows(false)
         surface = PageView(this, application is ReaderLibrary && savedInstanceState == null)
+        if (application is ReaderLibrary && savedInstanceState == null) narration.visit()
         setContentView(surface)
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {}
@@ -227,8 +251,12 @@ class BookActivity : Activity() {
         openWhenUnlocked()
     }
 
-    internal fun refreshPictures() {
+    internal fun refreshPictures(narrate: Boolean = true) {
         if (isDestroyed || book == null) return
+        // Only initial provisioning replaces a placeholder in place. A racing
+        // cold open may have already decoded and presented the real page.
+        if (reader.index in cache) return
+        if (narrate && activeSince >= 0 && !surface.sliderVisible) narration.visit() else narration.stop()
         cancelDecode()
         cache.clear()
         book?.let { reader = reader.copy(count = it.pageCount) }
@@ -252,6 +280,7 @@ class BookActivity : Activity() {
                 position = pointer
                 book = loaded
                 if (loaded is GrowingStory && surface.sound == null) surface.sound = loaded.createSound()
+                narration.bind((loaded as? GrowingStory)?.createNarration())
                 val growing = loaded is GrowingStory
                 val count = loaded?.pageCount ?: 0
                 val index = if (growing) start.coerceAtMost(maxOf(0, count - 1)) else start
@@ -272,7 +301,10 @@ class BookActivity : Activity() {
         if (hasFocus) window.insetsController?.apply {
             systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsets.Type.systemBars())
-        } else surface.cancel()
+        } else {
+            interruptNarration()
+            surface.cancel()
+        }
         if (hasFocus && Edition.requiresLock && reader.visible) enterPolicy()
     }
 
@@ -288,6 +320,7 @@ class BookActivity : Activity() {
         val attempt = ++policyAttempt
         Edition.enter(this) { verified ->
             if (attempt == policyAttempt && reader.visible && !isDestroyed) {
+                if (canRead && !verified) interruptNarration()
                 canRead = verified
                 render()
             }
@@ -312,6 +345,7 @@ class BookActivity : Activity() {
     }
 
     override fun onDestroy() {
+        narration.bind(null)
         surface.sound?.release()
         surface.sound = null
         if (waitingForUnlock) unregisterReceiver(unlocked)
@@ -356,6 +390,7 @@ class BookActivity : Activity() {
         reader = reader.reduce(Event.ClockAdvance(now - lastClock)).reduce(navigation)
         lastClock = now
         if (reader.index != before) {
+            if (source != null && !waiting && hasWindowFocus() && !surface.sliderVisible) narration.visit() else narration.stop()
             turn++
             inputAt = SystemClock.elapsedRealtimeNanos()
             Edition.trace("accepted ns=$inputAt page=${reader.index}")
@@ -391,17 +426,20 @@ class BookActivity : Activity() {
                 if (ticket != generation) break
                 val start = SystemClock.elapsedRealtimeNanos()
                 if (page == index) (current as? GrowingStory)?.markFrame(page, "decode")
+                // Slot zero can be a placeholder until provisioning finishes.
+                val placeholder = current is GrowingStory && !current.hasIllustration(page)
                 val result = try { section("Primer.decode") { bitmap(current.page(page)) } }
                     catch (e: Exception) { Edition.fault(e); null }
                 Edition.trace("decode page=$page queued=$enqueued start=$start end=${SystemClock.elapsedRealtimeNanos()}")
                 main.postAtTime({
                     if (ticket != generation || isDestroyed) return@postAtTime
                     if (result != null) {
-                        cache[page] = result
-                        if (page == index) present(index, result)
+                        if (!placeholder) cache[page] = result
+                        if (page == index) present(index, result, placeholder)
                     } else if (page == index) {
                         cancelDecode()
                         cache.clear()
+                        narration.stop()
                         reader = reader.reduce(Event.DecodeFailed(index))
                         surface.show(null, Mode.FALLBACK)
                     }
@@ -410,7 +448,7 @@ class BookActivity : Activity() {
         }
     }
 
-    private fun present(index: Int, image: Bitmap) {
+    private fun present(index: Int, image: Bitmap, placeholder: Boolean = false) {
         reader = reader.reduce(Event.DecodeSucceeded(index))
         val source = book as? GrowingStory
         if (source?.markFrame(index, "present") == true && surface.isHardwareAccelerated) {
@@ -419,6 +457,7 @@ class BookActivity : Activity() {
                 if (generation == ticket && reader.index == index) source.markFrame(index, "commit")
             }
         }
+        if (source != null && !placeholder) narration.present(index)
         surface.show(image, Mode.PAGE)
     }
 
@@ -429,6 +468,7 @@ class BookActivity : Activity() {
             Storage.save(position, checkNotNull(book), reader.index)
         }
         if (reader.mode == Mode.PAGE) (book as? GrowingStory)?.markFrame(reader.index, "drawn")
+        if (activeReader() && !surface.sliderVisible) narration.drawn(reader.index)
         lastDrawNanos = SystemClock.elapsedRealtimeNanos()
         draws++
         Edition.trace("draw mode=${reader.mode} page=${reader.index} count=${reader.count} bytes=$cachedBytes queue=$queued ns=$lastDrawNanos input=$inputAt")

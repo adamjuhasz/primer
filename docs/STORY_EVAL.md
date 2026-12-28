@@ -1,6 +1,6 @@
 # An improvised book that can last for days
 
-Host experiment · 2026-12-28 UTC · English, age three · Generated evaluation material only. The installed R1 still uses its existing scene writer. No device, image generation or speech synthesis is part of this test.
+Host experiment · 2026-12-28 UTC · English, age three · Generated evaluation material only. The original host test ran without a device, image generation or speech synthesis. The [connected reader](R1_BOOK.md#narration) now uses the notes approach with Eleven v4 Turbo.
 
 Read [Maple and the wooden spoon](STORY_SAMPLE.md) for all 24 consecutive pages of one run and its saved notes after each visit.
 
@@ -126,7 +126,7 @@ Adding this control brought the full 24-page round to 48 decisions. Lap won 19, 
 
 The authenticated OpenRouter [account-filtered model list](https://openrouter.ai/docs/api/api-reference/models/list-models-filtered-by-user-provider-preferences-privacy-settings-and-guardrails) returned HTTP 200 with the same key used for the writer. It listed the dated DeepSeek model, FLUX 3 Image Klein, Eleven v4, v4 Turbo and v3. Availability and billing can change. No speech, image or physical R1 request was made by this experiment.
 
-Use one `POST /api/v1/audio/speech` for the two lines in a single narrator's voice. Start with `elevenlabs/eleven-v4` and audition `sarah`, `george` and `lily` before picking a voice. Consider v4 Turbo if audio often lags the picture. The [speech catalog](https://openrouter.ai/api/v1/audio/speech/models) lists 21 premade voices, MP3 and PCM, audio or event streaming, and word or character timing. [OpenRouter's ElevenLabs guide](https://openrouter.ai/blog/announcements/elevenlabs-on-openrouter/) documents expressive tags and OpenRouter-funded premade voices. Both v4 variants reject a non-default numeric speed, so use phrasing and tags. Private or cloned voices require linking an ElevenLabs key. Natural delivery and correct interpretation of particular cues still need listening tests.
+Use one `POST /api/v1/audio/speech` for the two lines in a single narrator's voice. After the audition below, the owner selected `elevenlabs/eleven-v4-turbo` with a random choice of `sarah`, `george` and `lily` for each seed. The [speech catalog](https://openrouter.ai/api/v1/audio/speech/models) lists 21 premade voices, MP3 and PCM, audio or event streaming, and word or character timing. [OpenRouter's ElevenLabs guide](https://openrouter.ai/blog/announcements/elevenlabs-on-openrouter/) documents expressive tags and OpenRouter-funded premade voices. Both v4 variants reject a non-default numeric speed, so use phrasing and tags. Private or cloned voices require linking an ElevenLabs key. Natural delivery and correct interpretation of particular cues still need listening tests.
 
 The optional `--read pocket --sparing` preview passes only the first whisper, excited or sleepy cue per page. It preserves every spoken word. For flow this would send 47 tags in place of 184, leaving 49 of 96 pages untagged. Its mean input is 96.39 Unicode characters including tags. At the observed [OpenRouter rates](https://openrouter.ai/api/v1/models?output_modalities=speech), that is about $0.0077 per page for v4 or $0.0039 for v4 Turbo, excluding retries. These are estimates. No audio was synthesized and no voice quality or latency was measured.
 

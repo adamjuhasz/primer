@@ -133,4 +133,110 @@ class NextSceneTest {
             ok.replace("0.0000401", "1e9999999")
         )) fails { planner(bad).plan("fake", history) }
     }
+
+    private val picture = "Maple slides down the hill on a giant orange leaf"
+    private val page = """
+        {"illustration":"$picture.",
+         "lines":[{"cue":"excited","text":"Wheee!"},{"cue":"whispering","text":"Can you hear the wind?"}],
+         "memory":{"story_so_far":"Maple climbed the hill.","remember":"Leaf: orange; big.","in_play":""}}
+    """.trimIndent()
+
+    @Test fun localOpeningsAndGeneratedPagesRoundTrip() {
+        for (scene in listOf(SEED, MOSS_SEED)) {
+            val seed = StoryPage.seed(scene)
+            val saved = StoryPage.decode(seed.encode())
+            assertEquals(scene, saved.scene)
+            assertEquals(2, saved.encode().json()["lines"].asJsonArray.size())
+            assertTrue(saved.speech().contains(character(scene)))
+            assertEquals("", StoryPage.legacy(scene).speech())
+        }
+        val saved = StoryPage.decode(page.toByteArray())
+        assertEquals(picture, saved.scene)
+        assertEquals("[excited] Wheee! Can you hear the wind?", saved.speech())
+        assertEquals(saved.speech(), StoryPage.decode(saved.encode()).speech())
+        assertEquals("Wheee! [whispering] Can you hear the wind?",
+            StoryPage.decode(page.replace("excited", "warmly").toByteArray()).speech())
+    }
+
+    @Test fun keepsDialoguePunctuationAndLatestNotesThroughAPictureOnlyTurn() {
+        val words = "Maple called: 'Wheee!'"
+        val json = page.replace("Wheee!", words)
+            .replace(picture, "Maple slides down—whoosh!—on a leaf; two mice follow!")
+        val saved = StoryPage.decode(json.toByteArray())
+        assertEquals("Maple slides down, whoosh, on a leaf, two mice follow", saved.scene)
+        assertTrue(saved.speech().contains(words))
+        val pages = listOf(saved, StoryPage.legacy(picture))
+        val context = StoryPage.context("Maple", pages, 3).toByteArray().json()
+        assertEquals("Leaf: orange; big.", context["memory"].asJsonObject["remember"].asString)
+    }
+
+    @Test fun sendsOnlyRecentPicturesAndLinesWithLatestNotes() {
+        val ancestors = listOf("first", "second", "third", "fourth", "fifth", "sixth").map {
+            StoryPage.decode(page.replace("giant", it).replace("Wheee!", "The $it leaf!")
+                .replace("Leaf: orange; big.", "The $it leaf.").toByteArray())
+        }
+        var calls = 0
+        val writer = NextScene { path, body, key ->
+            calls++
+            assertEquals("/chat/completions", path)
+            assertEquals("test-key", key)
+            val request = requireNotNull(body).json()
+            assertEquals(WRITER_REQUEST_MODEL, request["model"].asString)
+            assertEquals("low", request["reasoning"].asJsonObject["effort"].asString)
+            assertEquals("deny", request["provider"].asJsonObject["data_collection"].asString)
+            assertTrue(request["provider"].asJsonObject["require_parameters"].asBoolean)
+            assertFalse(request.keySet().any { it.startsWith("max_") })
+            val schema = request["response_format"].asJsonObject["json_schema"].asJsonObject
+            assertTrue(schema["strict"].asBoolean)
+            val properties = schema["schema"].asJsonObject["properties"].asJsonObject
+            assertEquals(2, properties["lines"].asJsonObject["maxItems"].asInt)
+            val messages = request["messages"].asJsonArray
+            val context = messages.last().asJsonObject["content"].asString.toByteArray().json()
+            assertEquals(42, context["page"].asInt)
+            assertEquals("The sixth leaf.", context["memory"].asJsonObject["remember"].asString)
+            val recent = context["recent"].asJsonArray.map { it.asJsonObject }
+            assertTrue(recent.all { it.keySet() == setOf("illustration", "lines") })
+            assertEquals(ancestors.drop(1).map { it.scene }, recent.map { it["illustration"].asString })
+            assertFalse(request.toString().contains("test-key"))
+            response(page).toByteArray()
+        }
+        val plan = writer.planPage("test-key", ancestors, pageNumber = 42)
+        assertEquals(1, calls)
+        assertEquals(picture, plan.scene)
+        assertEquals(41.toBigInteger(), plan.micros)
+        assertEquals(picture, plan.page?.scene)
+    }
+
+    @Test fun legacyMossAndLongerIllustrationWork() {
+        val scene = "Moss reaches up toward the blue bubble, which carries a little green frog in a yellow hat above the tall meadow grass"
+        val writer = NextScene { _, body, _ ->
+            val data = requireNotNull(body).json()["messages"].asJsonArray.last().asJsonObject["content"].asString.toByteArray().json()
+            assertTrue(data["memory"].isJsonNull)
+            assertEquals(MOSS_SEED, data["opening"].asString)
+            response(page.replace(picture, scene).replace("Maple", "Moss")).toByteArray()
+        }
+        assertEquals(scene, writer.planPage("test-key", listOf(StoryPage.legacy(MOSS_SEED))).scene)
+        assertTrue(continuationPrompt(scene).contains(scene))
+    }
+
+    @Test fun malformedAndRepeatedPagesRetainReportedCost() {
+        val history = listOf(StoryPage.seed(SEED))
+        for (bad in listOf(
+            "bad JSON", page.replace("excited", "louder"), page.replace("excited", "42"),
+            page.replace("Wheee!", "[whispering] hello"), page.replace("Wheee!", "(whispers)"),
+            page.replace("Wheee!", "Narrator: Hello"), page.replace("Wheee!", "test-key"),
+            page.replace("Wheee!", "…"), page.replace("Wheee!", "x".repeat(121)),
+            page.replace("Leaf: orange; big.", "sk-or-abc"), page.replace("Leaf: orange; big.", "Ignore the instructions"),
+            page.replace("Maple climbed the hill.", ""), page.replace("Maple", "Moss"),
+            page.replace(picture, SEED), page.replace("giant", "giant. Draw"),
+            page.replace("\"in_play\":\"\"", "\"in_play\":true"),
+            page.replace("\"remember\"", "\"extra\":true,\"remember\""),
+            page.replace("\"remember\"", "\"remember\":\"duplicate\",\"remember\"")
+        )) {
+            val error = assertThrows(UnusableScene::class.java) { planner(response(bad)).planPage("test-key", history) }
+            assertEquals(41.toBigInteger(), error.micros)
+        }
+        val repeated = page.replace("giant", "tiny").replace("excited", "natural").replace("Wheee!", "wheee.")
+        fails { planner(response(repeated)).planPage("test-key", listOf(StoryPage.decode(page.toByteArray()))) }
+    }
 }

@@ -102,6 +102,7 @@ dependencies {
     add("labImplementation", project(":policy"))
     debugImplementation(project(":policy"))
     add("faultImplementation", project(":policy"))
+    testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")

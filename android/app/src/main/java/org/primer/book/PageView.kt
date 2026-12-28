@@ -103,6 +103,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     }
 
     fun interruptEffects() {
+        host.interruptNarration()
         dismissSlider()
         finishOpening()
         sound?.stop()
@@ -142,6 +143,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
         val obscured = event.flags and (MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0
         if (slider != null && visiblePage()) {
             if (slider.touch(event, obscured, host::exitToLauncher)) {
+                host.interruptNarration()
                 pointer.cancel()
                 return true
             }

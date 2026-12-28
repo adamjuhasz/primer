@@ -92,7 +92,7 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
     private val vault by lazy { Vault(noBackupFilesDir) }
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-    private var reader: BookActivity? = null
+    @Volatile private var reader: BookActivity? = null
     private val running = AtomicBoolean()
     @Volatile private var state = "offline"
 
@@ -101,6 +101,8 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         val archive = cache
         return object : GrowingStory {
             override fun createSound() = FireflySound.create(this@ConnectedApplication)
+            override fun createNarration() = StoryNarrator(archive::narration)
+            override fun hasIllustration(page: Int) = page in 0 until archive.count
             override val packId = archive.folder
             override val revision = 1
             override val pageCount get() = maxOf(1, archive.count)
@@ -156,7 +158,12 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
 
     // Only the privileged setup command can start the initial run.
     fun generate() {
-        check(vault.saved() && cache.count == 0 && submit(0, -1) { if (it) reader?.refreshPictures() })
+        val captured = reader
+        val session = captured?.activeSince
+        check(vault.saved() && cache.count == 0 && submit(0, -1) { success ->
+            if (success) reader?.refreshPictures(narrate = reader === captured && captured != null &&
+                captured.activeSince >= 0 && captured.activeSince == session)
+        })
     }
 
     private fun submit(page: Int, from: Int, done: (Boolean) -> Unit): Boolean {

@@ -6,7 +6,7 @@ import java.math.BigInteger
 
 internal class UnusableScene(val micros: BigInteger?) : Exception()
 
-internal data class ScenePlan(val scene: String, val micros: BigInteger?)
+internal data class ScenePlan(val scene: String, val micros: BigInteger?, val page: StoryPage? = null)
 
 /** A single short visual beat. No chat history, tap coordinates or user-authored prompts. */
 class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArray = ::request) {
@@ -42,7 +42,13 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
         private val forbidden = Regex("""(?i)\b(ignore|prompt|system|instructions?|commands?|render|generate|assistant|write|text|letters?|brand|logo|photo|people|human|blood|weapon|scary|violence|nude|naked|kill|gun|knife|dead)\b""")
         private fun validCaption(scene: String) = scene.length <= 180 && Regex("""\b(Maple|Moss)\b""").containsMatchIn(scene) && caption.matches(scene) &&
             !scene.endsWith(',') && !forbidden.containsMatchIn(scene)
-        internal fun isGenerated(scene: String) = scene in scenes || validCaption(scene)
+        // Longer still descriptions from the structured writer also travel through the
+        // existing scene file and FLUX prompt. Keep a single bounded English clause.
+        private val picture = Regex("""[A-Za-z][A-Za-z'-]*,?(?: [A-Za-z][A-Za-z'-]*,?){3,43}""")
+        internal fun isPicture(scene: String) = scene.length <= 240 && !scene.endsWith(',') &&
+            picture.matches(scene) && Regex("""\b(Maple|Moss)\b""").containsMatchIn(scene) &&
+            !forbidden.containsMatchIn(scene)
+        internal fun isGenerated(scene: String) = scene in scenes || validCaption(scene) || isPicture(scene)
 
         private const val instructions =
             "Maple is a gentle honey brown bear cub with round ears, a red scarf and a cream muzzle. " +
@@ -69,16 +75,55 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
         val recent = previous.takeLast(HISTORY_SIZE)
         val guidance = if (retry) "$brief Give a fresh, complete scene in one short line. " +
             "Start with $hero. Do not repeat a recent scene or explain your answer." else brief
+        return requestScene(key, log, guidance, recent.joinToString("\n")) { content, cost ->
+            val scene = content.trim().removeSuffix(".").replace('’', '\'')
+            log?.checking("caption")
+            if (!validCaption(scene) || character(scene) != hero) throw UnusableScene(cost)
+            log?.checking("repeat")
+            if (previous.any { it.equals(scene, ignoreCase = true) }) throw UnusableScene(cost)
+            ScenePlan(scene, cost)
+        }
+    }
+
+    internal fun planPage(key: String, previous: List<StoryPage>, log: InferenceLog? = null,
+                          retry: Boolean = false, pageNumber: Int = previous.size + 1): ScenePlan {
+        require(previous.isNotEmpty() && key.isNotBlank())
+        val hero = character(previous.last().scene)
+        require(previous.all { character(it.scene) == hero } && pageNumber > previous.size)
+        val recent = previous.takeLast(HISTORY_SIZE)
+        val data = StoryPage.context(hero, recent, pageNumber)
+        val guidance = StoryPage.instructions + if (retry)
+            " Give a fresh, complete JSON page. Do not repeat a recent picture." else ""
+        return requestScene(key, log, guidance, data, StoryPage.format()) { content, cost ->
+            log?.checking("page")
+            val page = try {
+                val decoded = StoryPage.decode(content.toByteArray())
+                require(decoded.scene != SEED && character(decoded.scene) == hero)
+                require(!decoded.encode().decodeToString().contains(key))
+                decoded
+            } catch (_: Exception) {
+                throw UnusableScene(cost)
+            }
+            log?.checking("repeat")
+            if (recent.any { page.repeats(it) }) throw UnusableScene(cost)
+            ScenePlan(page.scene, cost, page)
+        }
+    }
+
+    private fun requestScene(key: String, log: InferenceLog?, guidance: String, data: String,
+                             format: JsonObject? = null, parse: (String, BigInteger?) -> ScenePlan): ScenePlan {
         val payload = JsonObject().apply {
             addProperty("model", WRITER_REQUEST_MODEL)
             addProperty("temperature", 0.9)
+            if (format != null) add("response_format", format)
             add("reasoning", JsonObject().apply { addProperty("effort", "low"); addProperty("exclude", true) })
             add("provider", JsonObject().apply {
                 addProperty("data_collection", "deny")
+                if (format != null) addProperty("require_parameters", true)
             })
             add("messages", JsonArray().apply {
                 add(JsonObject().apply { addProperty("role", "system"); addProperty("content", guidance) })
-                add(JsonObject().apply { addProperty("role", "user"); addProperty("content", recent.joinToString("\n")) })
+                add(JsonObject().apply { addProperty("role", "user"); addProperty("content", data) })
             })
         }
         val result = infer(transport, "/chat/completions", payload, key, log)
@@ -99,11 +144,6 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
         val text = msg["content"]
         if (text == null || text.isJsonNull) throw UnusableScene(cost)
         require(text.isJsonPrimitive && text.asJsonPrimitive.isString)
-        val scene = text.asString.trim().removeSuffix(".").replace('’', '\'')
-        log?.checking("caption")
-        if (!validCaption(scene) || character(scene) != hero) throw UnusableScene(cost)
-        log?.checking("repeat")
-        if (previous.any { it.equals(scene, ignoreCase = true) }) throw UnusableScene(cost)
-        return ScenePlan(scene, cost)
+        return parse(text.asString, cost)
     }
 }

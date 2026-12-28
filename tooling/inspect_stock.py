@@ -123,7 +123,8 @@ def inspect(apk, fault=False, connected=False):
             require(b"AdultActivity" not in data and b"org.primer.book.ILLUSTRATE" not in data,
                     "Unexpected editor")
             if not connected:
-                require(b"org.primer.book.setup" not in data and b"openrouter.ai" not in data,
+                require(b"org.primer.book.setup" not in data and b"openrouter.ai" not in data
+                        and b"elevenlabs/eleven-v4-turbo" not in data,
                         "Connected code in offline build")
             if not fault:
                 require(not any(marker in data for marker in markers), f"Fault injection in {name}")
@@ -147,7 +148,8 @@ def inspect(apk, fault=False, connected=False):
                     "Unexpected review, pricing lookup or test transport")
             # Each short ASCII DEX string has a one-byte length and a NUL terminator.
             for literal in (b"https://openrouter.ai/api/v1", b"black-forest-labs/flux-3-image-klein",
-                            b"deepseek/deepseek-v4.1-flash-1214"):
+                            b"deepseek/deepseek-v4.1-flash-1214", b"elevenlabs/eleven-v4-turbo",
+                            b"/audio/speech", b"sarah", b"george", b"lily"):
                 require(bytes([len(literal)]) + literal + b"\0" in dex,
                         f"Missing connected literal {literal.decode()}")
     return cert[0]

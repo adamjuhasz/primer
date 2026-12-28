@@ -7,15 +7,17 @@ import java.security.MessageDigest
 import java.util.Base64
 
 /** One supervised run. Slot numbers are permanent, including after a crash or an app update. */
-class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
+class MapleBook internal constructor(parent: File, private val convert: (ByteArray) -> ByteArray,
                 private val router: Router = Router(),
-                private val writer: NextScene = NextScene(), val storyId: Int = 0) {
+                private val writer: NextScene = NextScene(), val storyId: Int = 0,
+                private val speech: StorySpeech? = null) {
     companion object {
         fun measured(parent: File, storyId: Int, convert: (ByteArray) -> ByteArray, mark: (String) -> Unit): MapleBook {
             val transport = { path: String, body: ByteArray?, key: String? ->
                 timedRequest(path, body, key, mark)
             }
-            return MapleBook(parent, convert, Router(transport), NextScene(transport), storyId)
+            return MapleBook(parent, convert, Router(transport), NextScene(transport), storyId,
+                StorySpeech(File(parent, storyFolder(storyId)), storyId))
         }
     }
 
@@ -35,6 +37,9 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
     // Index only small metadata. Verify each JPEG on the decode worker as it is read.
     // Permanent archive slots can be far apart on the current path.
     private class Index(val pages: List<Page>) {
+        val depths = IntArray(pages.size).also { depths ->
+            for (i in 1 until pages.size) depths[i] = depths[pages[i].parent] + 1
+        }
         val children = IntArray(pages.size) { -1 }.also { next ->
             for (i in 1 until pages.size) next[pages[i].parent] = i
         }
@@ -52,18 +57,42 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         return (if (forward) snapshot.children[slot] else page.parent).takeIf { it >= 0 }
     }
 
-    private fun history(parent: Int): List<String> {
+    private fun history(parent: Int): List<Int> {
         val snapshot = pages
-        val scenes = mutableListOf<String>()
+        val scenes = mutableListOf<Int>()
         var slot = parent
         while (slot >= 0 && scenes.size < NextScene.HISTORY_SIZE) {
-            scenes.add(snapshot[slot].scene)
+            scenes.add(slot)
             slot = snapshot[slot].parent
         }
         return scenes.asReversed()
     }
 
     val count get() = pages.size
+    fun narration(n: Int, done: (File?) -> Unit) {
+        if (n !in pages.indices || speech == null) done(null) else speech.load(n, done)
+    }
+
+    // Optional notes must never invalidate the earlier, image-only archive.
+    // Bind them to the same scene and parent as the picture, even on a branch.
+    private fun saveStory(n: Int, parent: Int, page: StoryPage) {
+        val bytes = page.encode()
+        require(bytes.size <= StoryPage.MAX_BYTES)
+        val proof = digest("notes|" + tag(n, parent, page.scene), bytes)
+        file(n, "story").writeSafely(proof.toByteArray() + bytes)
+    }
+
+    private fun story(n: Int, parent: Int, scene: String): StoryPage? = runCatching {
+        val bytes = file(n, "story").read(43 + StoryPage.MAX_BYTES)
+        val notes = bytes.copyOfRange(43, bytes.size)
+        require(bytes.decodeToString(0, 43) == digest("notes|" + tag(n, parent, scene), notes))
+        StoryPage.decode(notes).also { require(it.scene == scene) }
+    }.getOrNull()
+
+    private fun ancestor(n: Int): StoryPage {
+        val page = pages[n]
+        return story(n, page.parent, page.scene) ?: StoryPage.legacy(page.scene)
+    }
     fun page(n: Int): ByteArray {
         val saved = pages[n]
         val data = file(n, "page").read(Book.MAX_PAGE)
@@ -177,7 +206,8 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
 
     fun status(): String {
         val (spend, unknown, pending) = ledger()
-        return "pages=$count pending=$pending spendMicros=$spend unknownPrices=$unknown"
+        return "pages=$count pending=$pending spendMicros=$spend unknownPrices=$unknown" +
+            (speech?.status(count) ?: "")
     }
 
     private fun paid(n: Int, part: String, ready: () -> Boolean, call: (InferenceLog) -> BigInteger?) {
@@ -247,7 +277,10 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
             storage.syncDirectory()
         }
         if (!sceneFile.exists()) {
-            if (n == 0) sceneFile.writeSafely(seed.toByteArray())
+            if (n == 0) {
+                if (speech != null) saveStory(n, parent, StoryPage.seed(seed))
+                sceneFile.writeSafely(seed.toByteArray())
+            }
             else {
                 // The two independent journal slots cap paid text calls across process death.
                 for (part in listOf("plan", "retry")) {
@@ -255,8 +288,15 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
                     progress(if (part == "plan") "writing" else "retrying")
                     try {
                         paid(n, part, ready) { log ->
-                            val plan = writer.plan(key(), history(parent), log, retry = part == "retry")
+                            val slots = history(parent)
+                            val plan = if (speech == null) {
+                                writer.plan(key(), slots.map { pages[it].scene }, log, retry = part == "retry")
+                            } else {
+                                writer.planPage(key(), slots.map(::ancestor), log, retry = part == "retry",
+                                    pageNumber = index.depths[parent] + 2)
+                            }
                             log.checking("archive")
+                            plan.page?.let { saveStory(n, parent, it) }
                             sceneFile.writeSafely(plan.scene.toByteArray())
                             plan.micros
                         }
@@ -277,6 +317,15 @@ class MapleBook(parent: File, private val convert: (ByteArray) -> ByteArray,
         if (needsDraw) {
             progress("drawing")
             paid(n, "draw", ready) { log ->
+                // Launch speech once beside the paid image. Neither a speech failure
+                // nor waiting for its bytes can delay publication of this picture.
+                speech?.let { narrator ->
+                    try {
+                        story(n, parent, scene)?.let { narrator.start(n, it.speech(), key, ready) }
+                    } catch (_: Exception) {
+                        // A voice or storage failure leaves the picture readable.
+                    }
+                }
                 val receipt = router.draw(key(), scene, null, reference, log)
                 log.checking("archive")
                 raw.writeSafely(receipt.image)
