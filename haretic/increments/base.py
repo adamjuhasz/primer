@@ -1,0 +1,146 @@
+"""Offline Linux build of the R1 verification-only baseline. No device access.
+
+Use archived AOSP tools and a verified, extracted non-root Haretic nightly.
+Keep the original filesystem bytes, partition sizes, boot, DTBO and firmware.
+Require dm-verity with the feature set supported by the bundled kernel.
+Only the public AOSP test key is supported. This is a development image.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+VERSION = 'haretic-20261228-0300-primerbase'
+STOCK_VERSION = 'haretic-20261222-1654-nightly'
+STOCK = {
+    'super.img': '31d01658f2e0f27ef9b7073bb53fc4ba121119b170e6162c5aba4a52102687d5',
+    'boot.img': 'bd1fd1623fd92714a649e01199cba11b4b63795cba4e6aa2bc65ebb5b0da1dee',
+    'dtbo.img': 'de91deb66ca18aada0e3fd1ad3766cc7d3e96c578cd02c35e9d88bffa815be2e',
+    'vbmeta.img': '8b521d085e2abe62d31999a5159a0cf4b695c8597c4c08d4872a681ce4c23c1c',
+    'logo.bin': '78c104027fbcfab25da366cf8630585a46926f99d28198074ed4e1d8387a9ff5',
+    'lk.bin': '9cf223eb1829294f3f8b6e52fdfaec291a76072289ddba09a7cb8248d417ffb1',
+}
+# Byte extents and EROFS sizes for the single pinned super SHA-256 above.
+LAYOUT = {
+    'system': (1048576, 861786112, 844537856),
+    'system_ext': (861929472, 1337466880, 466546688),
+    'product': (1337982976, 2049466368, 698073088),
+    'vendor': (2049966080, 2240868352, 187236352),
+}
+SUPER_BYTES = 8792064000
+
+
+def check(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def sha(path):
+    with path.open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def run(*args):
+    subprocess.run(args, check=True, timeout=600)
+
+
+def copy_range(src, offset, dest, size):
+    with src.open('rb') as inp, dest.open('xb') as out:
+        inp.seek(offset)
+        while size:
+            data = inp.read(min(4 << 20, size))
+            check(data, 'short read')
+            out.write(data)
+            size -= len(data)
+
+
+def prepare(stock, tools, output):
+    check(os.getuid() != 0, 'use a dedicated unprivileged account')
+    for file, expected in STOCK.items():
+        check(sha(stock / file) == expected, 'wrong input ' + file)
+    avb = tools / 'external/avb/avbtool.py'
+    key = avb.parent / 'test/data/testkey_rsa4096.pem'
+    binaries = tools / 'out/host/linux-x86/bin'
+    check(sha(avb) == 'aa080bb3dd613cbbcaea410a8cff62225811fc79a4af05613a63ec3acec7ab92',
+          'unexpected AVB tool')
+    check(sha(key) == '6a224754880a57ab9cbd308267cd157d94cf05a1c8cb851aec4090e045d24121',
+          'unexpected development key')
+    tool = [sys.executable, '-I', avb]
+    output.mkdir(mode=0o700)
+    source = output / 'source'
+    images = output / 'images'
+    source.mkdir()
+    images.mkdir()
+    for filename in ('boot.img', 'dtbo.img', 'vbmeta.img'):
+        shutil.copyfile(stock / filename, source / filename)
+    raw = source / 'raw'
+    run(binaries / 'simg2img', stock / 'super.img', raw)
+    check(raw.stat().st_size == SUPER_BYTES, 'wrong geometry')
+    for part, (start, end, _) in LAYOUT.items():
+        copy_range(raw, start, source / (part + '.img'), end - start)
+    run(*tool, 'verify_image', '--image', source / 'vbmeta.img', '--key', key)
+    for filename in ('boot.img', 'dtbo.img', 'lk.bin', 'logo.bin'):
+        shutil.copyfile(stock / filename, images / filename)
+
+    # Rebuild the signed descriptor set from the authenticated upstream inputs.
+    # The DTBO footer is older than Haretic's outer descriptor. Preserve the
+    # entire shipped image, using the outer descriptor's salt and fingerprint.
+    details = subprocess.check_output([*tool, 'info_image', '--image', source / 'vbmeta.img'], text=True)
+    salts = dict(re.findall(r'Partition Name: +([a-z_]+)\n +Salt: +([0-9a-f]+)', details))
+    props = dict(re.findall(r"Prop: ([\w.]+) -> '([^']+)'", details))
+    check(set(salts) == {*LAYOUT, 'boot', 'dtbo'} and props['com.haretic.version'] == STOCK_VERSION,
+          'wrong stock descriptor set')
+    dtbo = output / 'dtbo-payload'
+    descriptor = output / 'dtbo.vbmeta'
+    copy_range(stock / 'dtbo.img', 0, dtbo, 44528)
+    run(*tool, 'add_hash_footer', '--image', dtbo, '--partition_name', 'dtbo',
+        '--hash_algorithm', 'sha256', '--salt', salts['dtbo'], '--partition_size', '8388608',
+        '--do_not_append_vbmeta_image', '--output_vbmeta_image', descriptor,
+        '--prop', 'com.android.build.dtbo.fingerprint:' + props['com.android.build.dtbo.fingerprint'])
+    for part, (start, end, size) in LAYOUT.items():
+        image = images / (part + '.img')
+        copy_range(source / image.name, 0, image, size)
+        args = []
+        for name, value in props.items():
+            if name.startswith('com.android.build.' + part + '.'):
+                args.extend(['--prop', name + ':' + value])
+        check(len(args) == 6, 'missing Android properties')
+        run(*tool, 'add_hashtree_footer', '--image', image, '--partition_name', part,
+            '--partition_size', str(end - start), '--hash_algorithm', 'sha1', '--salt', salts[part],
+            '--do_not_generate_fec', *args)
+        check(image.stat().st_size == end - start, 'logical partition size changed')
+        run(binaries / 'fsck.erofs', '--extract', image)
+    args = []
+    for item in (images / 'boot.img', *(images / (p + '.img') for p in LAYOUT), descriptor):
+        args.extend(['--include_descriptors_from_image', item])
+    vbmeta = images / 'vbmeta.img'
+    run(*tool, 'make_vbmeta_image', '--output', vbmeta, '--algorithm', 'SHA256_RSA4096',
+        '--key', key, '--padding_size', '65536', '--prop', 'com.haretic.version:' + VERSION,
+        '--prop', 'com.haretic.style:haretic', '--prop', 'com.haretic.gapps:false', *args)
+    run(*tool, 'verify_image', '--image', vbmeta, '--key', key)
+    run(*tool, 'calculate_vbmeta_digest', '--hash_algorithm', 'sha256', '--image', vbmeta)
+    args = ['--metadata-size', '65536', '--super-name', 'super', '--metadata-slots', '3',
+            '--device', f'super:{SUPER_BYTES}']
+    for slot in 'ab':
+        args.extend(['--group', f'r1_dynamic_partitions_{slot}:4294967296'])
+    for name, (start, end, _) in LAYOUT.items():
+        args.extend(['--partition', f'{name}_a:readonly:{end-start}:r1_dynamic_partitions_a',
+                     '--image', f'{name}_a={images / (name + ".img")}',
+                     '--partition', f'{name}_b:readonly:0:r1_dynamic_partitions_b'])
+    run(binaries / 'lpmake', *args, '--sparse', '--output', images / 'super.img')
+    report = {file: sha(images / file) for file in STOCK}
+    (output / 'images.json').write_text(json.dumps(report, indent=2) + '\n')
+    print('Built', VERSION, 'for separate package validation')
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__)
+    for arg in ('stock', 'android', 'output'):
+        p.add_argument(arg, type=Path)
+    opts = p.parse_args()
+    prepare(opts.stock.resolve(), opts.android.resolve(), opts.output.resolve())

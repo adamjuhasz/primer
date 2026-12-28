@@ -21,7 +21,7 @@ The first fork patch (74787ed) changed the verified boot policy. It also dropped
 
 The shared compressed kernel SHA-256 is `d7c3b2b7c2503f0566fec888f72cf381c4a23719b03a25eac62306ec56268831`. Primer's FEC sizes in bytes are 5,382,144 for system, 860,160 for system_ext, 114,688 for product and 1,245,184 for vendor. [Android's pinned filesystem manager](https://github.com/LineageOS/android_system_fs_fs_mgr/blob/b1dd5c6ccee0aa3019020925204ed72942a822be/libfs_avb/avb_util.cpp#L73-L77) requests forward error correction when the size is positive. The ramdisk's libfs_mgr contains the request string. The kernel config lacks that capability and the kernel has no corresponding option string. The [R1 kernel source](https://github.com/haretic/android-kernel-mt6765-rabbitr1/blob/e42080cd962bd07dab4475663e35740c281505d6/drivers/md/dm-verity-fec.h#L104-L147) shows how a build without FEC rejects those options. [First-stage init](https://github.com/haretic/android_system_core/blob/122fddc5d205799cd46202f735eaaea692b7a100/init/first_stage_init.cpp#L551-L553) treats required mount failure as fatal.
 
-This is a concrete compatibility defect and the leading explanation for the loop. There is no captured first-failure console or persistent crash log to prove how far this unit got. The boot command line, ramdisk, platform, vendor and policy also changed. The splash alone does not identify the failure. The previous USB read error occurred in a different session before a write and remains unexplained.
+**Confirmed on the R1 after USB setup.** The recovered Android SYSTEM_LAST_KMSG contains the same system root digest, salt and 164,681 data blocks as 012447. At 2.255 s init reported successful AVB loading and requested nine feature arguments including the eight forward-error-correction arguments. The kernel rejected the number of feature arguments with EINVAL. Init failed to mount /system and issued InitFatalReboot at 2.258 s. The failure preceded the Android framework and the reader. The earlier USB read error occurred in a different session before a write and remains unexplained.
 
 ### Prevention
 
@@ -31,7 +31,7 @@ The Linux partition check and the two offline rehearsals now compare the exact k
 
 The same unmodified installer wrote the original Haretic nightly, verified the writes and requested restart at 02:41:57 UTC. One preloader connection followed. The same unit appeared as rabbit r1 after 104 seconds and then as haretic_r1 on USB transport 174. This is strong evidence against a persistent USB fault causing the earlier repeatable loop. Recovery was a clean install and erased the previous app and settings.
 
-The owner confirmed the Haretic home or setup screen. No further preloader reset appeared through 02:46:19 UTC. ADB listed the device but shell queries returned `error: closed`. Visual boot confirmed, system property and previous crash log unavailable. Leave stock installed.
+The owner confirmed the Haretic home or setup screen. No further preloader reset appeared through 02:46:19 UTC. ADB listed the device but shell queries returned `error: closed`. After the owner completed setup and authorized the Mac, transport 175 confirmed boot completion, the exact stock digest and the prior kernel error above. See the [incremental plan](../haretic/increments/README.md).
 
 ## Haretic clean-install comparison · 2026-12-28 UTC
 
