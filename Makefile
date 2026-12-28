@@ -4,6 +4,7 @@ help:
 	@echo 'Apple Silicon, JDK17, Node 24.11.1, Python 3.11+. make bootstrap APPROVE_SETUP=yes after SDK license approval.'
 	@echo 'doctor | fixtures (regenerates TEST signatures) | test-host | lint | build | battery-model | hardware-plan | evidence'
 	@echo 'fetch-haretic (small source inputs) | build-haretic (host components) | test-haretic (offline, no device)'
+	@echo 'check-upstream (public Git refs) | compare-haretic MANIFEST=resolved.xml | compose-haretic ANDROID_TREE=... [PATCH_DIR=...]'
 	@echo 'build-stock-lab (test-only stockLab, stockFault and connectedLab with fixed-prompt generation)'
 	@echo 'build-os | test-os | demo-os (virtual Linux ARM64, Apple Silicon, Go 1.26, Swift, pinned local Docker Desktop kernel)'
 	@echo 'emulator [HEADLESS=yes] | demo [PACK=...] | provision-kiosk | test-stress | test-home (API36 emulator-5596 or API37 emulator-5598 or emulator-5602 stockLab, first run PROVISION=yes) | test-home-escape | test-matrix | test-emulator | test-kiosk | test-boots | test-crashes | bench-emulator | stop'
@@ -11,3 +12,11 @@ help:
 	@echo 'provision-kiosk requires PROVISION=yes for device owner setup. No reset command.'
 doctor bootstrap fixtures fetch-haretic build-haretic test-haretic build-stock-lab build-os test-os demo-os test-host lint build emulator stop demo provision-kiosk test-stress test-home test-home-escape test-matrix test-emulator test-kiosk test-boots test-crashes bench-emulator battery-model hardware-plan evidence:
 	@bash tooling/task.sh $@
+
+.PHONY: check-upstream compare-haretic compose-haretic
+check-upstream:
+	@python3 haretic/check_upstream.py
+compare-haretic:
+	@python3 haretic/manifest_lock.py "$${MANIFEST:?Set MANIFEST to a repo manifest -r export}"
+compose-haretic:
+	@python3 haretic/compose.py "$${ANDROID_TREE:?Set ANDROID_TREE to a source checkout}" $${PATCH_DIR:+--output "$$PATCH_DIR"}

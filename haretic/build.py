@@ -158,7 +158,9 @@ def overlays(device, output):
 
 def package(output):
     files = {name: (HERE/name).read_bytes() for name in
-             ['sources.json','primer.xml','audit_image.py','preflight.py','README.md'] + sum(PATCHES.values(), [])}
+             ['sources.json','primer.xml','audit_image.py','preflight.py','README.md',
+              'resolved.lock','check_upstream.py','manifest_lock.py','compose.py','UPSTREAM.md',
+              'connected/reader.patch','hosts/maintenance.patch'] + sum(PATCHES.values(), [])}
     files['linux/prepare_release.sh'] = (HERE/'linux/prepare_release.sh').read_bytes()
     files['release-inputs.sha256'] = (HERE/'release-inputs.sha256').read_bytes()
     for item in sorted((HERE/'linux').glob('*.py')):

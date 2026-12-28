@@ -24,4 +24,5 @@
   <extend-project name="LineageOS/android_hardware_lineage_compat" path="hardware/lineage/compat" revision="f94b92825fe40b51ad03cc000abea3405ed148f4" upstream="refs/heads/lineage-24.0" />
   <project name="LineageOS/android_external_libdisplay-info-upstream" path="external/libdisplay-info-upstream" revision="dffa9dee319f956c94a2cb4a853f9d55ff84a560" upstream="refs/heads/lineage-24.0" />
   <project name="LineageOS/android_prebuilts_mesa-build-dep" path="prebuilts/mesa-build-dep" revision="d68b27515a9298010c945f44353d5aec6c53eedd" upstream="refs/heads/lineage-24.0" />
+  <extend-project name="haretic/android_packages_apps_Launcher3" path="packages/apps/Launcher3" revision="ed88ba6c4069bbb4f644cc91679954f4f5f18acb" upstream="refs/heads/lineage-24.0" />
 </manifest>

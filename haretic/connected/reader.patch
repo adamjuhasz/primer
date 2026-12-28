@@ -1,0 +1,25 @@
+--- a/primer/Android.bp
++++ b/primer/Android.bp
+@@ -1,10 +1,10 @@
+ // SPDX-License-Identifier: Apache-2.0
+-// Unsigned appliance input. Must be re-signed with a dedicated key before release.
++// Locally signed connected engineering input. Preserve the original APK.
+ android_app_import {
+     name: "PrimerBook",
+     apk: "PrimerBook.apk",
+     product_specific: true,
+-    default_dev_cert: true,
++    preprocessed: true,
+     overrides: [
+         "Launcher3", "Launcher3QuickStep", "Trebuchet", "HTMLViewer",
+         "Cromite", "OpenCamera", "AuroraStore", "DroidIfy",
+--- a/overlay/FrameworksResR1/res/values/config.xml
++++ b/overlay/FrameworksResR1/res/values/config.xml
+@@ -26,6 +26,7 @@
+     <string-array name="config_wheelAppModeDefaults" translatable="false" />
+     <bool name="config_r1SideButtonInput">false</bool>
+     <integer name="config_shortPressOnPowerBehavior">0</integer>
++    <bool name="config_defaultEmergencyGestureEnabled">false</bool>
+     <integer name="config_longPressOnPowerBehavior">1</integer>
+     <integer name="config_veryLongPressOnPowerBehavior">0</integer>
+     <integer name="config_doublePressOnPowerBehavior">0</integer>

@@ -91,6 +91,10 @@
     "prebuilts/mesa-build-dep": {
       "repository": "LineageOS/android_prebuilts_mesa-build-dep",
       "revision": "d68b27515a9298010c945f44353d5aec6c53eedd"
+    },
+    "packages/apps/Launcher3": {
+      "repository": "haretic/android_packages_apps_Launcher3",
+      "revision": "ed88ba6c4069bbb4f644cc91679954f4f5f18acb"
     }
   },
   "frameworkFiles": {
@@ -112,7 +116,7 @@
     }
   },
   "unresolved": [
-    "Remaining inherited platform projects follow upstream manifest refs. This is a partial source lock.",
+    "primer.xml is a partial overlay. Compare all checked-out projects against resolved.lock separately.",
     "Device validation and redistribution rights for the private release inputs"
   ],
   "kernelExperiment": {

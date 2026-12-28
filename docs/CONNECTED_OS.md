@@ -2,6 +2,8 @@
 
 This is the integrated R1 experiment. The separate app for the Haretic nightly uses connectedLab. The two APKs have different signers and task structures. Never use the OS APK as a direct update to that installation.
 
+For a fresh build or upstream update, use the [connected source composition guide](../haretic/UPSTREAM.md). It stages the source changes in a single pass. The incremental instructions below describe earlier checkpoints and should only be used on the exact baseline named in each section.
+
 ## What boots
 
 The dedicated variant has a single HOME activity, BookActivity. The OS watchdog recognizes a focused, device-owner HOME in a locked root task and pings its main thread. A stockLab-style HomeActivity with a second reader process would fail the watchdog's HOME check. The OS variant has no second watchdog service. Android handles ordinary HOME relaunch. A heartbeat timeout first attempts a restart, with a persistent reboot guard for repeat stalls. The host policy harness and AOSP task tests cover separate parts of this behavior. Only a booted patched system can demonstrate the combination.
