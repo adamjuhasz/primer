@@ -39,12 +39,24 @@ POWER = Build(
     "86487659d3bab76ace7e1cec97208a2bde4ec3089d4d83980b5e06ccd7360f1c",
     "0f07c51a9f0c2827427e0eb2615cd3bd0d9a87ca8ad8f111a355b20c7893eec8",
 )
+STOCK_SPLASH = Build(
+    LOCAL / "do/click/preserve/primeros-20261228-012447-dev-stock-splash.tar.xz",
+    LOCAL / "do/click/build-20261228-012447-target_files.zip",
+    "24ebafd566a62bd9f2f6e56902d5a920c0717769e0f86df8deae89e4e16bf91f",
+    "1dbcd69490bf81b3b666505a4c00f20896ee8ea99f2780f54e388873745110fc",
+    "1366bf7f583ba4baebd33058e5d672a3cfc3b04bc7727fbc3c037a460ab1f3de",
+)
 
 
 def selected_build():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--power-hold", action="store_true", help="Check the 10-second shutdown build")
-    return POWER if parser.parse_args().power_hold else BASE
+    builds = parser.add_mutually_exclusive_group()
+    builds.add_argument("--power-hold", action="store_true", help="Check the 10-second shutdown build")
+    builds.add_argument("--stock-splash", action="store_true", help="Check the single-click build with Haretic logo")
+    args = parser.parse_args()
+    if args.stock_splash:
+        return STOCK_SPLASH
+    return POWER if args.power_hold else BASE
 
 
 def digest(data):
