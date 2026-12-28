@@ -7,6 +7,34 @@ class SideClicksTest {
     private val keys = SideClicks()
     private fun press(down: Long, session: Long = 1) = keys.click(session, down, down + 50, down + 70)
 
+    @Test fun oneCandidateUntilSecondReleaseOrReset() {
+        assertFalse(press(100))
+        assertTrue(keys.pendingSingle)
+        // A second press starting at the gap limit can last another full short press.
+        assertTrue(SideClicks.SINGLE_DELAY_MS > 700)
+        assertFalse(keys.click(1, 500, 850, 855))
+        assertFalse(keys.pendingSingle)
+        assertTrue(press(950))
+        assertFalse(keys.pendingSingle)
+        assertFalse(press(1200))
+        assertFalse(keys.pendingSingle)
+        assertFalse(press(2100))
+        assertTrue(keys.pendingSingle)
+    }
+
+    @Test fun invalidClickNeverSchedulesGeneration() {
+        assertFalse(press(100, 120))
+        assertFalse(keys.pendingSingle)
+        assertFalse(press(200))
+        assertTrue(keys.pendingSingle)
+        assertFalse(press(200))
+        assertFalse(keys.pendingSingle)
+        assertFalse(keys.click(1, 500, 851, 855))
+        assertFalse(keys.pendingSingle)
+        assertFalse(keys.click(1, 1100, 1150, 1800))
+        assertFalse(keys.pendingSingle)
+    }
+
     @Test fun threeShortClicksOnce() {
         assertFalse(press(100))
         assertFalse(press(230))

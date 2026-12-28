@@ -31,6 +31,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     private val pointer = Pointer()
     private val slider = if (host.application is ReaderLibrary) ExitSlider(this) else null
     fun dismissSlider() = slider?.cancel() == true
+    val sliderVisible get() = slider?.visible == true
     private val slop = ViewConfiguration.get(host).scaledTouchSlop.toFloat() * 2
     private val brush = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val bounds = RectF()

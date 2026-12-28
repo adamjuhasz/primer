@@ -28,8 +28,14 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
     private val cache get() = library.current
     private val resetting = AtomicBoolean()
     private var clicks = SideClicks()
+    private var singleClick: Runnable? = null
+    private fun cancelSingleClick() {
+        singleClick?.let { main.removeCallbacks(it) }
+        singleClick = null
+    }
     private val sideClick = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            cancelSingleClick()
             val activity = reader ?: return
             if (intent.action != "$packageName.SIDE_CLICK" || intent.`package` != packageName ||
                 !activity.activeReader() || resetting.get() || !runCatching { lockedAndAwake() }.getOrDefault(false)) {
@@ -37,8 +43,17 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
                 return
             }
             val session = activity.activeSince
-            if (!clicks.click(session, intent.getLongExtra("down", -1),
-                    intent.getLongExtra("up", -1), SystemClock.uptimeMillis())) return
+            val reset = clicks.click(session, intent.getLongExtra("down", -1),
+                intent.getLongExtra("up", -1), SystemClock.uptimeMillis())
+            if (clicks.pendingSingle) {
+                val advance = activity.pendingSideTap() ?: return
+                singleClick = Runnable {
+                    singleClick = null
+                    if (reader === activity && !resetting.get() &&
+                        runCatching { lockedAndAwake() }.getOrDefault(false)) advance()
+                }.also { main.postDelayed(it, SideClicks.SINGLE_DELAY_MS) }
+            }
+            if (!reset) return
             if (!resetting.compareAndSet(false, true)) return
             activity.beginStoryReset()
             val previous = cache
@@ -114,6 +129,7 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
 
     override fun onActivityPaused(activity: Activity) {
         if (reader === activity) {
+            cancelSingleClick()
             unregisterReceiver(sideClick)
             clicks = SideClicks()
         }

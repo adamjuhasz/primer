@@ -12,6 +12,10 @@ The reader shares the connected story, cache, key vault, on-device inference log
 
 The incremental delta adds the native registered-only side-click relay, enables its product property, sets short-press behavior to zero and defaults the five-press shortcut off as configured on the supervised R1. Existing system settings can override product defaults. Sleeping wake presses, injected input, held or canceled presses and non-reader sessions must not count. Short clicks preserve the normal wake path. The wheel taskbar remains disabled. The kiosk disallows global actions while locked. The input overlay and OS framework have not run on physical hardware.
 
+## Single side click
+
+The existing registered-only power relay supplies completed short presses. The connected reader waits 750 ms after the first release arrives, allowing up to 350 ms between presses, 350 ms for the next press and 50 ms scheduling margin. A second broadcast cancels the pending action. A valid third click resets the story. Single clicks reuse the tap path, including branching, pacing, sound and animation. Focus, session, page, wait state and launcher slider checks prevent a delayed click from starting a request in a changed reader. A wake press stays wake-only. No OS policy change is required on a build that already supplies the relay.
+
 ## Swipe to the launcher
 
 The connected editions support [a two-stroke exit](R1_BOOK.md#leaving-the-book). The reader only accepts it on a visible page and validates a single enabled, exported system HOME from com.android.launcher3 before leaving lock task. The stock nightly supplies Quickstep. The custom build uses Haretic’s Launcher3QuickStep and its LauncherR1 overlay. The only change in the launcher source is the HOME filter priority of −10. The default wheel controls in the reader remain unchanged. Primer remains the preferred HOME. Android can ask for a device credential when lock task ends. The reader only requests dismissal of the swipe screen on devices without a secure lock.

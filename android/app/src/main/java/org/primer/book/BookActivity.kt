@@ -142,6 +142,18 @@ class BookActivity : Activity() {
     private var nextTapAt = 0L
     private var turn = 0L
 
+    internal fun pendingSideTap(): (() -> Unit)? {
+        if (!activeReader() || waiting || surface.sliderVisible || SystemClock.elapsedRealtime() < nextTapAt) return null
+        val token = turn
+        val session = activeSince
+        return {
+            if (token == turn && session == activeSince && activeReader() && !surface.sliderVisible) {
+                surface.finishOpening()
+                pageTap()
+            }
+        }
+    }
+
     internal fun pageTap() {
         if (exiting || book == null) return
         val source = book as? GrowingStory ?: return act(Event.Tap)

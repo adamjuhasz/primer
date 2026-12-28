@@ -7,6 +7,7 @@ from zipfile import ZipFile
 from PIL import Image
 
 from connected_os import status
+from connected_story import press
 from exercise import PKG, awake, require
 from guard import Device, STOCK_FIXTURE
 from haretic import capture, check_apk, check_stock_lock_policy, lab_apk, lab_owner, live_home, setup
@@ -58,6 +59,9 @@ def test(d):
         require(frame() == page, 'Unexpected page or slider')
     reveal()
     slider = frame()
+    press(d, 1)
+    time.sleep(1)
+    require(frame() == slider and status(d) == start, 'Side click generated through slider')
     swipe(95, 517, 272, 501)
     require(frame() == slider, 'Incomplete drag failed to reset')
     d.shell('input', 'tap', '272', '197')
@@ -66,15 +70,16 @@ def test(d):
     reveal()
     time.sleep(8.2)
     require(frame() == page, 'Stale slider')
-    reveal()
-    d.shell('input', 'keyevent', 'KEYCODE_SLEEP')
-    time.sleep(1.5)
-    require('mWakefulness=Asleep' in d.shell('dumpsys', 'power'), 'Expected sleep')
-    awake(d)
-    time.sleep(2)
-    live_home(d)
-    require(frame() == page and status(d) == start, 'Sleep cancellation or unintended page turn')
-    print('PASS_EMULATOR negative strokes, short drag, outside tap, timeout and sleep cancellation')
+    for before_sleep in (reveal, lambda: press(d, 1)):
+        before_sleep()
+        d.shell('input', 'keyevent', 'KEYCODE_SLEEP')
+        time.sleep(1.5)
+        require('mWakefulness=Asleep' in d.shell('dumpsys', 'power'), 'Expected sleep')
+        awake(d)
+        time.sleep(2)
+        live_home(d)
+        require(frame() == page and status(d) == start, 'Sleep cancellation or unintended page turn')
+    print('PASS_EMULATOR negative strokes, short drag, outside tap, timeout and pending click cancellation')
     reveal()
     capture(d, 'slider')
     live_home(d)

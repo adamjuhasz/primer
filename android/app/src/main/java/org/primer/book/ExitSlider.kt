@@ -12,6 +12,7 @@ import primer.ExitGesture
 /** One overlay in the existing locked window. No separate activity or exported unlock intent. */
 internal class ExitSlider(private val view: View) {
     private val state = ExitGesture()
+    val visible get() = state.visible
     private val timeout = Runnable { cancel() }
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
