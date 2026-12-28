@@ -1,4 +1,16 @@
-# R1 handoff · read-only first
+# R1 handoff
+
+## Current supervised unit · 2026-12-28 UTC
+
+All three Haretic updates booted. The final image is `haretic-20261228-0500-primeros-r1_bvN.tar.xz` in private `.local/increments/base3/`. The original Android version property continues to identify the underlying nightly. Verify the active boot metadata digest against `base3/bootdigest` and the [installation record](STATUS.md) before servicing this unit. An ordinary second boot reopened the illustrated book with the same setup and authenticated debugging.
+
+The update retained the separately installed connectedLab reader, owner enrollment, Wi-Fi and credential. A clean installation erases that state. The firmware alone will not provision a new reader. Use the [increment procedure](../haretic/increments/README.md) and preserve the verified fallback. The early Haretic splash is upstream. Android uses the supplied fox artwork.
+
+To leave the reader intentionally, swipe nearly the full screen from left to right and drag the revealed slider to the right. Open Primer from the Haretic launcher to return to the locked page. Anyone who knows the gesture can exit. Treat the development build as supervised. It uses development keys, a removable test owner, and on-device generation with no app spending cap or adult review.
+
+Outstanding physical checks include wake-only from sleep, single click on an awake page, triple click to a new seed while focused, wheel detents and the ten-second hold for shutdown. Wait for generation to finish before testing shutdown. Single and triple clicks can incur provider charges. Healthy watchdog replies and the deliberate exit passed. Actual OS recovery from a sustained stall, boot artwork playback and battery endurance remain unverified on this image.
+
+## Historical inventory · before Haretic
 
 **R01 is partial. R02–R04 remain NOT_RUN.** Run `make hardware-plan` on the host to print the proposed probes. The mock guard uses a synthetic model token. It cannot establish real identity.
 
