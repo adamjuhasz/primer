@@ -11,6 +11,35 @@ from haretic.increments.services import watchdog
 
 
 class ServicesTest(unittest.TestCase):
+    def test_feature_declarations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            android = Path(tmp).resolve()
+            device = android / "device/rabbit/r1"
+            xml = device / s.FEATURES
+            xml.parent.mkdir(parents=True)
+            xml.write_text("stock")
+            s.git(device, "init", "-q")
+            s.git(device, "add", ".")
+            s.git(device, "-c", "user.name=Fixture", "-c", "user.email=test@example.org",
+                  "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
+            with patch.object(s, "DEVICE_REV", s.git(device, "rev-parse", "HEAD").decode().strip()), \
+                    patch.object(s, "COLD_FEATURES", s.sha(b"offline")), \
+                    patch.object(s, "UPSTREAM_FEATURES", s.sha(b"stock")):
+                xml.write_text("unknown")
+                with self.assertRaises(ValueError):
+                    s.feature_input(android, restore=True)
+                self.assertEqual(xml.read_text(), "unknown")
+                xml.write_text("offline")
+                self.assertEqual(s.feature_input(android), s.COLD_FEATURES)
+                with self.assertRaisesRegex(ValueError, "stripped hardware"):
+                    s.compile_services(android, [])
+                self.assertEqual(s.feature_input(android, restore=True), s.UPSTREAM_FEATURES)
+                self.assertEqual(xml.read_text(), "stock")
+                xml.write_text("offline")
+                s.git(device, "add", s.FEATURES)
+                with self.assertRaises(ValueError):
+                    s.feature_input(android, restore=True)
+
     def test_markers(self):
         with tempfile.TemporaryDirectory() as tmp:
             jar = Path(tmp) / "services.jar"

@@ -12,6 +12,10 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 PATCH = HERE.parent / "button/side-click.patch"
 REV = "deae936a3562542ec9cdba9b676e2d9b4d480539"
+DEVICE_REV = "7e62f5006a6c8f28a2ea5fb96ea5b70722fc7506"
+FEATURES = "permissions/r1-hardware.xml"
+COLD_FEATURES = "c21feb1c7a46723a663fe49c87c7a4c8d269ef558ba8bf4dffa49b39cb618a3b"
+UPSTREAM_FEATURES = "bc5d1212c2bbecfa4062404a7340e9a637f3ac86ad13c6b59388a439394f4788"
 POLICY = "services/core/java/com/android/server/policy/PhoneWindowManager.java"
 WM = Path(POLICY).parents[1] / "wm"
 ATM = str(WM / "ActivityTaskManagerService.java")
@@ -41,6 +45,22 @@ def sha(data):
 
 def git(root, *args):
     return subprocess.check_output(["git", *args], cwd=root)
+
+
+def feature_input(android, *, restore=False):
+    """R8 uses product feature declarations to remove unreachable services."""
+    root = android / "device/rabbit/r1"
+    path = root / FEATURES
+    require(path.resolve() == path and path.is_file(), "Missing hardware declarations")
+    require(git(root, "rev-parse", "HEAD").decode().strip() == DEVICE_REV and
+            not git(root, "diff", "--cached", "--name-only", "--", FEATURES), "Wrong device tree")
+    require(sha(git(root, "show", "HEAD:" + FEATURES)) == UPSTREAM_FEATURES, "Wrong feature source")
+    current = sha(path.read_bytes())
+    require(current in (COLD_FEATURES, UPSTREAM_FEATURES), "Unrecognized hardware declarations")
+    if restore and current == COLD_FEATURES:
+        git(root, "restore", "--source=HEAD", "--worktree", "--", FEATURES)
+        require(sha(path.read_bytes()) == UPSTREAM_FEATURES, "Failed to restore hardware declarations")
+    return sha(path.read_bytes())
 
 
 def check_dependency(face):
@@ -137,7 +157,9 @@ def inspect_outputs(folder, state, policy):
 
 
 def compile_services(android, using):
+    require(feature_input(android) == UPSTREAM_FEATURES, "Refusing stripped hardware features")
     subprocess.run(["bash", HERE / "compile.sh", *using], cwd=android, check=True)
+    require(feature_input(android) == UPSTREAM_FEATURES, "Hardware feature set changed")
 
 
 def build(android, result, state):
@@ -177,6 +199,7 @@ def main():
     check_builder(android)
     check_dependency(android / "packages/apps/FaceUnlock")
     verify(root, "baseline" if args.from_baseline else "cold")
+    feature_input(android)
     print("Preflight passed", flush=True)
     if not args.build:
         return
@@ -184,6 +207,7 @@ def main():
     result.mkdir(mode=0o700)
     if not args.from_baseline:
         restore(root)
+    feature_input(android, restore=True)
     base = build(android, result, "baseline")
     git(root, "apply", "--whitespace=error", PATCH)
     button = build(android, result, "button")
