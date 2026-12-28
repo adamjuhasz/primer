@@ -1,4 +1,4 @@
-"""Probe touchscreen gestures on the exact connected, unprovisioned HOME control."""
+"""Probe touchscreen gestures on unprovisioned connected HOME and isolated swipe controls."""
 import os
 import time
 
@@ -11,7 +11,7 @@ from home_escape import PROBES, observe, locked_home
 
 
 def probe(device):
-    require(device.serial == 'emulator-5606' and lab_owner(device), 'Expected unseeded OS lab')
+    require(device.serial in ('emulator-5606', 'emulator-5614') and lab_owner(device), 'Expected unseeded OS lab')
     check_apk(device)
     awake(device)
     time.sleep(2)

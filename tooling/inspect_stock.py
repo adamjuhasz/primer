@@ -9,7 +9,7 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile, ZIP_STORED
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from haretic.inspect_apks import FALSE, OUTPUT, TOOLS, TRUE, check_filter, dump, manifest, require
+from haretic.inspect_apks import FALSE, OUTPUT, TOOLS, TRUE, check_filter, check_return_icon, dump, manifest, require
 
 
 def check_manifest(apk, fault, connected):
@@ -34,6 +34,7 @@ def check_manifest(apk, fault, connected):
         require("android:" + name not in app.attrib and "android:" + name not in root.attrib,
                 f"Unexpected {name}")
     if connected:
+        check_return_icon(app)
         provider = app.find("provider")
         require(provider is not None and not len(provider) and provider.attrib == {
             "android:name": "org.primer.book.SeedProvider",

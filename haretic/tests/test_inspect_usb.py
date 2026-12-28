@@ -60,6 +60,18 @@ class UsbAuditTest(unittest.TestCase):
                 self.files["VENDOR/build.prop"] = value
                 self.assertTrue(self.audit())
 
+    def test_explicit_secondary_launcher_only(self):
+        reader = ("org.primer.book", "org.primer.book.BookActivity", "0")
+        launcher = ("com.android.launcher3", "com.android.launcher3.Launcher", "(type 0x10)0xfffffff6")
+        inspect_usb.check_homes([reader], False)
+        inspect_usb.check_homes([launcher, reader], True)
+        with self.assertRaises(ValueError):
+            inspect_usb.check_homes([reader, launcher], False)
+        for homes in ([reader], [launcher], [reader, reader, launcher],
+                      [reader, (*launcher[:2], "0")], [reader, launcher, ("other", "other.Home", "0")]):
+            with self.assertRaises(ValueError):
+                inspect_usb.check_homes(homes, True)
+
     def test_settings(self):
         self.files["SYSTEM_EXT/priv-app/Settings/Settings.apk"] = b"apk"
         self.assertTrue(self.audit())

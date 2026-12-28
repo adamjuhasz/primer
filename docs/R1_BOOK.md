@@ -1,6 +1,6 @@
 # Primer on the R1
 
-The supervised connectedLab build tells a story about Maple, a little honey brown bear in a red scarf. Maple discovers a golden star under a curling fern. The next page is made on demand. A single app runs as Home. There is no desktop publisher, typing, review screen or child-accessible settings panel.
+The supervised connectedLab build tells a story about Maple, a little honey brown bear in a red scarf. Maple discovers a golden star under a curling fern. The next page is made on demand. A single app runs as Home. The book has no desktop publisher, text entry or review screen. The supervised swipe build allows a deliberate exit to Android.
 
 ## Reading
 
@@ -11,6 +11,14 @@ The supervised connectedLab build tells a story about Maple, a little honey brow
 - Firefly fades in over 750 ms while a new picture is being made and fades out over 600 ms as it appears. It follows the device’s media volume. It also fades out on a failed request or after 24.5 seconds of waiting. Losing focus or putting the R1 to sleep stops playback immediately. Browsing saved pictures starts no sound.
 - Use the wheel to revisit saved pages immediately. Tap an earlier page to start a new branch. Scrolling back from the new image returns to the page you tapped. Scrolling forward from there follows the newest branch. Older alternatives remain in the archive. Wake, reboot and wheel turns do not initiate purchases. At the newest page the wheel stops. There is no ending slide or page limit. A tap requests the next picture.
 - A failed request keeps the previous picture and may show “Paused”. A lost text plan may still incur a charge. On the next tap on that same picture Klein can improvise from it without another writing call. A missing image receipt blocks spending. Do not repeat an uncertain paid call.
+
+## Leaving the book
+
+1. Start near the left edge of a picture, swipe across at least three quarters of the screen and lift near the right edge. A little upward or downward movement is fine.
+2. Within eight seconds, drag the cream arrow on [slide to unlock](evidence/primer-slide-to-unlock.png) all the way to the right and release. A short drag returns the arrow to its starting point. Tap outside or turn the wheel to cancel.
+3. To resume, open the app drawer and tap the Primer fox. Primer also stays the default Home app at boot.
+
+The gesture has no PIN. Anyone who learns it can use the launcher and other accessible apps. The device stays enrolled and owner restrictions still apply. A request already sent can still complete and incur a charge. Earlier builds without a second launcher cannot use this exit.
 
 ## Generation and storage
 

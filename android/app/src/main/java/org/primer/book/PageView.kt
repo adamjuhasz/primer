@@ -29,6 +29,8 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
 
     var sound: GenerationSound? = null
     private val pointer = Pointer()
+    private val slider = if (host.application is ReaderLibrary) ExitSlider(this) else null
+    fun dismissSlider() = slider?.cancel() == true
     private val slop = ViewConfiguration.get(host).scaledTouchSlop.toFloat() * 2
     private val brush = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val bounds = RectF()
@@ -100,6 +102,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     }
 
     fun interruptEffects() {
+        dismissSlider()
         finishOpening()
         sound?.stop()
         clearEffects()
@@ -129,10 +132,19 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
         invalidate()
     }
 
-    fun cancel() = pointer.cancel()
+    fun cancel() {
+        pointer.cancel()
+        dismissSlider()
+    }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val obscured = event.flags and (MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0
+        if (slider != null && visiblePage()) {
+            if (slider.touch(event, obscured, host::exitToLauncher)) {
+                pointer.cancel()
+                return true
+            }
+        } else dismissSlider()
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 finishOpening()
@@ -208,6 +220,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
                 }
             }
             canvas.restore()
+            slider?.draw(canvas)
             if (!animating) host.drawn()
         } finally { if (!animating) Trace.endSection() }
     }

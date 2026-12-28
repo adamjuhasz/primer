@@ -6,7 +6,7 @@ import re
 import subprocess
 import zipfile
 
-from inspect_apks import FALSE, TRUE, TOOLS, check_home_admin, check_icon, manifest, require
+from inspect_apks import FALSE, TRUE, TOOLS, check_home_admin, check_icon, check_return_icon, manifest, require
 
 
 def inspect(apk, expected_cert):
@@ -21,6 +21,7 @@ def inspect(apk, expected_cert):
             and root.find('uses-permission').attrib == {'android:name': 'android.permission.INTERNET'},
             'Unexpected Android permissions or features')
     app = root.find('application')
+    check_return_icon(app)
     require(sorted(item.tag for item in app) == ['activity', 'provider', 'receiver'] and
             app.get('android:name') == 'org.primer.book.ConnectedApplication' and
             'android:permission' not in app.attrib and

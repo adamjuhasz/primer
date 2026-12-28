@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 from PIL import Image, ImageChops, ImageStat
 from exercise import ACTIVITY, APK, OUT, PACK, PKG, awake, focused, home_component, home_task, require, verify_kiosk
-from guard import Device, HARETIC_LABS, CONNECTED_OS, LOCAL
+from guard import STOCK_FIXTURE, Device, HARETIC_LABS, CONNECTED_OS, LOCAL
 
 ADMIN = PKG + '/org.primer.policy.PrimerAdmin'
 LAB = APK / 'lab/app-lab.apk'
@@ -27,6 +27,8 @@ def lab_apk(d):
     if d.serial == 'emulator-5602':
         require(d.api == 37, 'Expected API 37 stock control')
         return STOCK_LAB
+    if d.serial == STOCK_FIXTURE:
+        return LOCAL / 'do/connected/StockFixture.apk'
     return LAB
 
 

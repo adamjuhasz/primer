@@ -16,6 +16,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 class ConnectedApplication : ReaderApplication(), ReaderLibrary {
+    override fun exitToLauncher(activity: BookActivity) = activity.openSystemLauncher()
     @Volatile private var lastTurn: TurnTiming? = null
     private val library by lazy {
         StoryLibrary(noBackupFilesDir) { id ->

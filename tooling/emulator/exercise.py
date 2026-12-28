@@ -7,7 +7,7 @@ import struct
 import sys
 import time
 from pathlib import Path
-from guard import Device, ROOT, LOCAL, FAULT_PROFILES, READER_PROFILES
+from guard import STOCK_FIXTURE, Device, ROOT, LOCAL, FAULT_PROFILES, READER_PROFILES
 
 PKG = 'org.primer.book'
 ACTIVITY = PKG+'/.BookActivity'
@@ -15,7 +15,7 @@ STOCK_HOME = PKG+'/.HomeActivity'
 
 
 def home_component(serial):
-    return STOCK_HOME if serial == 'emulator-5602' else ACTIVITY
+    return STOCK_HOME if serial in ('emulator-5602', STOCK_FIXTURE) else ACTIVITY
 
 
 APK = ROOT/'android/app/build/outputs/apk'
@@ -204,7 +204,7 @@ def verify_kiosk(d):
     print('HOME',home.splitlines()[-1],status,flush=True)
     require(home.splitlines()[-1] == home_component(d.serial) and 'mLockTaskModeState=LOCKED' in state,
             'No verified locked HOME')
-    if d.serial == 'emulator-5602':
+    if d.serial in ('emulator-5602', STOCK_FIXTURE):
         resumed = [line for line in state.splitlines() if 'ResumedActivity:' in line]
         current = [line for line in d.shell('dumpsys', 'window', 'displays').splitlines()
                    if 'mCurrentFocus=' in line]

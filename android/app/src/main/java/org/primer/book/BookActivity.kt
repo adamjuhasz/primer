@@ -77,6 +77,7 @@ private object Storage {
 
 internal interface ReaderLibrary {
     fun pages(): PageSource?
+    fun exitToLauncher(activity: BookActivity): Boolean
 }
 
 /** Optional extension. Offline editions continue to use the original reducer unchanged. */
@@ -88,9 +89,28 @@ internal interface GrowingStory : PageSource {
 }
 
 class BookActivity : Activity() {
+    private var exiting = false
+
+    internal fun exitToLauncher() {
+        val library = application as? ReaderLibrary ?: return
+        if (!activeReader()) return
+        exiting = true
+        policyAttempt++
+        surface.interruptEffects()
+        if (!library.exitToLauncher(this)) exitFailed()
+    }
+
+    internal fun exitFailed() {
+        exiting = false
+        if (reader.visible && !isFinishing && !isDestroyed) {
+            enterPolicy()
+            surface.showPaused()
+        }
+    }
+
     @Volatile internal var activeSince = -1L
         private set
-    internal fun activeReader() = book is GrowingStory && activeSince >= 0 && hasWindowFocus() && canRead &&
+    internal fun activeReader() = !exiting && book is GrowingStory && activeSince >= 0 && hasWindowFocus() && canRead &&
         reader.visible && reader.ready && reader.mode == Mode.PAGE && !isDestroyed && !isFinishing
 
     internal fun beginStoryReset() {
@@ -123,7 +143,7 @@ class BookActivity : Activity() {
     private var turn = 0L
 
     internal fun pageTap() {
-        if (book == null) return
+        if (exiting || book == null) return
         val source = book as? GrowingStory ?: return act(Event.Tap)
         val now = SystemClock.elapsedRealtime()
         if (!canRead || waiting || !reader.ready || reader.mode != Mode.PAGE ||
@@ -252,6 +272,7 @@ class BookActivity : Activity() {
     }
 
     private fun enterPolicy() {
+        if (exiting) return
         val attempt = ++policyAttempt
         Edition.enter(this) { verified ->
             if (attempt == policyAttempt && reader.visible && !isDestroyed) {
@@ -304,6 +325,7 @@ class BookActivity : Activity() {
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         val action = Edition.key(keyCode) ?: return super.onKeyUp(keyCode, event)
+        if (surface.dismissSlider()) return true
         if (!event.isCanceled) act(action)
         return true
     }

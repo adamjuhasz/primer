@@ -51,7 +51,7 @@ def check_daemon(tools, module, work):
     print('PASS_HOST normal boot ADB daemon and init service')
 
 
-def verify(root, package, reader, usb=False, branding=None):
+def verify(root, package, reader, usb=False, branding=None, launcher=False):
     check(os.getuid() != 0, 'Use the unprivileged build account')
     tools = root / 'out/host/linux-x86/bin'
     avb = tools / 'avbtool'
@@ -84,6 +84,8 @@ def verify(root, package, reader, usb=False, branding=None):
               sorted((*PARTITIONS, 'boot', 'dtbo')), 'Unexpected protected partitions')
         subprocess.run([avb, 'verify_image', '--image', vbmeta, '--key', key], check=True)
         files = {name: list(paths) for name, paths in FILES.items()}
+        if launcher:
+            files['system_ext'].append('priv-app/Launcher3/Launcher3.apk')
         if branding:
             prop = 'PRODUCT/etc/build.prop'
             choices = [(path, line) for path in names if path.endswith('/build.prop')
@@ -140,5 +142,6 @@ if __name__ == '__main__':
     parser.add_argument('--reader', type=Path)
     parser.add_argument('--usb', action='store_true', help='Check maintenance payloads inside images')
     parser.add_argument('--branding', type=Path, help='Verify the startup selector and all three media files')
+    parser.add_argument('--launcher', action='store_true', help='Check the fallback Launcher3 payload')
     args = parser.parse_args()
-    verify(args.android.resolve(), args.target_files.resolve(), args.reader, args.usb, args.branding)
+    verify(args.android.resolve(), args.target_files.resolve(), args.reader, args.usb, args.branding, args.launcher)

@@ -1,4 +1,5 @@
 """Build an isolated API 37 control with a deterministic inference transport and no INTERNET."""
+import argparse
 import shutil
 import subprocess
 import tempfile
@@ -42,7 +43,7 @@ FIXTURE = '''    check(key == "sk-or-v1-" + "0".repeat(64) && body != null)
 '''
 
 
-def build():
+def build(stock=False):
     out = LOCAL / 'do/connected'
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
@@ -57,19 +58,32 @@ def build():
         manifest = tree / 'illustrations/src/main/AndroidManifest.xml'
         manifest.write_text(manifest.read_text().replace(
             '<uses-permission android:name="android.permission.INTERNET" />', ''))
+        if stock:
+            for asset in ['contracts/TEST.der', 'fixtures/packs/demo.primer']:
+                (tree.parent / asset).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / asset, tree.parent / asset)
         app = tree / 'app/src/connectedOs/AndroidManifest.xml'
         app.write_text(app.read_text().replace('<application ', '<application android:testOnly="true" '))
-        subprocess.run([ROOT / 'android/gradlew', '-p', tree, '--offline', ':app:assembleConnectedOs'], check=True)
-        unsigned = tree / 'app/build/outputs/apk/connectedOs/app-connectedOs-unsigned.apk'
+        variant = 'Lab' if stock else 'Os'
+        subprocess.run([ROOT / 'android/gradlew', '-p', tree, '--offline',
+                        ':app:assembleConnected' + variant], check=True)
+        outputs = tree / 'app/build/outputs/apk'
+        source = outputs / ('connectedLab/app-connectedLab.apk' if stock else
+                            'connectedOs/app-connectedOs-unsigned.apk')
         tools = SDK / 'build-tools/35.0.0'
-        badging = subprocess.check_output([tools / 'aapt', 'dump', 'badging', unsigned])
-        with ZipFile(unsigned) as apk:
+        badging = subprocess.check_output([tools / 'aapt', 'dump', 'badging', source])
+        with ZipFile(source) as apk:
             dex = apk.read('classes.dex')
             if b'uses-permission:' in badging or b'openrouter.ai' in dex or b'offline fixture received' not in dex:
                 raise ValueError('Transport isolation failed')
+        if stock:
+            shutil.copyfile(source, out / 'StockFixture.apk')
+            return
         subprocess.run([tools / 'apksigner', 'sign', '--ks', LOCAL / 'android/debug.keystore',
-                        '--ks-pass', 'pass:android', '--out', out / 'PrimerFixture.apk', unsigned], check=True)
+                        '--ks-pass', 'pass:android', '--out', out / 'PrimerFixture.apk', source], check=True)
 
 
 if __name__ == '__main__':
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--stock', action='store_true', help='Build the two-process connectedLab fixture')
+    build(parser.parse_args().stock)

@@ -106,9 +106,17 @@ def audit(archive, public_keys):
     return errors
 
 
-def inspect_runtime_payloads(archive, host_management=False):
+def check_homes(homes, launcher):
+    expected = [("org.primer.book", "org.primer.book.BookActivity", "0")]
+    if launcher:
+        expected.append(("com.android.launcher3", "com.android.launcher3.Launcher", "(type 0x10)0xfffffff6"))
+    if sorted(homes) != sorted(expected):
+        raise ValueError("unexpected enabled HOME or priority")
+
+
+def inspect_runtime_payloads(archive, host_management=False, launcher=False):
     """Inspect compiled Android manifest filters and the actual services.jar DEX."""
-    from inspect_apks import FALSE, manifest
+    from inspect_apks import FALSE, TRUE, manifest
     from inspect_connected import SERVICES, dex_markers, nested
 
     markers = {"ro.primer.usb_enrolled_only"}
@@ -131,6 +139,10 @@ def inspect_runtime_payloads(archive, host_management=False):
             root = manifest(path)
             package = root.get("package")
             count += 1
+            if package == "com.android.launcher3":
+                if (not launcher or item.filename != "SYSTEM_EXT/priv-app/Launcher3/Launcher3.apk"
+                        or root.find("application").get("android:debuggable") not in (None, FALSE)):
+                    raise ValueError("unexpected Launcher3 package or debug flag")
             if package == "com.android.settings":
                 raise ValueError("Settings package present")
             if package == "com.android.shell":
@@ -146,10 +158,17 @@ def inspect_runtime_payloads(archive, host_management=False):
                 if filters & {"android.settings.APPLICATION_DEVELOPMENT_SETTINGS",
                               "android.settings.SETTINGS"}:
                     raise ValueError("Settings entry point present")
-                if "android.intent.category.HOME" in filters:
-                    homes.append((package, activity.get("android:name")))
-    if homes != [("org.primer.book", "org.primer.book.BookActivity")]:
-        raise ValueError("unexpected enabled HOME")
+                for intent in activity.findall("intent-filter"):
+                    categories = {e.get("android:name") for e in intent.findall("category")}
+                    if "android.intent.category.HOME" not in categories:
+                        continue
+                    if (activity.get("android:exported") != TRUE
+                            or "android.intent.category.DEFAULT" not in categories
+                            or "android.intent.action.MAIN" not in
+                            {e.get("android:name") for e in intent.findall("action")}):
+                        raise ValueError("invalid HOME activity")
+                    homes.append((package, activity.get("android:name"), intent.get("android:priority", "0")))
+    check_homes(homes, launcher)
     if shell != ["SYSTEM/priv-app/Shell/Shell.apk"]:
         raise ValueError("wrong Shell package")
     print(f"PASS {count} APK manifests, Primer HOME and enrollment policy DEX marker")
@@ -161,6 +180,7 @@ def main():
     parser.add_argument("--pub", type=Path, action="append", required=True)
     parser.add_argument("--host-management", action="store_true",
                         help="Also require the post-install trusted host commands")
+    parser.add_argument("--launcher", action="store_true", help="Require lower-priority Launcher3 for slide exit")
     args = parser.parse_args()
     try:
         expected = set()
@@ -178,7 +198,7 @@ def main():
         with zipfile.ZipFile(args.archive) as archive:
             errors = audit(archive, expected)
             if not errors:
-                inspect_runtime_payloads(archive, args.host_management)
+                inspect_runtime_payloads(archive, args.host_management, args.launcher)
     except (OSError, ValueError, RuntimeError, KeyError, zipfile.BadZipFile,
             subprocess.SubprocessError) as exc:
         errors = [str(exc) or "invalid or unreadable archive or public key"]

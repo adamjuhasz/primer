@@ -56,6 +56,18 @@ def check_filter(component, expected):
     require(actual == sorted(expected), f"Unexpected intent filter {actual}")
 
 
+def check_return_icon(app):
+    entry, = [item for item in app.findall("activity")
+              if item.get("android:name") == "org.primer.book.ReturnToPrimerActivity"]
+    require(len(entry) == 1 and entry.attrib == {
+        "android:name": "org.primer.book.ReturnToPrimerActivity", "android:exported": TRUE,
+        "android:taskAffinity": "", "android:excludeFromRecents": TRUE, "android:noHistory": TRUE,
+    }, "Unexpected launcher entry")
+    check_filter(entry, [("action", "android.intent.action.MAIN"),
+                         ("category", "android.intent.category.LAUNCHER")])
+    app.remove(entry)
+
+
 def check_icon(apk, app):
     resources = dump(apk, "--values", "resources")
 
