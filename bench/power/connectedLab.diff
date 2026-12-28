@@ -1,0 +1,69 @@
+--- a/android/app/src/connectedLab/java/org/primer/book/ConnectedApplication.kt
++++ b/android/app/src/connectedLab/java/org/primer/book/ConnectedApplication.kt
+@@ -37,6 +37,7 @@
+     private val sideClick = object : BroadcastReceiver() {
+         override fun onReceive(context: Context, intent: Intent) {
+             cancelSingleClick()
++            if (SwirlTrial.active) return
+             val activity = reader ?: return
+             if (intent.action != "$packageName.SIDE_CLICK" || intent.`package` != packageName ||
+                 !activity.activeReader() || resetting.get() || !runCatching { lockedAndAwake() }.getOrDefault(false)) {
+@@ -94,6 +95,14 @@
+             }
+         }
+     }
++    fun trial(pilot: Boolean) {
++        main.post {
++            runCatching {
++                check(!running.get() && !resetting.get())
++                SwirlTrial(requireNotNull(reader), pilot).arm()
++            }.onFailure { SwirlTrial.status = "arm-failed" }
++        }
++    }
+     fun timing() = lastTurn?.summary() ?: "idle"
+     private fun convert(bytes: ByteArray) = normalize(bytes)
+     private val vault by lazy { Vault(noBackupFilesDir) }
+@@ -128,6 +137,7 @@
+     // Keep the same serial worker for taps and preparation. A tap while a draft
+     // is in flight queues behind it, then opens the result without a second POST.
+     private fun presented(source: MapleBook, page: Int) {
++        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_TEST_ONLY != 0) return
+         if (source !== cache || resetting.get()) return
+         val activity = reader ?: return
+         val session = activity.activeSince
+--- a/android/app/src/connectedLab/java/org/primer/book/SeedProvider.kt
++++ b/android/app/src/connectedLab/java/org/primer/book/SeedProvider.kt
+@@ -26,6 +26,10 @@
+     }
+
+     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
++        if (mode == "r" && uri.lastPathSegment == "trial-data") {
++            checkCaller(uri, "trial-data")
++            return ParcelFileDescriptor.open(app.cacheDir.resolve(SwirlTrial.DATA), ParcelFileDescriptor.MODE_READ_ONLY)
++        }
+         if (ALLOW_SHELL_HISTORY && mode == "r") {
+             val name = requireNotNull(uri.lastPathSegment)
+             val id = historyId(uri)
+@@ -77,6 +81,22 @@
+
+     override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
+                        selectionArgs: Array<out String>?, sortOrder: String?): MatrixCursor {
++        if (uri.lastPathSegment in setOf("trial-start","trial-pilot","trial-check","trial-clean")) {
++            val path = requireNotNull(uri.lastPathSegment)
++            checkCaller(uri, path)
++            val file = app.cacheDir.resolve(SwirlTrial.DATA)
++            if (path == "trial-clean") {
++                check(!SwirlTrial.active)
++                check(file.delete())
++                SwirlTrial.status = "idle"
++            }
++            if (path == "trial-start" || path == "trial-pilot") {
++                check(!SwirlTrial.active && !file.exists())
++                app.trial(path == "trial-pilot")
++            }
++            val text = "${SwirlTrial.status} active=${SwirlTrial.active} bytes=${file.length()}"
++            return MatrixCursor(arrayOf("trial")).apply { addRow(arrayOf(text)) }
++        }
+         if (ALLOW_SHELL_HISTORY && uri.pathSegments.firstOrNull() == "inferences") {
+             val id = historyId(uri)
+             val path = prefix(id)
