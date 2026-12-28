@@ -133,3 +133,16 @@ The optional `--read pocket --sparing` preview passes only the first whisper, ex
 ## Audit
 
 The run named `dec28` contains 1,136 writer requests and 396 judgments across 13 prompts and 74 story trajectories. Thirteen writer responses failed structural validation. Of the 1,123 accepted pages, eight had no spoken words under the earlier formats. Every request fingerprint was reproduced offline from the checked-in prompts, schemas and prior pages. OpenRouter reported $0.060869903 for writing and $0.039038258 for judging, $0.099908161 total against the $20 authorization. Zero unresolved charges. The scorecard's whole-run totals count each receipt once, including failed responses. The 19-page prefix and 24-page comparison overlap. Do not sum their page counts.
+
+## Follow-up speech audition · 2026-12-28 UTC
+
+The owner subsequently requested speech synthesis through OpenRouter. In this separate test, each of Sarah, George and Lily read [pages 13–15](STORY_SAMPLE.md) once per model. We used identical words with `[sleepily]` then `[whispering]` on 13, `[curious]` on 14 and `[excited]` on 15. All 18 requests used the existing OpenRouter key and returned ElevenLabs MP3 audio. [Measured page timings and charges](evidence/spoon-voices-20261228.csv) include the served revision and each original audio digest.
+
+| Voice | v4 first audio | v4 complete | Turbo first audio | Turbo complete |
+|---|---:|---:|---:|---:|
+| Sarah | 0.92 s | 2.72 s | 0.46 s | 1.51 s |
+| George | 0.95 s | 2.75 s | 0.60 s | 1.66 s |
+| Lily | 1.42 s | 3.46 s | 0.42 s | 1.47 s |
+| All nine pages per model | 1.10 s | 2.98 s | 0.50 s | 1.54 s |
+
+Means are per page on the Mac from before a new HTTPS connection to receipt of the first complete MPEG audio frame and the entire response, respectively. Requests ran serially, interleaving the two models. Times exclude playback, illustration and writing. Each cell averages three different pages, too few to infer a persistent speed advantage for one voice. OpenRouter generation records confirmed $0.07608 for v4 and $0.03804 for Turbo. Private local playback copies are in `bench/results/story/spoon-voices/compare.html` with 420 ms pauses inserted between pages. Source audio and request identifiers stay out of Git.
