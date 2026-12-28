@@ -82,11 +82,13 @@ internal interface ReaderLibrary {
 
 /** Optional extension. Offline editions continue to use the original reducer unchanged. */
 internal interface GrowingStory : PageSource {
+    fun pageVisible(page: Int) {}
     fun createSound(): GenerationSound?
     fun createNarration(): PageNarration? = null
     fun hasIllustration(page: Int): Boolean = false
     fun markFrame(page: Int, stage: String): Boolean
     fun neighbor(page: Int, forward: Boolean): Int?
+    fun turnTarget(page: Int): Int? = neighbor(page, true)
     fun requestNext(from: Int, done: (Boolean) -> Unit): Boolean
 }
 
@@ -94,10 +96,29 @@ class BookActivity : Activity() {
     private var exiting = false
     private val narration = NarrationSession()
     private var resetSession = -1L
-    private var interruptions = 0L
+    private var pendingTurn: TurnSwirl? = null
+    private var visiblePage = -1
 
-    internal fun interruptNarration() {
-        interruptions++
+    private fun cancelTurn() {
+        val pending = pendingTurn ?: return
+        pendingTurn = null
+        pending.cancel()
+        main.removeCallbacks(pending)
+        waiting = false
+        surface.setWaiting(false)
+    }
+
+    internal fun swirlStarted(uptime: Long) {
+        pendingTurn?.firstFrame(uptime) { task, deadline -> main.postAtTime(task, deadline) }
+    }
+
+    internal fun skipSwirl() {
+        pendingTurn?.run()
+    }
+
+    internal fun interruptReader() {
+        cancelTurn()
+        turn++
         resetSession = -1L
         narration.stop()
     }
@@ -125,6 +146,7 @@ class BookActivity : Activity() {
         reader.visible && reader.ready && reader.mode == Mode.PAGE && !isDestroyed && !isFinishing
 
     internal fun beginStoryReset() {
+        cancelTurn()
         narration.stop()
         resetSession = activeSince
         turn++
@@ -142,6 +164,7 @@ class BookActivity : Activity() {
 
     internal fun storyChanged() {
         if (isDestroyed || isFinishing) return
+        cancelTurn()
         turn++
         waiting = false
         nextTapAt = maxOf(nextTapAt, SystemClock.elapsedRealtime() + 500L)
@@ -176,29 +199,28 @@ class BookActivity : Activity() {
         if (exiting || book == null) return
         val source = book as? GrowingStory ?: return act(Event.Tap)
         val now = SystemClock.elapsedRealtime()
-        if (!canRead || waiting || !reader.ready || reader.mode != Mode.PAGE ||
-            !hasWindowFocus() || now < nextTapAt) return
+        if (!activeReader() || waiting || surface.sliderVisible || now < nextTapAt) return
         nextTapAt = now + 2000L
         val page = reader.index
         val token = ++turn
-        val session = interruptions
-        waiting = true
-        if (source.requestNext(page) { success ->
-            if (!isDestroyed && book === source) {
-                waiting = false
-                val active = token == turn && reader.visible && canRead && reader.index == page && hasWindowFocus()
-                if (active && success) {
-                    act(Event.WheelNext)
-                    if (interruptions != session) narration.stop()
-                }
-                // On a successful turn PageView.show ends the effects once the bitmap is ready.
-                if (!active || !success || reader.index == page) surface.setWaiting(false)
-                if (active && !success) surface.showPaused()
-            }
-        }) {
+        val pending = TurnSwirl { success ->
+            val active = token == turn && book === source && reader.index == page &&
+                activeReader() && !surface.sliderVisible
+            pendingTurn?.let { main.removeCallbacks(it) }
+            pendingTurn = null
+            waiting = false
+            if (active && success) source.turnTarget(page)?.let { act(Event.Follow(it)) }
+            // Leave the swirl running through decode until PageView.show replaces the image.
+            if (!active || !success || reader.index == page) surface.setWaiting(false)
+            if (active && !success) surface.showPaused()
+        }
+        // Even a synchronous cache hit must wait for the first visible swirl frame.
+        if (source.requestNext(page) { success -> main.post { pending.result(success) } }) {
+            pendingTurn = pending
+            waiting = true
             narration.stop()
             surface.setWaiting(true)
-        } else waiting = false
+        } else pending.cancel()
     }
 
     private lateinit var surface: PageView
@@ -279,6 +301,7 @@ class BookActivity : Activity() {
                 if (isDestroyed) return@post
                 position = pointer
                 book = loaded
+                visiblePage = -1
                 if (loaded is GrowingStory && surface.sound == null) surface.sound = loaded.createSound()
                 narration.bind((loaded as? GrowingStory)?.createNarration())
                 val growing = loaded is GrowingStory
@@ -302,7 +325,7 @@ class BookActivity : Activity() {
             systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsets.Type.systemBars())
         } else {
-            interruptNarration()
+            interruptReader()
             surface.cancel()
         }
         if (hasFocus && Edition.requiresLock && reader.visible) enterPolicy()
@@ -320,7 +343,7 @@ class BookActivity : Activity() {
         val attempt = ++policyAttempt
         Edition.enter(this) { verified ->
             if (attempt == policyAttempt && reader.visible && !isDestroyed) {
-                if (canRead && !verified) interruptNarration()
+                if (canRead && !verified) interruptReader()
                 canRead = verified
                 render()
             }
@@ -345,6 +368,7 @@ class BookActivity : Activity() {
     }
 
     override fun onDestroy() {
+        cancelTurn()
         narration.bind(null)
         surface.sound?.release()
         surface.sound = null
@@ -378,18 +402,23 @@ class BookActivity : Activity() {
 
     internal fun act(event: Event) = section("Primer.input") {
         if (!canRead || book == null) return@section
+        if (pendingTurn != null && event == Event.WheelNext) return@section
         surface.finishOpening()
         val source = book as? GrowingStory
         val navigation = if (source != null && (event == Event.WheelNext || event == Event.WheelPrevious)) {
             val target = source.neighbor(reader.index, event == Event.WheelNext) ?: return@section
-            if (reader.count < source.pageCount) reader = reader.copy(count = source.pageCount)
             Event.Follow(target)
         } else event
+        if (source != null && navigation is Event.Follow && reader.count < source.pageCount) {
+            reader = reader.copy(count = source.pageCount)
+        }
         val now = SystemClock.elapsedRealtime()
         val before = reader.index
         reader = reader.reduce(Event.ClockAdvance(now - lastClock)).reduce(navigation)
         lastClock = now
         if (reader.index != before) {
+            cancelTurn()
+            visiblePage = -1
             if (source != null && !waiting && hasWindowFocus() && !surface.sliderVisible) narration.visit() else narration.stop()
             turn++
             inputAt = SystemClock.elapsedRealtimeNanos()
@@ -468,7 +497,14 @@ class BookActivity : Activity() {
             Storage.save(position, checkNotNull(book), reader.index)
         }
         if (reader.mode == Mode.PAGE) (book as? GrowingStory)?.markFrame(reader.index, "drawn")
-        if (activeReader() && !surface.sliderVisible) narration.drawn(reader.index)
+        if (activeReader() && !surface.sliderVisible) {
+            narration.drawn(reader.index)
+            // Placeholder bitmaps never enter the cache. The cover and cloud skip drawn().
+            if (!waiting && reader.index != visiblePage && reader.index in cache) {
+                visiblePage = reader.index
+                (book as? GrowingStory)?.pageVisible(visiblePage)
+            }
+        }
         lastDrawNanos = SystemClock.elapsedRealtimeNanos()
         draws++
         Edition.trace("draw mode=${reader.mode} page=${reader.index} count=${reader.count} bytes=$cachedBytes queue=$queued ns=$lastDrawNanos input=$inputAt")

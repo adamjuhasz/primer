@@ -10,7 +10,8 @@ import java.util.Base64
 
 /** One record per exclusive billing slot. No HTTP headers, exception messages or raw envelopes. */
 internal class InferenceLog(
-    private val dir: File, private val index: Int, private val part: String
+    private val dir: File, private val index: Int, private val part: String,
+    private val parent: Int = index - 1
 ) {
     companion object {
         private const val LIMIT = 24 * 1024
@@ -77,7 +78,7 @@ internal class InferenceLog(
             row.addProperty("estimatedMicrosUsd", speechMicros(input))
         } else if (part == "draw") {
             row.addProperty("prompt", body["prompt"].asString)
-            if (body.has("input_references")) row.addProperty("reference", "${index - 1}-page")
+            if (body.has("input_references")) row.addProperty("reference", "$parent-page")
         } else {
             val messages = JsonArray()
             for (item in body["messages"].asJsonArray) {

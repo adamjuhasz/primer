@@ -18,10 +18,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 class ConnectedApplication : ReaderApplication(), ReaderLibrary {
     override fun exitToLauncher(activity: BookActivity) = activity.openSystemLauncher()
     @Volatile private var lastTurn: TurnTiming? = null
+    private val lookahead = NextPageGate()
     private val library by lazy {
         StoryLibrary(noBackupFilesDir) { id ->
             MapleBook.measured(noBackupFilesDir, id, ::convert) { stage ->
-                lastTurn?.takeIf { it.storyId == id }?.mark("$state-$stage")
+                if (!state.startsWith("ahead-")) lastTurn?.takeIf { it.storyId == id }?.mark("$state-$stage")
             }
         }
     }
@@ -55,6 +56,7 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
             }
             if (!reset) return
             if (!resetting.compareAndSet(false, true)) return
+            lookahead.clear()
             activity.beginStoryReset()
             val previous = cache
             val timing = TurnTiming(previous.storyId + 1, 0)
@@ -80,7 +82,12 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
                     main.post {
                         timing.mark("main")
                         resetting.set(false)
-                        if (cache !== previous) reader?.storyChanged()
+                        if (cache !== previous) {
+                            if (reader === activity && activity.activeSince == session) {
+                                lookahead.expect(cache.storyId, 0, session)
+                            }
+                            reader?.storyChanged()
+                        }
                         else activity.cancelStoryReset(session)
                     }
                 }
@@ -102,17 +109,48 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         return object : GrowingStory {
             override fun createSound() = FireflySound.create(this@ConnectedApplication)
             override fun createNarration() = StoryNarrator(archive::narration)
-            override fun hasIllustration(page: Int) = page in 0 until archive.count
+            override fun hasIllustration(page: Int) = archive.isVisible(page)
             override val packId = archive.folder
             override val revision = 1
-            override val pageCount get() = maxOf(1, archive.count)
+            override val pageCount get() = maxOf(1, archive.visibleLimit)
             override fun page(index: Int) = if (archive.count == 0) illustrate(0) else archive.page(index)
             override fun markFrame(page: Int, stage: String) =
                 lastTurn?.takeIf { archive === cache && it.storyId == archive.storyId && it.page == page }
                     ?.mark(stage) ?: false
             override fun neighbor(page: Int, forward: Boolean) = archive.neighbor(page, forward)
+            override fun turnTarget(page: Int) = archive.turnTarget(page)
+            override fun pageVisible(page: Int) = presented(archive, page)
             override fun requestNext(from: Int, done: (Boolean) -> Unit) =
-                archive === cache && from in 0 until archive.count && submit(archive.count, from, done)
+                archive === cache && archive.isVisible(from) && submit(archive.count, from, done)
+        }
+    }
+
+    // Keep the same serial worker for taps and preparation. A tap while a draft
+    // is in flight queues behind it, then opens the result without a second POST.
+    private fun presented(source: MapleBook, page: Int) {
+        if (source !== cache || resetting.get()) return
+        val activity = reader ?: return
+        val session = activity.activeSince
+        val prepare = lookahead.visible(source.storyId, page, session)
+        if (!prepare && !source.isOffered(page)) return
+        worker.execute {
+            try {
+                source.seen(page)
+                if (!prepare) return@execute
+                val ready = {
+                    source === cache && !resetting.get() && reader === activity &&
+                        activity.activeSince == session && lookahead.stillVisible(source.storyId, page, session) &&
+                        lockedAndAwake()
+                }
+                if (!ready()) return@execute
+                state = "ahead-starting"
+                source.prepareNext(page, vault::load, ready) { state = "ahead-$it" }
+                state = "ahead-complete"
+            } catch (e: CatalogUnavailable) {
+                state = "ahead-http-${e.status}"
+            } catch (_: Exception) {
+                state = "ahead-stopped"
+            }
         }
     }
 
@@ -131,6 +169,7 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
 
     override fun onActivityPaused(activity: Activity) {
         if (reader === activity) {
+            lookahead.clear()
             cancelSingleClick()
             unregisterReceiver(sideClick)
             clicks = SideClicks()
@@ -169,18 +208,26 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
     private fun submit(page: Int, from: Int, done: (Boolean) -> Unit): Boolean {
         if (resetting.get() || !running.compareAndSet(false, true)) return false
         val source = cache
+        val activity = reader
+        val session = activity?.activeSince ?: -1L
         val timing = TurnTiming(source.storyId, page)
-        lastTurn = timing
-        state = "starting"
         worker.execute {
             var success = false
             try {
+                lastTurn = timing
+                state = "starting"
                 timing.mark("worker")
                 check(vault.saved())
-                source.advanceFrom(page, from, vault::load, { source === cache && !resetting.get() && lockedAndAwake() }) {
-                    if (source === cache) state = it
-                    timing.mark(it)
+                val ready = {
+                    source === cache && !resetting.get() && (from < 0 ||
+                        (reader === activity && session >= 0 && activity?.activeSince == session)) && lockedAndAwake()
                 }
+                val progress: (String) -> Unit = { stage ->
+                    if (source === cache) state = stage
+                    timing.mark(stage)
+                }
+                if (from < 0) source.advance(0, vault::load, ready, progress)
+                else timing.page = source.turnFrom(from, vault::load, ready, progress)
                 timing.mark("ready")
                 if (source === cache) state = "complete"
                 success = true
@@ -192,7 +239,12 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
                 main.post {
                     timing.mark("main")
                     running.set(false)
-                    if (source === cache && !resetting.get()) done(success)
+                    if (source === cache && !resetting.get()) {
+                        if (success && activity != null && reader === activity && activity.activeSince == session) {
+                            lookahead.expect(source.storyId, timing.page, session)
+                        }
+                        done(success)
+                    }
                 }
             }
         }

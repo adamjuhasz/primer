@@ -25,7 +25,8 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
     private val seed = if (storyId % 2 == 0) SEED else MOSS_SEED
     private val dir = File(parent, folder).apply { check(isDirectory || mkdir()) }
     private val storage = Book(dir)
-    private data class Page(val scene: String, val proof: String, val tag: String, val parent: Int)
+    private data class Page(val scene: String, val proof: String, val tag: String, val parent: Int,
+                            val draft: Boolean = false)
     private fun file(n: Int, part: String) = File(dir, "$n-$part")
     private fun digest(tag: String, bytes: ByteArray): String {
         val hash = MessageDigest.getInstance("SHA-256")
@@ -36,25 +37,60 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
 
     // Index only small metadata. Verify each JPEG on the decode worker as it is read.
     // Permanent archive slots can be far apart on the current path.
-    private class Index(val pages: List<Page>) {
-        val depths = IntArray(pages.size).also { depths ->
-            for (i in 1 until pages.size) depths[i] = depths[pages[i].parent] + 1
-        }
-        val children = IntArray(pages.size) { -1 }.also { next ->
-            for (i in 1 until pages.size) next[pages[i].parent] = i
+    // A null slot is a discarded, unfinished draft. Keep its receipts and never
+    // reuse its number. An offered draft is accessible while the reader decodes
+    // it, but stays a draft on disk until the first visible frame.
+    private class Index(val pages: List<Page?>, val offered: Int = -1) {
+        val depths = IntArray(pages.size)
+        val children = IntArray(pages.size) { -1 }
+        val visibleLimit: Int
+        val visibleCount: Int
+        fun visible(n: Int) = pages.getOrNull(n)?.let { !it.draft || n == offered } == true
+        init {
+            var limit = 0
+            var total = 0
+            for (i in pages.indices) {
+                if (!visible(i)) continue
+                limit = i + 1
+                total++
+                if (i == 0) continue
+                val parent = requireNotNull(pages[i]).parent
+                require(visible(parent))
+                depths[i] = depths[parent] + 1
+                if (i != offered) children[parent] = i
+            }
+            visibleLimit = limit
+            visibleCount = total
         }
     }
-    @Volatile private var index = Index(buildList {
+    @Volatile private var index = Index(buildList<Page?> {
         while (true) {
-            val page = runCatching { metadata(size) }.getOrNull() ?: break
-            add(page)
+            val n = size
+            if (n > 0 && file(n, "abandoned").isFile) {
+                require(file(n, "ahead").isFile && !file(n, "commit").exists())
+                add(null)
+            } else {
+                val page = runCatching { metadata(n) }.getOrNull() ?: break
+                if (n > 0 && get(page.parent)?.draft != false) break
+                add(page)
+            }
         }
     })
     private val pages get() = index.pages
     fun neighbor(slot: Int, forward: Boolean): Int? {
         val snapshot = index
-        val page = snapshot.pages.getOrNull(slot) ?: return null
+        if (!snapshot.visible(slot)) return null
+        val page = requireNotNull(snapshot.pages[slot])
         return (if (forward) snapshot.children[slot] else page.parent).takeIf { it >= 0 }
+    }
+
+    // Only a successful tap after the swirl can take the offered path. The
+    // wheel follows the previously published branch until the first frame.
+    fun turnTarget(parent: Int): Int? {
+        val snapshot = index
+        val offered = snapshot.offered
+        return if (offered >= 0 && snapshot.pages[offered]?.parent == parent) offered
+        else neighbor(parent, true) // resumed journal from an older version
     }
 
     private fun history(parent: Int): List<Int> {
@@ -63,14 +99,17 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
         var slot = parent
         while (slot >= 0 && scenes.size < NextScene.HISTORY_SIZE) {
             scenes.add(slot)
-            slot = snapshot[slot].parent
+            slot = requireNotNull(snapshot[slot]).parent
         }
         return scenes.asReversed()
     }
 
     val count get() = pages.size
+    val visibleLimit get() = index.visibleLimit
+    fun isOffered(n: Int) = n >= 0 && index.offered == n
+    fun isVisible(n: Int) = index.visible(n)
     fun narration(n: Int, done: (File?) -> Unit) {
-        if (n !in pages.indices || speech == null) done(null) else speech.load(n, done)
+        if (!isVisible(n) || speech == null) done(null) else speech.load(n, done)
     }
 
     // Optional notes must never invalidate the earlier, image-only archive.
@@ -90,11 +129,15 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
     }.getOrNull()
 
     private fun ancestor(n: Int): StoryPage {
-        val page = pages[n]
+        val page = requireNotNull(pages[n])
         return story(n, page.parent, page.scene) ?: StoryPage.legacy(page.scene)
     }
     fun page(n: Int): ByteArray {
-        val saved = pages[n]
+        require(isVisible(n))
+        return readPage(n)
+    }
+    private fun readPage(n: Int): ByteArray {
+        val saved = requireNotNull(pages[n])
         val data = file(n, "page").read(Book.MAX_PAGE)
         validate(data)
         require(digest(saved.tag, data) == saved.proof)
@@ -109,9 +152,10 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
         return InferenceLog.rows(dir, range)
     }
     fun details(): String {
-        val snapshot = pages
-        return (maxOf(0, snapshot.size - NextScene.HISTORY_SIZE) until snapshot.size).joinToString(" | ") {
-            "${it + 1}=${snapshot[it].scene}"
+        val snapshot = index
+        return snapshot.pages.indices.reversed().asSequence().filter(snapshot::visible)
+            .take(NextScene.HISTORY_SIZE).toList().asReversed().joinToString(" | ") {
+            "${it + 1}=${requireNotNull(snapshot.pages[it]).scene}"
         }
     }
 
@@ -133,7 +177,9 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
         val proof = commit.read(43).decodeToString()
         require(proof.length == 43)
         val parent = parentOf(n)
-        return Page(scene, proof, tag(n, parent, scene), parent)
+        val draft = draftParent(n)
+        require(draft == null || draft == parent)
+        return Page(scene, proof, tag(n, parent, scene), parent, draft != null)
     }
 
     // Old archives and ordinary forward turns have no branch marker.
@@ -177,7 +223,8 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
         var pending = false
         for (n in closed..end) {
             // Earlier resets stored local opening art without raw provider bytes or a bill.
-            if (n < end && (n > 0 || storyId == 0 || file(n, "raw").exists())) {
+            val abandoned = n < end && pages[n] == null
+            if (n < end && !abandoned && (n > 0 || storyId == 0 || file(n, "raw").exists())) {
                 require(file(n, "bill-draw").isFile && (n == 0 || file(n, "bill-plan").isFile))
                 if (file(n, "review").exists()) require(file(n, "bill-inspect").isFile)
             }
@@ -186,7 +233,7 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
                 if (Files.notExists(charge.toPath())) continue
                 val receipt = charge.read(64).decodeToString()
                 when {
-                    receipt.isEmpty() || receipt == "pending" -> pending = true
+                    receipt.isEmpty() || receipt == "pending" -> if (abandoned) unknown++ else pending = true
                     receipt == "unknown" -> unknown++
                     receipt.matches(Regex("done [0-9]{1,54}")) ||
                         (part == "plan" && receipt == "lost 1500") -> {
@@ -206,8 +253,11 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
 
     fun status(): String {
         val (spend, unknown, pending) = ledger()
-        return "pages=$count pending=$pending spendMicros=$spend unknownPrices=$unknown" +
-            (speech?.status(count) ?: "")
+        val snapshot = index
+        val ahead = snapshot.pages.lastOrNull()?.takeIf { it.draft }
+        val extra = if (ahead != null) " readyFrom=${ahead.parent + 1}" else ""
+        return "pages=${snapshot.visibleCount} pending=$pending spendMicros=$spend unknownPrices=$unknown" +
+            (speech?.status(count) ?: "") + extra
     }
 
     private fun paid(n: Int, part: String, ready: () -> Boolean, call: (InferenceLog) -> BigInteger?) {
@@ -216,7 +266,7 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
         check(charge.createNewFile())
         charge.writeSafely("pending".toByteArray())
         storage.syncDirectory()
-        val log = InferenceLog(dir, n, part)
+        val log = InferenceLog(dir, n, part, parentOf(n))
         val cost = try {
             val amount = call(log)
             log.checking("receipt")
@@ -237,13 +287,82 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
         log.finish(cost, null)
     }
 
+    private fun draftParent(n: Int): Int? {
+        val marker = file(n, "ahead")
+        if (Files.notExists(marker.toPath())) return null
+        return marker.read(10).decodeToString().toInt().also { require(it in 0 until n) }
+    }
+
+    private fun reserveDraft(n: Int, parent: Int) {
+        // A pre-existing journal may belong to an older installed app. Never claim
+        // it for speculation or silently overwrite a paid slot.
+        check(listOf("ahead", "commit", "review", "abandoned", "parent", "scene", "raw",
+            "page", "bill-plan", "bill-retry", "bill-draw", "bill-inspect", "bill-speak")
+            .all { Files.notExists(file(n, it).toPath()) })
+        file(n, "ahead").writeSafely(parent.toString().toByteArray())
+        storage.syncDirectory()
+    }
+
+    /** Worker only. No chaining from a draft. A second enqueue can never buy the same page. */
+    @Synchronized fun prepareNext(parent: Int, key: () -> String, ready: () -> Boolean,
+                                  progress: (String) -> Unit) {
+        val n = count
+        if (n == 0 || parent != n - 1 || pages[parent]?.draft != false ||
+            draftParent(n) != null || !ready()) return
+        reserveDraft(n, parent)
+        advanceFrom(n, parent, key, ready, progress)
+    }
+
+    /** Resolve a real tap on the same serial worker as preparation. Read the index
+     * here, since a draw in flight at tap time may just have committed. */
+    @Synchronized fun turnFrom(parent: Int, key: () -> String, ready: () -> Boolean,
+                               progress: (String) -> Unit): Int {
+        require(isVisible(parent))
+        check(ready())
+        seen(parent)
+        val last = pages.lastOrNull()
+        if (last != null && last.draft && last.parent == parent) {
+            val n = count - 1
+            progress("cached")
+            readPage(n) // Check the image and its binding before offering it.
+            index = Index(pages, n)
+            return n
+        }
+        val unfinished = draftParent(count)
+        if (unfinished != null && unfinished != parent) {
+            // A branch away from an interrupted draft must not inherit its text,
+            // reference picture, in-flight audio or uncertain payment.
+            check(!file(count, "commit").exists() && !file(count, "review").exists())
+            file(count, "abandoned").writeSafely(byteArrayOf(1))
+            storage.syncDirectory()
+            index = Index(pages + listOf(null))
+        }
+        val n = count
+        if (draftParent(n) == null && listOf("bill-plan", "scene", "parent", "bill-draw")
+                .none { file(n, it).exists() }) reserveDraft(n, parent)
+        advanceFrom(n, parent, key, ready, progress)
+        if (pages[n]?.draft == true) index = Index(pages, n)
+        return n
+    }
+
+    /** A focus interruption during the swirl must leave a reusable, paid draft. */
+    @Synchronized fun seen(n: Int) {
+        if (index.offered != n || n < 0) return
+        val page = requireNotNull(pages[n])
+        check(n == count - 1 && page.draft && draftParent(n) == page.parent)
+        Files.delete(file(n, "ahead").toPath())
+        storage.syncDirectory()
+        index = Index(pages.dropLast(1) + page.copy(draft = false))
+    }
+
     /** Worker only. Exactly one page per call, no generation from read, wake or restart. */
     fun advance(n: Int, key: () -> String, ready: () -> Boolean, progress: (String) -> Unit) =
         advanceFrom(n, n - 1, key, ready, progress)
 
     @Synchronized fun advanceFrom(n: Int, parent: Int, key: () -> String, ready: () -> Boolean, progress: (String) -> Unit) {
         check(n == count && ready())
-        require(if (n == 0) parent == -1 else parent in 0 until n)
+        require(if (n == 0) parent == -1 else isVisible(parent))
+        draftParent(n)?.let { require(it == parent) }
         val sceneFile = file(n, "scene")
         val raw = file(n, "raw")
         val target = file(n, "page")
@@ -290,7 +409,7 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
                         paid(n, part, ready) { log ->
                             val slots = history(parent)
                             val plan = if (speech == null) {
-                                writer.plan(key(), slots.map { pages[it].scene }, log, retry = part == "retry")
+                                writer.plan(key(), slots.map { requireNotNull(pages[it]).scene }, log, retry = part == "retry")
                             } else {
                                 writer.planPage(key(), slots.map(::ancestor), log, retry = part == "retry",
                                     pageNumber = index.depths[parent] + 2)
@@ -346,6 +465,6 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
         storage.syncDirectory()
         file(n, "commit").writeSafely(proof.toByteArray())
         storage.syncDirectory()
-        index = Index(pages + Page(scene, proof, tag, parent))
+        index = Index(pages + Page(scene, proof, tag, parent, file(n, "ahead").isFile))
     }
 }

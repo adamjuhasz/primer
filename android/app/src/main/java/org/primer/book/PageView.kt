@@ -53,20 +53,15 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
         invalidate()
         postDelayed(clearPause, 1500L)
     }
-    private val startCloud = Runnable {
-        val page = image
-        if (waiting && page != null && visiblePage() && ValueAnimator.areAnimatorsEnabled()) {
-            val effect = cloud ?: PixelCloud().also { cloud = it }
-            effect.sample(page)
-            cloudStarted = SystemClock.uptimeMillis()
-            invalidate()
-        }
+    private var cloudPending = false
+    private val stopCloud = Runnable {
+        setWaiting(false)
+        host.skipSwirl()
     }
-    private val stopCloud = Runnable { setWaiting(false) }
     private val nextFrame = Runnable {
         framePending = false
         if (waiting && ValueAnimator.areAnimatorsEnabled() && SystemClock.uptimeMillis() < cloudDeadline) invalidate()
-        else setWaiting(false)
+        else stopCloud.run()
     }
 
     private fun visiblePage() = mode == Mode.PAGE && image != null && isShown &&
@@ -75,17 +70,25 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     fun setWaiting(waiting: Boolean) {
         if (waiting) finishOpening()
         if (waiting == this.waiting) return
-        if (waiting && !visiblePage()) return
+        if (waiting && !visiblePage()) {
+            host.interruptReader()
+            return
+        }
         this.waiting = waiting
         if (waiting) {
             sound?.start()
             paused = false
             cloudDeadline = SystemClock.uptimeMillis() + 24_500L
             postDelayed(stopCloud, 24_500L)
-            if (ValueAnimator.areAnimatorsEnabled()) postDelayed(startCloud, 150L)
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                val effect = cloud ?: PixelCloud().also { cloud = it }
+                effect.sample(checkNotNull(image))
+                cloudPending = true
+                invalidate()
+            } else host.skipSwirl()
         } else {
             sound?.fadeOut()
-            removeCallbacks(startCloud)
+            cloudPending = false
             removeCallbacks(nextFrame)
             removeCallbacks(stopCloud)
             framePending = false
@@ -103,7 +106,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     }
 
     fun interruptEffects() {
-        host.interruptNarration()
+        host.interruptReader()
         dismissSlider()
         finishOpening()
         sound?.stop()
@@ -143,7 +146,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
         val obscured = event.flags and (MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0
         if (slider != null && visiblePage()) {
             if (slider.touch(event, obscured, host::exitToLauncher)) {
-                host.interruptNarration()
+                host.interruptReader()
                 pointer.cancel()
                 return true
             }
@@ -176,6 +179,17 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (cloudPending) {
+            cloudPending = false
+            when {
+                !visiblePage() -> interruptEffects()
+                !ValueAnimator.areAnimatorsEnabled() -> post(stopCloud)
+                else -> {
+                    cloudStarted = SystemClock.uptimeMillis()
+                    host.swirlStarted(cloudStarted)
+                }
+            }
+        }
         val animating = cloudStarted != 0L
         if (!animating) Trace.beginSection("Primer.draw")
         try {

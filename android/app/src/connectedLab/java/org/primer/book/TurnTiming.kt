@@ -3,7 +3,7 @@ package org.primer.book
 import android.os.SystemClock
 
 /** Only the last request's monotonic offsets, in memory. Never record touch locations. */
-internal class TurnTiming(val storyId: Int, val page: Int) {
+internal class TurnTiming(val storyId: Int, @Volatile var page: Int) {
     private val start = SystemClock.elapsedRealtimeNanos()
     private val offsets = linkedMapOf<String, Long>()
 
