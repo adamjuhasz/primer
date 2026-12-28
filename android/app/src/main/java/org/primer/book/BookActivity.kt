@@ -258,6 +258,19 @@ class BookActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.setDecorFitsSystemWindows(false)
         surface = PageView(this, application is ReaderLibrary && savedInstanceState == null)
+        if (application is ReaderLibrary && Build.VERSION.SDK_INT >= 31) {
+            // The R1 draws an empty dark strip when SystemUI shows transient
+            // bars over a locked reader. Use ordinary insets and hide a reveal
+            // when it is delivered, including one that never changes focus.
+            surface.setOnApplyWindowInsetsListener { view, insets ->
+                if (view.hasWindowFocus() && reader.visible && !exiting &&
+                    (insets.isVisible(WindowInsets.Type.statusBars()) ||
+                        insets.isVisible(WindowInsets.Type.navigationBars()))) {
+                    view.windowInsetsController?.hide(WindowInsets.Type.systemBars())
+                }
+                insets
+            }
+        }
         if (application is ReaderLibrary && savedInstanceState == null) narration.visit()
         setContentView(surface)
         if (Build.VERSION.SDK_INT >= 33) {
@@ -322,7 +335,9 @@ class BookActivity : Activity() {
         super.onWindowFocusChanged(hasFocus)
         activeSince = if (hasFocus && reader.visible) SystemClock.uptimeMillis() else -1L
         if (hasFocus) window.insetsController?.apply {
-            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            systemBarsBehavior = if (application is ReaderLibrary && Build.VERSION.SDK_INT >= 31)
+                WindowInsetsController.BEHAVIOR_DEFAULT
+            else WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsets.Type.systemBars())
         } else {
             interruptReader()
