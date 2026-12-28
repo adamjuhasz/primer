@@ -27,6 +27,12 @@ This is a concrete compatibility defect and the leading explanation for the loop
 
 The Linux partition check and the two offline rehearsals now compare the exact kernel configuration with required hashtree features. The three pinned Primer packages fail this check. Leave the installer unchanged. Keep the official system and test the reader on top of it. Any future fork needs an independently validated matching kernel and image policy, a reproducible baseline and a way to collect early boot failures. Change one subsystem at a time. A host pass alone cannot qualify a build for use.
 
+### Stock recovery
+
+The same unmodified installer wrote the original Haretic nightly, verified the writes and requested restart at 02:41:57 UTC. One preloader connection followed. The same unit appeared as rabbit r1 after 104 seconds and then as haretic_r1 on USB transport 174. This is strong evidence against a persistent USB fault causing the earlier repeatable loop. Recovery was a clean install and erased the previous app and settings.
+
+The owner confirmed the Haretic home or setup screen. No further preloader reset appeared through 02:46:19 UTC. ADB listed the device but shell queries returned `error: closed`. Visual boot confirmed, system property and previous crash log unavailable. Leave stock installed.
+
 ## Haretic clean-install comparison · 2026-12-28 UTC
 
 The failed PrimerOS package used Haretic 1.0.1's package builder and unchanged clean-install flow. The older seven-partition wrapper and its extra comparison steps are historical experiments. Keep them out of the current install workflow.
