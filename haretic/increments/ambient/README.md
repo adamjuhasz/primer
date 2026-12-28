@@ -162,17 +162,24 @@ is built into these tools.
    cover that cannot touch the motor. Keep the shield fixed for both runs.
    Verify the module has parked before starting. If it moves during a
    metering phase, cancel. Keep the camera access indicator visible.
-2. In Light Lab, choose 50% and unplug when prompted. Repeat with 100%
-   under the same light, angle and placement. Brightness is a temporary
+2. In Light Lab, choose **Start 50%** with USB connected. A visible
+   meter check waits up to eight seconds for three fresh matched readings.
+   These are discarded. Only unplug when the screen says **Unplug USB**.
+   Stay unplugged at the first finish and tap **Start 100%**. This starts
+   the second warmup immediately. Repeat under the same light, angle and
+   placement. Brightness is a temporary
    window request. Record the actual light source and any display cap.
    For DARK, shade both openings by hand without pressure. For ROOM, remove
    the hand. For BRIGHT, use bright indirect daylight. Keep the diffuser
    in place. Avoid warming the R1. Each phase lasts 20 seconds.
 3. The schedule is warm, static, dark, room, bright, static, bright, room,
-   dark, static. The camera runs only during the six light phases. The app
+   dark, static. In each timed run the camera runs only during the six
+   light phases. Shade both openings from 0:40 to 1:00 and 2:40 to 3:00
+   on each run. The on-screen countdown takes precedence. The app
    stops on an interruption or invalid trial. An entire completed run saves
    only numeric readings and phase names in app-private storage. Reconnect
-   after the countdown. Retrieve files/ambient.csv and files/ambient-100.csv
+   after the second countdown, or if the app reports a failure. Retrieve
+   files/ambient.csv and files/ambient-100.csv
    from the verified test APK before removing it and restoring the normal OS.
 4. Run `python3 -B bench/power/ambient_compare.py "$lab/ambient.csv" "$lab/ambient-100.csv"`.
    Compare settled readings across both repeats and both screen settings.

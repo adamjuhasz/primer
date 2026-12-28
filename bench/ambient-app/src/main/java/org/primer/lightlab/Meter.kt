@@ -25,9 +25,9 @@ internal class Meter(private val context: Context, private val allowed: () -> Bo
     private var closed = false
     private val pairs = ScalarPairs(SystemClock.elapsedRealtime())
 
-    fun take(now: Long): Double? {
+    fun take(now: Long, checkingUsb: Boolean): Double? {
         check(!closed)
-        return pairs.take(now)
+        return pairs.take(now, checkingUsb)
     }
 
     fun checkTarget(): String {

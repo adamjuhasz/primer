@@ -70,7 +70,7 @@ class LightLabActivity : Activity() {
                 AppOpsManager.MODE_ALLOWED
     }.getOrDefault(false)
 
-    private fun newMeter() = Meter(this, { trial != null && trial?.phase?.camera == true && allowed() }, ::stop)
+    private fun newMeter() = Meter(this, { trial?.camera == true && allowed() }, ::stop)
 
     private fun start(full: Boolean) {
         fullBrightness = full
@@ -78,7 +78,7 @@ class LightLabActivity : Activity() {
         if (output.baseFile.exists()) return panel.message("Collect previous CSV")
         if (BuildConfig.HAL_DIGEST.isEmpty()) return panel.message("Build disabled")
         if (runCatching { newMeter().checkTarget() }.isFailure) return panel.message("HAL check failed")
-        trial = Trial(SystemClock.elapsedRealtime())
+        trial = Trial(SystemClock.elapsedRealtime(), checkFirst = !full)
         try {
             val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply { addAction(Intent.ACTION_SCREEN_OFF) }
             health = if (Build.VERSION.SDK_INT >= 33) registerReceiver(status, filter, RECEIVER_NOT_EXPORTED)
@@ -122,7 +122,7 @@ class LightLabActivity : Activity() {
             try {
                 val now = SystemClock.elapsedRealtime()
                 val old = run.block
-                run.tick(now, gauge(), meter?.take(now))
+                run.tick(now, gauge(), meter?.take(now, old == PROBE))
                 if (run.complete) {
                     val file = output
                     val stream = file.startWrite()
@@ -133,10 +133,11 @@ class LightLabActivity : Activity() {
                         file.failWrite(stream)
                         throw error
                     }
-                    return stop("Done · Reconnect USB")
+                    return stop(if (!fullBrightness && !File(filesDir, "ambient-100.csv").exists())
+                        "Stay unplugged · Start 100%" else "Done · Reconnect USB")
                 }
                 if (old != run.block) {
-                    if (run.phase?.camera != true) {
+                    if (!run.camera) {
                         meter?.close()
                         meter = null
                     } else if (meter == null) {
@@ -183,6 +184,7 @@ class LightLabActivity : Activity() {
         }
 
         fun message(value: String) {
+            android.util.Log.i("PrimerLightLab", value)
             message = value
             block = -2
             armed = null
@@ -191,6 +193,11 @@ class LightLabActivity : Activity() {
 
         fun update(id: Int, remaining: Int) {
             if (block == id && seconds == remaining) return
+            if (block != id) android.util.Log.i("PrimerLightLab", when (id) {
+                PROBE -> "Checking covered meter"
+                -1 -> "Ready for unplug"
+                else -> "Running block ${id + 1}"
+            })
             block = id
             seconds = remaining
             invalidate()
@@ -252,7 +259,7 @@ class LightLabActivity : Activity() {
             canvas.translate(leftEdge(s), topEdge(s))
             canvas.scale(s, s)
             val phase = schedule.getOrNull(block)
-            val active = phase?.camera == true
+            val active = block == PROBE || phase?.camera == true
             val accent = if (active) 0xffffc573.toInt() else 0xff8be4de.toInt()
             fun line(text: String, y: Float, size: Float, color: Int = Color.WHITE) {
                 paint.color = color
@@ -264,15 +271,20 @@ class LightLabActivity : Activity() {
             line(title, 48f, 21f)
             line(if (active) "CAMERA ACTIVE" else "CAMERA OFF", 114f, 39f, accent)
             if (trial != null) {
-                line(if (phase == null) "Unplug USB" else "${block + 1} / 10    ${phase.name}", 186f, 30f)
+                line(when {
+                    block == PROBE -> "Checking meter"
+                    phase == null -> "Unplug USB"
+                    else -> "${block + 1} / 10    ${phase.name}"
+                }, 186f, 30f)
                 line("$seconds s", 283f, 76f)
-                line(phase?.instruction ?: "Start when unplugged", 349f, 29f)
+                line(if (block == PROBE) "Leave USB connected" else
+                    phase?.instruction ?: "Start when unplugged", 349f, 29f)
                 line("Keep diffuse cover in place", 414f, 25f)
                 line(schedule.getOrNull(block + 1)?.let { "Next · ${it.name}" } ?: "Last block", 461f, 23f, accent)
             } else {
                 line(message, 195f, 29f, accent)
                 line("Keep a diffuse cover over", 260f, 27f)
-                line("the rear openings throughout.", 295f, 27f)
+                line("both openings throughout.", 295f, 27f)
                 line("Add your hand for DARK.", 349f, 27f)
                 line("No preview or saved images.", 415f, 24f)
                 line("10 × 20 s · Choose display brightness", 453f, 22f)

@@ -8,6 +8,36 @@ import java.nio.ByteBuffer
 class TrialTest {
     private val gauge = Gauge(-300000, 800000, 4000, 290, 0, 80, 0)
 
+    @Test fun pluggedProbeRequiresThreeFreshSamplesBeforeUnplug() {
+        val run = Trial(0, checkFirst = true)
+        val usb = gauge.copy(plug = 2, ua = 120_000)
+        run.tick(0, usb, 123.0)
+        assertEquals(PROBE, run.block)
+        assertTrue(run.camera)
+        run.tick(500, usb, 12.0)
+        run.tick(700, usb, null)
+        run.tick(1000, usb, 12.0)
+        assertTrue(run.camera)
+        run.tick(1200, usb, 0.0)
+        assertEquals(-1, run.block)
+        assertFalse(run.camera)
+        run.tick(1500, usb, null)
+        for (t in 0L..200000L step 200L) run.tick(2000 + t, gauge, 5.0)
+        assertFalse(run.result().contains(",12.0,"))
+        assertEquals(1001, run.result().trimEnd().lines().size)
+    }
+
+    @Test fun coldStartRejectsEarlyUnplugAndMissingInput() {
+        val run = Trial(0, checkFirst = true)
+        val usb = gauge.copy(plug = 2)
+        run.tick(0, usb, null)
+        assertThrows(TrialFailure::class.java) { run.tick(500, gauge, null) }
+        assertThrows(TrialFailure::class.java) { run.tick(PROBE_MS, usb, null) }
+        val pairs = ScalarPairs(0)
+        assertNull(pairs.take(5000, checkingUsb = true))
+        assertThrows(TrialFailure::class.java) { pairs.take(PROBE_MS, checkingUsb = true) }
+    }
+
     @Test fun explicitUnplugStartsTenBlocksWithNoStaleReadings() {
         val trial = Trial(0)
         trial.tick(1000, gauge.copy(plug = 2, ua = 500000), null)

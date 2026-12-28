@@ -3,6 +3,8 @@ package org.primer.lightlab
 internal const val CSV_HEADER = "ms,block,mode,signal,ua,uah,mv,temp,plug,level,thermal"
 internal const val PERIOD_MS = 20_000L
 internal const val ARM_MS = 180_000L
+internal const val PROBE = -3
+internal const val PROBE_MS = 8_000L
 
 internal enum class Phase(val instruction: String, val camera: Boolean = false) {
     WARM("Keep the device still"),
@@ -24,21 +26,38 @@ internal data class Gauge(val ua: Int, val uah: Int, val mv: Int, val temp: Int,
         mv in 3000..4800 && ua in -10_000_000..10_000_000
 }
 
-internal class Trial(private val armedAt: Long) {
+internal class Trial(private val armedAt: Long, private val checkFirst: Boolean = false) {
     private val data = StringBuilder("$CSV_HEADER\n")
     private var start = -1L
     private var last = -1L
+    private var matches = 0
     var block = -1
         private set
     val phase get() = schedule.getOrNull(block)
+    val camera get() = block == PROBE || phase?.camera == true
     val complete get() = block == schedule.size
 
-    fun remaining(now: Long) = if (block < 0) armedAt + ARM_MS - now
-        else start + (block + 1) * PERIOD_MS - now
+    fun remaining(now: Long) = when {
+        block == PROBE -> armedAt + PROBE_MS - now
+        block < 0 -> armedAt + ARM_MS - now
+        else -> start + (block + 1) * PERIOD_MS - now
+    }
 
     fun tick(now: Long, gauge: Gauge, signal: Double?) {
         check(!complete && now >= armedAt && now > last)
         if (!gauge.safe()) throw TrialFailure("Battery or thermal limit")
+        // Check the entire optical path while the host can still diagnose a
+        // failure. Discard these samples, including the cold ISP startup.
+        if (checkFirst && matches < 3) {
+            if (gauge.plug == 0) throw TrialFailure("Reconnect USB and restart")
+            if (now - armedAt >= PROBE_MS) throw TrialFailure("Meter check timed out")
+            if (block == PROBE && signal != null) {
+                check(signal.isFinite() && signal >= 0)
+                matches++
+            }
+            block = if (matches == 3) -1 else PROBE
+            return
+        }
         if (start == -1L) {
             if (now - armedAt > ARM_MS) throw TrialFailure("Unplug timeout")
             if (gauge.plug != 0) return

@@ -81,8 +81,8 @@ internal class ScalarPairs(start: Long) {
         last = now
     }
 
-    fun take(now: Long): Double? {
-        if (now - last >= 3000) throw TrialFailure(when {
+    fun take(now: Long, checkingUsb: Boolean = false): Double? {
+        if (now - last >= (if (checkingUsb) PROBE_MS else 3000L)) throw TrialFailure(when {
             lastFrame <= last -> "No scalar frames"
             lastResult <= last -> "No sensor timestamp"
             lastExposure <= last -> "No exposure time"

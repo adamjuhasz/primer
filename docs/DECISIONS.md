@@ -314,3 +314,7 @@ The owner removed the USD 10 allowance. Remove cumulative and per-call threshold
 - Processed luma plus exposure and ISO are available through the pinned camera ABI. This avoids modifying the software ISP for a first feasibility test. A near-zero signal could reflect processing or quantization. The raw red total remains a different experiment.
 - Compare both brightness settings with repeated indoor and bright phases and bracketing camera-off controls. Reject thresholds on overlap across either display level. Check whole-device metering cost against the power saved at half brightness. Keep relative sensitivity, current integration, the separate charge counter and uncertainty distinct.
 - Build the matching return update before any physical change. Keep the original stage 3 super image, use monotonic package versions and Haretic's standard update and readback. Both operations rewrite the unchanged LK copies. Recovery from an interrupted update is not guaranteed.
+
+## 2026-12-28 UTC · Time the handoff to battery power
+
+- Add a visible USB-connected meter check to Light Lab after the operator starts the 50% trial. This detects an unsupported camera stream before disconnection and moves cold shader startup outside the timed comparison. Require three fresh paired readings, discard them and close the camera before signaling to unplug. Give the operator an explicit second start while on battery so both brightness settings can be sampled without an intervening charge. Keep the benchmark separate from the reader.
