@@ -40,9 +40,9 @@ POWER = Build(
     "0f07c51a9f0c2827427e0eb2615cd3bd0d9a87ca8ad8f111a355b20c7893eec8",
 )
 STOCK_SPLASH = Build(
-    LOCAL / "do/click/preserve/primeros-20261228-012447-dev-stock-splash.tar.xz",
+    LOCAL / "do/click/PrimerOS/haretic-20261228-0124-primerdev-r1_bvN.tar.xz",
     LOCAL / "do/click/build-20261228-012447-target_files.zip",
-    "24ebafd566a62bd9f2f6e56902d5a920c0717769e0f86df8deae89e4e16bf91f",
+    "2524f7ae6fe1a928c42738d10e1dfd8831d7c8f8f9e2cfe5c473f4a71bf9a6bf",
     "1dbcd69490bf81b3b666505a4c00f20896ee8ea99f2780f54e388873745110fc",
     "1366bf7f583ba4baebd33058e5d672a3cfc3b04bc7727fbc3c037a460ab1f3de",
 )
