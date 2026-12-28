@@ -1,0 +1,22 @@
+{
+  "dev": {
+    "star": ["Maple", "Maple finds a tiny golden star beneath a curling fern."],
+    "bubble": ["Moss", "Moss discovers a floating blue bubble in a sunlit meadow."],
+    "socks": ["Maple", "Maple puts on two red socks. A third red sock sneezes."],
+    "drum": ["Moss", "Moss wants to play a big drum beside a nest of sleeping ducklings."]
+  },
+  "holdout": {
+    "bridge": ["Maple", "Maple and a mouse meet halfway across a bridge just one paw wide."],
+    "quiet": ["Moss", "Moss opens his mouth for a birthday roar. Out comes a tiny peep."],
+    "tide": ["Maple", "Maple built a sand bed for a tired crab. A little wave washes it away."],
+    "echo": ["Moss", "Moss waves at his reflection in a puddle. It waves back with both hands full."],
+    "supper": ["Maple", "Maple has one small pear for supper. Three hungry noses peek under the door."],
+    "tail": ["Moss", "Moss is hiding behind a daisy. His long teal tail sticks out."]
+  },
+  "days": {
+    "boots": ["Maple", "Maple's friend Pip, a mouse, would like to try one of her enormous rain boots."],
+    "song": ["Moss", "Moss and Dot, a little green frog, know different words to the same humming tune."],
+    "pocket": ["Maple", "Maple finds a tiny wooden spoon in the pocket of her red scarf."],
+    "shade": ["Moss", "Moss wants to share his patch of shade with a snail. The shade keeps moving."]
+  }
+}

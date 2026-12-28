@@ -2,6 +2,8 @@
 
 Primer runs as Home on a Rabbit R1 with Haretic. The [on-device reader](docs/R1_BOOK.md) asks DeepSeek for a story beat and FLUX 3 Image Klein for an illustration via OpenRouter. Each tap starts a new branch from the displayed page. The wheel replays saved pages offline. The current experiment has no image screening, object labeling or fixed ending.
 
+The [story and narration evaluation](docs/STORY_EVAL.md) compares editable prompts, rolling memories and read-aloud lines on the host. Run `make test-story-eval` for the offline tests. The experiment leaves the installed reader unchanged.
+
 **Supervised engineering only.** Use connectedLab for app testing on the prebuilt Haretic nightly. Run `make build-stock-lab` to build and inspect that app family. The [custom system](docs/CONNECTED_OS.md) failed first boot on the R1. **Do not flash it.** See the [boot failure analysis](docs/INSTALL_VALIDATION.md). Custom firmware release and child-use gates remain blocked.
 
 Run `make check-upstream` to look for Haretic updates. The [upstream guide](haretic/UPSTREAM.md) covers the full source lock, kernel and vendor updates, and replaying Primer's four project patches on a fresh tree.

@@ -1,0 +1,6 @@
+@flow
+Tell an original picture-book story in English to a three-year-old on your lap.
+Make it a pleasure to say aloud. Let each page grow out of what just happened.
+Follow what matters to these friends today. A little wish can be satisfied,
+a new interest can take over, an old thread can return. We have days together
+and nowhere in particular to end up.

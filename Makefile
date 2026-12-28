@@ -3,6 +3,7 @@ SHELL := /bin/bash
 help:
 	@echo 'Apple Silicon, JDK17, Node 24.11.1, Python 3.11+. make bootstrap APPROVE_SETUP=yes after SDK license approval.'
 	@echo 'doctor | fixtures (regenerates TEST signatures) | test-host | lint | build | battery-model | hardware-plan | evidence'
+	@echo 'test-story-eval (offline story, narration, comparison and budget tests)'
 	@echo 'fetch-haretic (small source inputs) | build-haretic (host components) | test-haretic (offline, no device)'
 	@echo 'check-upstream (public Git refs) | compare-haretic MANIFEST=resolved.xml | compose-haretic ANDROID_TREE=... [PATCH_DIR=...]'
 	@echo 'build-stock-lab (test-only stockLab, stockFault and connectedLab with fixed-prompt generation)'
@@ -13,7 +14,10 @@ help:
 doctor bootstrap fixtures fetch-haretic build-haretic test-haretic build-stock-lab build-os test-os demo-os test-host lint build emulator stop demo provision-kiosk test-stress test-home test-home-escape test-matrix test-emulator test-kiosk test-boots test-crashes bench-emulator battery-model hardware-plan evidence:
 	@bash tooling/task.sh $@
 
-.PHONY: check-upstream compare-haretic compose-haretic
+.PHONY: check-upstream compare-haretic compose-haretic test-story-eval
+test-story-eval:
+	@python3 -B -m unittest discover -s tooling/story_eval
+
 check-upstream:
 	@python3 haretic/check_upstream.py
 compare-haretic:

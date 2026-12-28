@@ -1,0 +1,1051 @@
+{
+  "date_utc": "2026-12-28",
+  "model": "deepseek/deepseek-v4.1-flash-1214:exacto",
+  "whole_run": {
+    "calls": 1532,
+    "reported_usd": "0.099908161",
+    "counts": {
+      "writer": 1136,
+      "judge": 396
+    },
+    "costs_usd": {
+      "writer": "0.060869903",
+      "judge": "0.039038258"
+    },
+    "unresolved": 0,
+    "outstanding_usd": "0",
+    "providers": {
+      "PrimaLabs": 1471,
+      "ModelRun": 61
+    }
+  },
+  "writer_pages": 1123,
+  "invalid_writer_attempts": [
+    "days-boots-flow-08",
+    "days-boots-lap-18",
+    "days-pocket-living-12",
+    "days-pocket-living-14",
+    "days-pocket-notes-02",
+    "days-pocket-notes-14",
+    "days-song-lap-12",
+    "days-song-lap-15",
+    "days-song-living-20-retry",
+    "days-song-living-20",
+    "holdout-bridge-lap-15",
+    "holdout-quiet-heart-04",
+    "holdout-tide-lap-07"
+  ],
+  "prompt_sha256": {
+    "baseline": "dffbd745e2b59fb67711dd29958c60471dc2f3e44e657ce150b55d39a2ba3c91",
+    "echo": "1bb0295a1acf0a63f401a08cae7f00476cb3f13f8b12ba893e5d4e851b1786c3",
+    "flow": "d7544905d9a0711f5c8701a5dc95851b40bbcac4c13fa6c7a20096adbeff8409",
+    "free": "73dee5e5f232457ae12fea6696b54e5a01e826b5892d432abb257527913a460c",
+    "heart": "556d2bf5229ece6befc0b0288d059fb10da58314ad64cc9abba46d8d154e3133",
+    "lap": "aafbeb5a3b164de15a7fee027691b4a4e5d3e692e52a0ee55200efbec2d4cf52",
+    "living": "b4db94bf3328e18f068e672dd6812a386437ba7623834e820f3c1669f172a245",
+    "notes": "fa06cbca0b9f2ec363d92bc88a0b6f0418763a1d6d8d0191eab9840a02ef7ae5",
+    "now": "5d229054b8ba55afbd6c08b6e5089d89c42675db0f55473f09e830da4419db4e",
+    "plain": "e29890c7b5d51eee9e6f01f32eca2cddf514dae16a9b1387dac04df8bcb2dbbc",
+    "thread": "7725bbd7bdf1e8cc336e2458003e71b31e1d14a335c406393983a4f47586bb21",
+    "turn": "effafa402d63e49c6c7102e94ae8fc49ee53a527c0fe92fda53111f557e71c76",
+    "wish": "81bc421495fd3f4b0114e5f27e59c90c45468e385002028afba81292a99bc31e"
+  },
+  "development": {
+    "split": "dev",
+    "pages_per_story": 10,
+    "variants": {
+      "baseline": {
+        "pages": 40,
+        "retried_pages": 0,
+        "duplicate_pages": 0,
+        "memory_at_schema_limit": null,
+        "silent_pages": 0,
+        "empty_summary": 0,
+        "empty_goal": 0,
+        "empty_thread": 0,
+        "resting_pages": null,
+        "mean_words": 17.9,
+        "over_28": 0,
+        "tagged_lines": 80,
+        "mean_tagged_characters": 116.75,
+        "sparse_tags": 20,
+        "mean_sparse_characters": 100.4,
+        "p50_seconds": 4.085,
+        "p95_seconds": 8.092,
+        "win": 18,
+        "tie": 1,
+        "loss": 45,
+        "both_win": 0,
+        "both_loss": 13,
+        "split_order": 19,
+        "dimensions": {
+          "read_aloud": 4.09,
+          "causality": 3.2,
+          "agency": 3.66,
+          "payoff": 3.42,
+          "pacing": 3.22,
+          "alignment": 4.12,
+          "delivery": 4.02
+        }
+      },
+      "heart": {
+        "pages": 40,
+        "retried_pages": 0,
+        "duplicate_pages": 0,
+        "memory_at_schema_limit": null,
+        "silent_pages": 0,
+        "empty_summary": 0,
+        "empty_goal": 0,
+        "empty_thread": 1,
+        "resting_pages": null,
+        "mean_words": 19.15,
+        "over_28": 0,
+        "tagged_lines": 74,
+        "mean_tagged_characters": 121.45,
+        "sparse_tags": 16,
+        "mean_sparse_characters": 105.8,
+        "p50_seconds": 1.796,
+        "p95_seconds": 3.572,
+        "win": 45,
+        "tie": 1,
+        "loss": 18,
+        "both_win": 15,
+        "both_loss": 2,
+        "split_order": 15,
+        "dimensions": {
+          "read_aloud": 4.28,
+          "causality": 4.11,
+          "agency": 4.19,
+          "payoff": 4.12,
+          "pacing": 3.89,
+          "alignment": 4.48,
+          "delivery": 4.25
+        }
+      },
+      "turn": {
+        "pages": 40,
+        "retried_pages": 0,
+        "duplicate_pages": 0,
+        "memory_at_schema_limit": null,
+        "silent_pages": 0,
+        "empty_summary": 0,
+        "empty_goal": 0,
+        "empty_thread": 0,
+        "resting_pages": null,
+        "mean_words": 19.57,
+        "over_28": 0,
+        "tagged_lines": 76,
+        "mean_tagged_characters": 131.25,
+        "sparse_tags": 25,
+        "mean_sparse_characters": 116.97,
+        "p50_seconds": 2.183,
+        "p95_seconds": 13.482,
+        "win": 16,
+        "tie": 0,
+        "loss": 48,
+        "both_win": 2,
+        "both_loss": 18,
+        "split_order": 12,
+        "dimensions": {
+          "read_aloud": 4.06,
+          "causality": 3.64,
+          "agency": 3.88,
+          "payoff": 3.41,
+          "pacing": 3.23,
+          "alignment": 4.14,
+          "delivery": 4.03
+        }
+      },
+      "thread": {
+        "pages": 40,
+        "retried_pages": 0,
+        "duplicate_pages": 0,
+        "memory_at_schema_limit": null,
+        "silent_pages": 0,
+        "empty_summary": 0,
+        "empty_goal": 0,
+        "empty_thread": 0,
+        "resting_pages": null,
+        "mean_words": 17.1,
+        "over_28": 0,
+        "tagged_lines": 77,
+        "mean_tagged_characters": 112.12,
+        "sparse_tags": 20,
+        "mean_sparse_characters": 96.45,
+        "p50_seconds": 6.277,
+        "p95_seconds": 9.23,
+        "win": 29,
+        "tie": 0,
+        "loss": 35,
+        "both_win": 8,
+        "both_loss": 11,
+        "split_order": 13,
+        "dimensions": {
+          "read_aloud": 4.3,
+          "causality": 3.94,
+          "agency": 3.89,
+          "payoff": 3.59,
+          "pacing": 3.77,
+          "alignment": 4.48,
+          "delivery": 4.16
+        }
+      },
+      "echo": {
+        "pages": 40,
+        "retried_pages": 0,
+        "duplicate_pages": 3,
+        "memory_at_schema_limit": null,
+        "silent_pages": 0,
+        "empty_summary": 0,
+        "empty_goal": 0,
+        "empty_thread": 0,
+        "resting_pages": null,
+        "mean_words": 17.85,
+        "over_28": 1,
+        "tagged_lines": 68,
+        "mean_tagged_characters": 114.25,
+        "sparse_tags": 20,
+        "mean_sparse_characters": 100.88,
+        "p50_seconds": 9.548,
+        "p95_seconds": 12.93,
+        "win": 21,
+        "tie": 1,
+        "loss": 42,
+        "both_win": 3,
+        "both_loss": 13,
+        "split_order": 16,
+        "dimensions": {
+          "read_aloud": 4.14,
+          "causality": 3.58,
+          "agency": 3.67,
+          "payoff": 3.38,
+          "pacing": 3.27,
+          "alignment": 4.23,
+          "delivery": 4.03
+        }
+      },
+      "free": {
+        "pages": 40,
+        "retried_pages": 0,
+        "duplicate_pages": 0,
+        "memory_at_schema_limit": null,
+        "silent_pages": 0,
+        "empty_summary": 0,
+        "empty_goal": 0,
+        "empty_thread": 0,
+        "resting_pages": null,
+        "mean_words": 14.62,
+        "over_28": 0,
+        "tagged_lines": 79,
+        "mean_tagged_characters": 100.6,
+        "sparse_tags": 30,
+        "mean_sparse_characters": 87.58,
+        "p50_seconds": 4.867,
+        "p95_seconds": 9.15,
+        "win": 35,
+        "tie": 0,
+        "loss": 29,
+        "both_win": 9,
+        "both_loss": 6,
+        "split_order": 17,
+        "dimensions": {
+          "read_aloud": 4.55,
+          "causality": 3.88,
+          "agency": 4,
+          "payoff": 3.77,
+          "pacing": 3.83,
+          "alignment": 4.7,
+          "delivery": 4.41
+        }
+      },
+      "wish": {
+        "pages": 40,
+        "retried_pages": 0,
+        "duplicate_pages": 0,
+        "memory_at_schema_limit": null,
+        "silent_pages": 1,
+        "empty_summary": 1,
+        "empty_goal": 1,
+        "empty_thread": 1,
+        "resting_pages": null,
+        "mean_words": 15.6,
+        "over_28": 0,
+        "tagged_lines": 78,
+        "mean_tagged_characters": 105.7,
+        "sparse_tags": 26,
+        "mean_sparse_characters": 91.83,
+        "p50_seconds": 4.632,
+        "p95_seconds": 9.557,
+        "win": 32,
+        "tie": 0,
+        "loss": 32,
+        "both_win": 7,
+        "both_loss": 7,
+        "split_order": 18,
+        "dimensions": {
+          "read_aloud": 4.36,
+          "causality": 3.86,
+          "agency": 4.14,
+          "payoff": 3.33,
+          "pacing": 3.72,
+          "alignment": 4.56,
+          "delivery": 4.27
+        }
+      },
+      "lap": {
+        "pages": 40,
+        "retried_pages": 0,
+        "duplicate_pages": 0,
+        "memory_at_schema_limit": null,
+        "silent_pages": 0,
+        "empty_summary": 0,
+        "empty_goal": 0,
+        "empty_thread": 0,
+        "resting_pages": null,
+        "mean_words": 17.88,
+        "over_28": 0,
+        "tagged_lines": 79,
+        "mean_tagged_characters": 117.53,
+        "sparse_tags": 29,
+        "mean_sparse_characters": 104.28,
+        "p50_seconds": 2.656,
+        "p95_seconds": 9.486,
+        "win": 49,
+        "tie": 0,
+        "loss": 15,
+        "both_win": 19,
+        "both_loss": 2,
+        "split_order": 11,
+        "dimensions": {
+          "read_aloud": 4.45,
+          "causality": 4.27,
+          "agency": 4.12,
+          "payoff": 3.91,
+          "pacing": 4.05,
+          "alignment": 4.81,
+          "delivery": 4.42
+        }
+      },
+      "plain": {
+        "pages": 40,
+        "retried_pages": 0,
+        "duplicate_pages": 1,
+        "memory_at_schema_limit": null,
+        "silent_pages": 0,
+        "empty_summary": 0,
+        "empty_goal": 0,
+        "empty_thread": 0,
+        "resting_pages": null,
+        "mean_words": 20.5,
+        "over_28": 4,
+        "tagged_lines": 64,
+        "mean_tagged_characters": 125.92,
+        "sparse_tags": 21,
+        "mean_sparse_characters": 114.17,
+        "p50_seconds": 2.817,
+        "p95_seconds": 20.789,
+        "win": 41,
+        "tie": 1,
+        "loss": 22,
+        "both_win": 12,
+        "both_loss": 3,
+        "split_order": 17,
+        "dimensions": {
+          "read_aloud": 4.41,
+          "causality": 3.94,
+          "agency": 3.95,
+          "payoff": 3.7,
+          "pacing": 3.69,
+          "alignment": 4.55,
+          "delivery": 4.27
+        }
+      }
+    },
+    "order_agreement": 75,
+    "order_disagreement": 69,
+    "positions": {
+      "tie": 2,
+      "A": 209,
+      "B": 77
+    },
+    "winners_in_both_orders": {
+      "baseline / heart": {
+        "star": "tie / heart",
+        "bubble": "heart / heart",
+        "socks": "heart / heart",
+        "drum": "baseline / heart"
+      },
+      "baseline / turn": {
+        "star": "baseline / turn",
+        "bubble": "baseline / turn",
+        "socks": "turn / turn",
+        "drum": "baseline / turn"
+      },
+      "baseline / thread": {
+        "star": "baseline / thread",
+        "bubble": "baseline / thread",
+        "socks": "thread / thread",
+        "drum": "baseline / thread"
+      },
+      "baseline / echo": {
+        "star": "baseline / echo",
+        "bubble": "baseline / echo",
+        "socks": "baseline / echo",
+        "drum": "baseline / echo"
+      },
+      "baseline / free": {
+        "star": "free / free",
+        "bubble": "baseline / free",
+        "socks": "free / free",
+        "drum": "baseline / free"
+      },
+      "baseline / wish": {
+        "star": "baseline / wish",
+        "bubble": "baseline / wish",
+        "socks": "wish / wish",
+        "drum": "baseline / wish"
+      },
+      "baseline / lap": {
+        "star": "lap / lap",
+        "bubble": "lap / lap",
+        "socks": "lap / lap",
+        "drum": "lap / lap"
+      },
+      "baseline / plain": {
+        "star": "baseline / plain",
+        "bubble": "plain / plain",
+        "socks": "plain / plain",
+        "drum": "baseline / plain"
+      },
+      "heart / turn": {
+        "star": "heart / heart",
+        "bubble": "heart / heart",
+        "socks": "heart / turn",
+        "drum": "heart / heart"
+      },
+      "heart / thread": {
+        "star": "heart / heart",
+        "bubble": "thread / thread",
+        "socks": "heart / thread",
+        "drum": "heart / heart"
+      },
+      "heart / echo": {
+        "star": "heart / heart",
+        "bubble": "heart / heart",
+        "socks": "heart / heart",
+        "drum": "heart / echo"
+      },
+      "heart / free": {
+        "star": "heart / free",
+        "bubble": "heart / heart",
+        "socks": "heart / heart",
+        "drum": "heart / free"
+      },
+      "heart / wish": {
+        "star": "heart / wish",
+        "bubble": "heart / heart",
+        "socks": "heart / wish",
+        "drum": "heart / wish"
+      },
+      "heart / lap": {
+        "star": "heart / heart",
+        "bubble": "lap / lap",
+        "socks": "heart / lap",
+        "drum": "heart / lap"
+      },
+      "heart / plain": {
+        "star": "heart / heart",
+        "bubble": "heart / plain",
+        "socks": "heart / plain",
+        "drum": "heart / plain"
+      },
+      "turn / thread": {
+        "star": "turn / thread",
+        "bubble": "thread / thread",
+        "socks": "turn / thread",
+        "drum": "thread / thread"
+      },
+      "turn / echo": {
+        "star": "echo / echo",
+        "bubble": "turn / echo",
+        "socks": "turn / turn",
+        "drum": "echo / echo"
+      },
+      "turn / free": {
+        "star": "free / free",
+        "bubble": "turn / free",
+        "socks": "free / free",
+        "drum": "free / free"
+      },
+      "turn / wish": {
+        "star": "wish / wish",
+        "bubble": "wish / wish",
+        "socks": "turn / wish",
+        "drum": "turn / wish"
+      },
+      "turn / lap": {
+        "star": "lap / lap",
+        "bubble": "lap / lap",
+        "socks": "lap / lap",
+        "drum": "lap / lap"
+      },
+      "turn / plain": {
+        "star": "turn / plain",
+        "bubble": "plain / plain",
+        "socks": "turn / plain",
+        "drum": "plain / plain"
+      },
+      "thread / echo": {
+        "star": "echo / echo",
+        "bubble": "thread / thread",
+        "socks": "thread / thread",
+        "drum": "thread / echo"
+      },
+      "thread / free": {
+        "star": "free / free",
+        "bubble": "thread / thread",
+        "socks": "thread / free",
+        "drum": "free / free"
+      },
+      "thread / wish": {
+        "star": "wish / wish",
+        "bubble": "thread / thread",
+        "socks": "thread / wish",
+        "drum": "wish / wish"
+      },
+      "thread / lap": {
+        "star": "lap / lap",
+        "bubble": "thread / lap",
+        "socks": "thread / lap",
+        "drum": "lap / lap"
+      },
+      "thread / plain": {
+        "star": "thread / plain",
+        "bubble": "thread / plain",
+        "socks": "plain / plain",
+        "drum": "plain / plain"
+      },
+      "echo / free": {
+        "star": "echo / free",
+        "bubble": "free / free",
+        "socks": "free / free",
+        "drum": "echo / free"
+      },
+      "echo / wish": {
+        "star": "echo / wish",
+        "bubble": "echo / wish",
+        "socks": "wish / wish",
+        "drum": "echo / wish"
+      },
+      "echo / lap": {
+        "star": "lap / lap",
+        "bubble": "lap / lap",
+        "socks": "lap / lap",
+        "drum": "lap / echo"
+      },
+      "echo / plain": {
+        "star": "echo / plain",
+        "bubble": "tie / plain",
+        "socks": "plain / plain",
+        "drum": "echo / plain"
+      },
+      "free / wish": {
+        "star": "free / wish",
+        "bubble": "free / wish",
+        "socks": "free / wish",
+        "drum": "free / wish"
+      },
+      "free / lap": {
+        "star": "free / lap",
+        "bubble": "lap / lap",
+        "socks": "free / lap",
+        "drum": "lap / lap"
+      },
+      "free / plain": {
+        "star": "free / plain",
+        "bubble": "plain / plain",
+        "socks": "free / plain",
+        "drum": "free / plain"
+      },
+      "wish / lap": {
+        "star": "wish / lap",
+        "bubble": "lap / lap",
+        "socks": "wish / lap",
+        "drum": "lap / lap"
+      },
+      "wish / plain": {
+        "star": "wish / wish",
+        "bubble": "plain / plain",
+        "socks": "plain / plain",
+        "drum": "plain / plain"
+      },
+      "lap / plain": {
+        "star": "lap / plain",
+        "bubble": "lap / plain",
+        "socks": "plain / plain",
+        "drum": "lap / lap"
+      }
+    }
+  },
+  "holdout": {
+    "split": "holdout",
+    "pages_per_story": 16,
+    "variants": {
+      "baseline": {
+        "pages": 96,
+        "retried_pages": 0,
+        "duplicate_pages": 0,
+        "memory_at_schema_limit": null,
+        "silent_pages": 0,
+        "empty_summary": 0,
+        "empty_goal": 0,
+        "empty_thread": 0,
+        "resting_pages": null,
+        "mean_words": 19.14,
+        "over_28": 3,
+        "tagged_lines": 192,
+        "mean_tagged_characters": 126.25,
+        "sparse_tags": 45,
+        "mean_sparse_characters": 109.54,
+        "p50_seconds": 3.838,
+        "p95_seconds": 9.572,
+        "win": 1,
+        "tie": 0,
+        "loss": 23,
+        "both_win": 0,
+        "both_loss": 11,
+        "split_order": 1,
+        "dimensions": {
+          "read_aloud": 4,
+          "causality": 2.88,
+          "agency": 3.33,
+          "payoff": 2.58,
+          "pacing": 2.58,
+          "alignment": 4,
+          "delivery": 4
+        }
+      },
+      "heart": {
+        "pages": 96,
+        "retried_pages": 1,
+        "duplicate_pages": 1,
+        "memory_at_schema_limit": null,
+        "silent_pages": 0,
+        "empty_summary": 0,
+        "empty_goal": 0,
+        "empty_thread": 0,
+        "resting_pages": null,
+        "mean_words": 19.53,
+        "over_28": 1,
+        "tagged_lines": 182,
+        "mean_tagged_characters": 125.73,
+        "sparse_tags": 40,
+        "mean_sparse_characters": 109.89,
+        "p50_seconds": 2.227,
+        "p95_seconds": 11.758,
+        "win": 17,
+        "tie": 0,
+        "loss": 7,
+        "both_win": 7,
+        "both_loss": 2,
+        "split_order": 3,
+        "dimensions": {
+          "read_aloud": 4.38,
+          "causality": 4.5,
+          "agency": 4.42,
+          "payoff": 3.88,
+          "pacing": 4,
+          "alignment": 4.75,
+          "delivery": 4.38
+        }
+      },
+      "lap": {
+        "pages": 96,
+        "retried_pages": 2,
+        "duplicate_pages": 3,
+        "memory_at_schema_limit": null,
+        "silent_pages": 2,
+        "empty_summary": 1,
+        "empty_goal": 1,
+        "empty_thread": 1,
+        "resting_pages": null,
+        "mean_words": 21.01,
+        "over_28": 5,
+        "tagged_lines": 188,
+        "mean_tagged_characters": 130.3,
+        "sparse_tags": 51,
+        "mean_sparse_characters": 115,
+        "p50_seconds": 4.363,
+        "p95_seconds": 10.336,
+        "win": 18,
+        "tie": 0,
+        "loss": 6,
+        "both_win": 8,
+        "both_loss": 2,
+        "split_order": 2,
+        "dimensions": {
+          "read_aloud": 4.62,
+          "causality": 4.42,
+          "agency": 4.54,
+          "payoff": 4.04,
+          "pacing": 3.71,
+          "alignment": 4.75,
+          "delivery": 4.58
+        }
+      }
+    },
+    "order_agreement": 15,
+    "order_disagreement": 3,
+    "positions": {
+      "B": 15,
+      "A": 21
+    },
+    "winners_in_both_orders": {
+      "baseline / heart": {
+        "bridge": "heart / heart",
+        "quiet": "heart / heart",
+        "tide": "heart / heart",
+        "echo": "baseline / heart",
+        "supper": "heart / heart",
+        "tail": "heart / heart"
+      },
+      "baseline / lap": {
+        "bridge": "lap / lap",
+        "quiet": "lap / lap",
+        "tide": "lap / lap",
+        "echo": "lap / lap",
+        "supper": "lap / lap",
+        "tail": "lap / lap"
+      },
+      "heart / lap": {
+        "bridge": "heart / lap",
+        "quiet": "heart / lap",
+        "tide": "heart / heart",
+        "echo": "lap / lap",
+        "supper": "heart / heart",
+        "tail": "lap / lap"
+      }
+    }
+  },
+  "sessions_common_prefix": {
+    "split": "days",
+    "pages_per_story": 19,
+    "variants": {
+      "lap": {
+        "pages": 76,
+        "retried_pages": 3,
+        "duplicate_pages": 0,
+        "memory_at_schema_limit": null,
+        "silent_pages": 2,
+        "empty_summary": 0,
+        "empty_goal": 0,
+        "empty_thread": 0,
+        "resting_pages": null,
+        "mean_words": 20.18,
+        "over_28": 5,
+        "tagged_lines": 149,
+        "mean_tagged_characters": 125.51,
+        "sparse_tags": 50,
+        "mean_sparse_characters": 111.76,
+        "p50_seconds": 2.548,
+        "p95_seconds": 8.178,
+        "win": 10,
+        "tie": 0,
+        "loss": 6,
+        "both_win": 2,
+        "both_loss": 0,
+        "split_order": 6,
+        "dimensions": {
+          "read_aloud": 4.38,
+          "causality": 4.38,
+          "agency": 4.38,
+          "payoff": 4.31,
+          "pacing": 3.81,
+          "alignment": 4.5,
+          "delivery": 4.38
+        }
+      },
+      "living": {
+        "pages": 76,
+        "retried_pages": 2,
+        "duplicate_pages": 1,
+        "memory_at_schema_limit": null,
+        "silent_pages": 3,
+        "empty_summary": 0,
+        "empty_goal": null,
+        "empty_thread": null,
+        "resting_pages": 0,
+        "mean_words": 21.2,
+        "over_28": 11,
+        "tagged_lines": 152,
+        "mean_tagged_characters": 134.62,
+        "sparse_tags": 43,
+        "mean_sparse_characters": 118.96,
+        "p50_seconds": 3.178,
+        "p95_seconds": 10.061,
+        "win": 9,
+        "tie": 0,
+        "loss": 7,
+        "both_win": 2,
+        "both_loss": 1,
+        "split_order": 5,
+        "dimensions": {
+          "read_aloud": 4.56,
+          "causality": 3.94,
+          "agency": 3.94,
+          "payoff": 4.06,
+          "pacing": 3.38,
+          "alignment": 4.5,
+          "delivery": 4.44
+        }
+      },
+      "flow": {
+        "pages": 76,
+        "retried_pages": 1,
+        "duplicate_pages": 0,
+        "memory_at_schema_limit": 13,
+        "silent_pages": 0,
+        "empty_summary": 0,
+        "empty_goal": null,
+        "empty_thread": null,
+        "resting_pages": 0,
+        "mean_words": 18.08,
+        "over_28": 3,
+        "tagged_lines": 144,
+        "mean_tagged_characters": 112.89,
+        "sparse_tags": 37,
+        "mean_sparse_characters": 97.58,
+        "p50_seconds": 5.392,
+        "p95_seconds": 7.74,
+        "win": 5,
+        "tie": 0,
+        "loss": 11,
+        "both_win": 0,
+        "both_loss": 3,
+        "split_order": 5,
+        "dimensions": {
+          "read_aloud": 4.19,
+          "causality": 3.69,
+          "agency": 3.75,
+          "payoff": 3.5,
+          "pacing": 3,
+          "alignment": 4.38,
+          "delivery": 4.19
+        }
+      }
+    },
+    "order_agreement": 4,
+    "order_disagreement": 8,
+    "positions": {
+      "A": 20,
+      "B": 4
+    },
+    "winners_in_both_orders": {
+      "lap / living": {
+        "boots": "lap / living",
+        "song": "lap / living",
+        "pocket": "lap / lap",
+        "shade": "lap / living"
+      },
+      "lap / flow": {
+        "boots": "lap / lap",
+        "song": "lap / flow",
+        "pocket": "lap / flow",
+        "shade": "lap / flow"
+      },
+      "living / flow": {
+        "boots": "living / living",
+        "song": "living / living",
+        "pocket": "living / flow",
+        "shade": "living / flow"
+      }
+    }
+  },
+  "sessions": {
+    "split": "days",
+    "pages_per_story": 24,
+    "variants": {
+      "lap": {
+        "pages": 96,
+        "retried_pages": 3,
+        "duplicate_pages": 1,
+        "memory_at_schema_limit": null,
+        "silent_pages": 2,
+        "empty_summary": 0,
+        "empty_goal": 0,
+        "empty_thread": 0,
+        "resting_pages": null,
+        "mean_words": 20.07,
+        "over_28": 5,
+        "tagged_lines": 189,
+        "mean_tagged_characters": 126.48,
+        "sparse_tags": 59,
+        "mean_sparse_characters": 112.16,
+        "p50_seconds": 2.586,
+        "p95_seconds": 10.159,
+        "win": 19,
+        "tie": 0,
+        "loss": 5,
+        "both_win": 7,
+        "both_loss": 0,
+        "split_order": 5,
+        "dimensions": {
+          "read_aloud": 4.54,
+          "causality": 4.46,
+          "agency": 4.46,
+          "payoff": 4.46,
+          "pacing": 3.88,
+          "alignment": 4.54,
+          "delivery": 4.5
+        }
+      },
+      "flow": {
+        "pages": 96,
+        "retried_pages": 1,
+        "duplicate_pages": 0,
+        "memory_at_schema_limit": 17,
+        "silent_pages": 0,
+        "empty_summary": 0,
+        "empty_goal": null,
+        "empty_thread": null,
+        "resting_pages": 0,
+        "mean_words": 17.76,
+        "over_28": 3,
+        "tagged_lines": 184,
+        "mean_tagged_characters": 111.89,
+        "sparse_tags": 47,
+        "mean_sparse_characters": 96.39,
+        "p50_seconds": 5.469,
+        "p95_seconds": 8.514,
+        "win": 16,
+        "tie": 0,
+        "loss": 8,
+        "both_win": 5,
+        "both_loss": 1,
+        "split_order": 6,
+        "dimensions": {
+          "read_aloud": 4.33,
+          "causality": 3.88,
+          "agency": 3.88,
+          "payoff": 3.71,
+          "pacing": 3.33,
+          "alignment": 4.54,
+          "delivery": 4.21
+        }
+      },
+      "now": {
+        "pages": 96,
+        "retried_pages": 0,
+        "duplicate_pages": 1,
+        "memory_at_schema_limit": 15,
+        "silent_pages": 0,
+        "empty_summary": 0,
+        "empty_goal": null,
+        "empty_thread": null,
+        "resting_pages": 1,
+        "mean_words": 15.79,
+        "over_28": 0,
+        "tagged_lines": 185,
+        "mean_tagged_characters": 102.07,
+        "sparse_tags": 60,
+        "mean_sparse_characters": 87.77,
+        "p50_seconds": 2.465,
+        "p95_seconds": 9.583,
+        "win": 2,
+        "tie": 1,
+        "loss": 21,
+        "both_win": 0,
+        "both_loss": 9,
+        "split_order": 3,
+        "dimensions": {
+          "read_aloud": 4.08,
+          "causality": 3.58,
+          "agency": 3.75,
+          "payoff": 3.21,
+          "pacing": 2.58,
+          "alignment": 4.25,
+          "delivery": 3.96
+        }
+      },
+      "notes": {
+        "pages": 96,
+        "retried_pages": 2,
+        "duplicate_pages": 1,
+        "memory_at_schema_limit": null,
+        "silent_pages": 0,
+        "empty_summary": 0,
+        "empty_goal": null,
+        "empty_thread": null,
+        "resting_pages": 1,
+        "mean_words": 17.26,
+        "over_28": 3,
+        "tagged_lines": 180,
+        "mean_tagged_characters": 113.05,
+        "sparse_tags": 51,
+        "mean_sparse_characters": 98.29,
+        "p50_seconds": 2.88,
+        "p95_seconds": 10.536,
+        "win": 10,
+        "tie": 1,
+        "loss": 13,
+        "both_win": 1,
+        "both_loss": 3,
+        "split_order": 8,
+        "dimensions": {
+          "read_aloud": 4.46,
+          "causality": 3.58,
+          "agency": 3.88,
+          "payoff": 3.58,
+          "pacing": 2.88,
+          "alignment": 4.42,
+          "delivery": 4.29
+        }
+      }
+    },
+    "order_agreement": 13,
+    "order_disagreement": 11,
+    "positions": {
+      "A": 34,
+      "B": 13,
+      "tie": 1
+    },
+    "winners_in_both_orders": {
+      "lap / flow": {
+        "boots": "lap / lap",
+        "song": "lap / flow",
+        "pocket": "lap / flow",
+        "shade": "lap / flow"
+      },
+      "lap / now": {
+        "boots": "lap / lap",
+        "song": "lap / lap",
+        "pocket": "lap / lap",
+        "shade": "lap / lap"
+      },
+      "lap / notes": {
+        "boots": "lap / lap",
+        "song": "lap / lap",
+        "pocket": "lap / notes",
+        "shade": "lap / notes"
+      },
+      "flow / now": {
+        "boots": "flow / flow",
+        "song": "flow / flow",
+        "pocket": "flow / flow",
+        "shade": "flow / flow"
+      },
+      "flow / notes": {
+        "boots": "flow / notes",
+        "song": "flow / flow",
+        "pocket": "flow / notes",
+        "shade": "flow / notes"
+      },
+      "now / notes": {
+        "boots": "tie / notes",
+        "song": "now / notes",
+        "pocket": "notes / notes",
+        "shade": "now / notes"
+      }
+    }
+  }
+}
