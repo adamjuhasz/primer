@@ -165,62 +165,27 @@ def simulate(api, pkg):
     session.install(pkg, "clean")
     require(session.done == session.total and sim.pending is None)
     require(sim.counts["userdata"] == 64 << 20)
-    require({"lk_a", "lk_b", "metadata", "super"} <= set(sim.order))
-    print("PASS simulated clean install,", len(sim.counts), "partitions")
-    print("BLOCK physical use of standard installer. It writes both bootloaders and erases data.")
+    require({"lk_a", "lk_b", "logo", "metadata", "super"} <= set(sim.order))
+    return sim
 
 
-
-def simulate_preservation(api, pkg, storage=None):
-    """Exercise the pinned flow on a fixture with a matching Haretic base."""
-    from clean_policy import CHANGES, Observation, review
-
-    parts = dict(api.flow.PLACE, userdata=(api.r1.USERDATA_START, 64 << 20))
-    official = api.package.Package(str(RELEASE))
-
-    class Fixture(SimulatedStorage):
-        def read(self, area, at, n):
-            if self.pending is None:
-                for key, names in (("lk", ("lk_a", "lk_b")), ("dtbo", ("dtbo_a", "dtbo_b")),
-                                   ("logo", ("logo",))):
-                    for name in names:
-                        start, size = self.parts[name]
-                        if start <= at and at + n <= start + size:
-                            pos = at - start
-                            return official.read(key)[pos:pos + n].ljust(n, b"\0")
-            return super().read(area, at, n)
-
-    class Restricted(api.flow.Session):
-        def install_plan(self, package, mode):
-            require(mode == "clean" and self.info.slot == "a")
-            plan = super().install_plan(package, mode)
-            observed = []
-            for _, name, src, length in plan:
-                same = None
-                if name not in CHANGES:
-                    offset, size = parts[name]
-                    if isinstance(src, tuple) and src[0] == "lk":
-                        expected = src[1]
-                    elif isinstance(src, tuple) and src[0] == "copy":
-                        start, count = parts[src[1]]
-                        expected = self.dev.read("user", start, min(count, size))
-                    elif callable(src):
-                        expected = bytes(length or size)
-                    else:
-                        expected = src if length == "image" else src.ljust(size, b"\0")
-                    same = self.dev.read("user", offset, len(expected)) == expected
-                observed.append(Observation(name, same))
-            accepted = review(observed)
-            return [step for step in plan if step[1] in accepted]
-
-    sim = Fixture(parts, api.r1) if storage is None else storage
-    session = Restricted(sim, api.flow.Reporter())
-    session.info = api.flow.Info(identity={"user_size": 125000000000}, parts=parts,
-                                 slot="a", lock="unlocked", lk={"a": "haretic", "b": "haretic"})
-    session.install(pkg, "clean")
-    require(session.done == session.total and sim.pending is None)
-    require(set(sim.order) == CHANGES and sim.order[-2:] == ["boot_a", "para"])
-    print("PASS synthetic matching Haretic fixture only,", sim.order)
+def compare_clean_installs(api, pkg):
+    """Run the same unmodified Haretic installer on two independent slot A fixtures."""
+    original = api.package.Package(str(RELEASE))
+    require(original.checked())
+    for key, _, _ in api.package.IMAGES:
+        with original.open(key) as stream:
+            require(hashlib.file_digest(stream, "sha256").hexdigest() ==
+                    original.manifest["images"][key]["sha256"])
+    stock = simulate(api, original)
+    primer = simulate(api, pkg)
+    require(primer.order == stock.order)
+    # The smaller Android image yields fewer sparse runs. All other write lengths must agree.
+    for name in stock.counts.keys() - {"super"}:
+        require(primer.counts[name] == stock.counts[name])
+    print("PASS identical Haretic clean-install order,", len(primer.counts), "partitions", primer.order)
+    print("PASS identical byte counts outside sparse super")
+    print("SIMULATION ONLY. Clean install writes both LK copies and the splash and erases user data.")
 
 
 if __name__ == "__main__":
@@ -228,5 +193,4 @@ if __name__ == "__main__":
     build = selected_build()
     package = installer.package.Package(str(build.archive))
     verify_inputs(installer, package, build)
-    simulate(installer, package)
-    simulate_preservation(installer, package)
+    compare_clean_installs(installer, package)

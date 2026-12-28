@@ -1,4 +1,21 @@
-# R1 installation and rollback validation · 2026-12-27 UTC
+# R1 installation and rollback validation
+
+## Haretic clean-install comparison · 2026-12-28 UTC
+
+The current PrimerOS package uses Haretic 1.0.1's package builder. For the 012447 development build use the unchanged Haretic clean-install flow as the reference. The older seven-partition wrapper and its extra comparison steps are historical experiments. Keep them out of the current install workflow. The earlier attempt failed during a repeated read, before any write. Its cause is unknown.
+
+Run these offline checks on the Mac with the pinned private inputs. Neither command opens USB.
+
+```sh
+python3 tooling/device/check_clean_install.py --stock-splash
+python3 tooling/device/rehearse_interruption.py --stock-splash
+```
+
+On matching simulated slot A layouts the official bvN nightly and PrimerOS have identical write order and cover 22 partitions. Only the sparse super byte count differs. Haretic writes both LK payloads while retaining the existing trailing bytes in each LK partition. It writes the packaged logo and erases user data. The PrimerOS package contains the original Haretic LK and logo bytes. There is no special skip for them.
+
+This is a simulation. Restoring a temporary file snapshot cannot establish physical recovery. No hardware operation or approval is implied.
+
+## Historical checks · 2026-12-27 UTC
 
 **Flash blocked.** The supported update path cannot authenticate this build. The available restore archive predates Haretic and would write a locked security configuration. The physical R1 remained in its running OS throughout this check. No device writes, mode changes, live restore or USB download-agent session took place.
 
