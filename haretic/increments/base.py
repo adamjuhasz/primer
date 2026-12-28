@@ -1,7 +1,8 @@
-"""Offline Linux build of the R1 verification-only baseline. No device access.
+"""Offline Linux build of the R1 baseline and isolated updates. No device access.
 
 Use archived AOSP tools and a verified, extracted non-root Haretic nightly.
-Keep the original filesystem bytes, partition sizes, boot, DTBO and firmware.
+Keep the original partition sizes, boot, DTBO and firmware. The first stage
+also keeps all filesystem bytes. Later stages require reviewed EROFS digests.
 Require dm-verity with the feature set supported by the bundled kernel.
 Only the public AOSP test key is supported. This is a development image.
 """
@@ -16,6 +17,8 @@ import subprocess
 import sys
 
 VERSION = 'haretic-20261228-0300-primerbase'
+VERSIONS = {1: VERSION, 2: 'haretic-20261228-0400-primerbtn', 3: 'haretic-20261228-0500-primeros'}
+ARTWORK = '71eebdc7045584fe91cad22b855fe78568f92f018067092950973027dcc56e05'
 STOCK_VERSION = 'haretic-20261222-1654-nightly'
 STOCK = {
     'super.img': '31d01658f2e0f27ef9b7073bb53fc4ba121119b170e6162c5aba4a52102687d5',
@@ -59,8 +62,22 @@ def copy_range(src, offset, dest, size):
             size -= len(data)
 
 
-def prepare(stock, tools, output):
+def replacements(stage, system, system_sha256, product):
+    check(stage in VERSIONS, 'unknown stage')
+    if stage == 1:
+        check(system is system_sha256 is product is None, 'baseline cannot replace files')
+        return {}
+    check(system and re.fullmatch('[0-9a-f]{64}', system_sha256 or ''), 'need reviewed system')
+    check((product is not None) == (stage == 3), 'wrong artwork stage')
+    result = {'system': (system, system_sha256)}
+    if product:
+        result['product'] = (product, ARTWORK)
+    return result
+
+
+def prepare(stock, tools, output, stage=1, system=None, system_sha256=None, product=None):
     check(os.getuid() != 0, 'use a dedicated unprivileged account')
+    changes = replacements(stage, system, system_sha256, product)
     for file, expected in STOCK.items():
         check(sha(stock / file) == expected, 'wrong input ' + file)
     avb = tools / 'external/avb/avbtool.py'
@@ -104,7 +121,16 @@ def prepare(stock, tools, output):
         '--prop', 'com.android.build.dtbo.fingerprint:' + props['com.android.build.dtbo.fingerprint'])
     for part, (start, end, size) in LAYOUT.items():
         image = images / (part + '.img')
-        copy_range(source / image.name, 0, image, size)
+        if part in changes:
+            path, expected = changes[part]
+            check(path.is_file() and not path.is_symlink(), 'expected raw EROFS file')
+            length = path.stat().st_size
+            check(length % 4096 == 0 and 0 < length < end - start, 'invalid raw size')
+            copy_range(path, 0, image, length)
+            check(sha(image) == expected, 'unreviewed ' + part + ' filesystem')
+            salts[part] = os.urandom(32).hex()
+        else:
+            copy_range(source / image.name, 0, image, size)
         args = []
         for name, value in props.items():
             if name.startswith('com.android.build.' + part + '.'):
@@ -120,7 +146,7 @@ def prepare(stock, tools, output):
         args.extend(['--include_descriptors_from_image', item])
     vbmeta = images / 'vbmeta.img'
     run(*tool, 'make_vbmeta_image', '--output', vbmeta, '--algorithm', 'SHA256_RSA4096',
-        '--key', key, '--padding_size', '65536', '--prop', 'com.haretic.version:' + VERSION,
+        '--key', key, '--padding_size', '65536', '--prop', 'com.haretic.version:' + VERSIONS[stage],
         '--prop', 'com.haretic.style:haretic', '--prop', 'com.haretic.gapps:false', *args)
     run(*tool, 'verify_image', '--image', vbmeta, '--key', key)
     run(*tool, 'calculate_vbmeta_digest', '--hash_algorithm', 'sha256', '--image', vbmeta)
@@ -135,12 +161,17 @@ def prepare(stock, tools, output):
     run(binaries / 'lpmake', *args, '--sparse', '--output', images / 'super.img')
     report = {file: sha(images / file) for file in STOCK}
     (output / 'images.json').write_text(json.dumps(report, indent=2) + '\n')
-    print('Built', VERSION, 'for separate package validation')
+    print('Built', VERSIONS[stage], 'for separate package validation')
 
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     for arg in ('stock', 'android', 'output'):
         p.add_argument(arg, type=Path)
+    p.add_argument('--stage', type=int, choices=VERSIONS, default=1)
+    p.add_argument('--system', type=Path)
+    p.add_argument('--system-sha256')
+    p.add_argument('--product', type=Path)
     opts = p.parse_args()
-    prepare(opts.stock.resolve(), opts.android.resolve(), opts.output.resolve())
+    prepare(opts.stock.resolve(), opts.android.resolve(), opts.output.resolve(),
+            opts.stage, opts.system, opts.system_sha256, opts.product)

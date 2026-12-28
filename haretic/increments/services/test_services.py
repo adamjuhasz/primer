@@ -1,0 +1,174 @@
+"""Host fixtures only. No invocation of the Android build or /work mutation."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+from haretic.increments.services import services as s
+from haretic.increments.services import watchdog
+
+
+class ServicesTest(unittest.TestCase):
+    def test_markers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            jar = Path(tmp) / "services.jar"
+            for data, button, ok in (
+                (b"", False, True),
+                (b"", True, False),
+                (b"org.primer.book SIDE_CLICK", True, True),
+                (b"org.primer.book SIDE_CLICK", False, False),
+                (b"org.primer.book SIDE_CLICK PrimerWatchdog", True, False),
+            ):
+                with zipfile.ZipFile(jar, "w") as z:
+                    z.writestr("classes.dex", b"dex\n039\0PhoneWindowManager;")
+                    z.writestr("classes2.dex", b"dex\n039\0" + data)
+                if ok:
+                    self.assertEqual(len(s.dex_hashes(jar, button)), 2)
+                else:
+                    with self.assertRaises(ValueError):
+                        s.dex_hashes(jar, button)
+
+    def test_disposable_restore(self):
+        source = s.HERE.parents[2] / ".local/framework/PhoneWindowManager.java"
+        if not source.exists():
+            self.skipTest("No cached upstream policy")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            policy = root / s.POLICY
+            policy.parent.mkdir(parents=True)
+            policy.write_bytes(source.read_bytes())
+            wm = policy.parents[1] / "wm"
+            wm.mkdir()
+            tracked = wm / "Tracked.java"
+            tracked.write_text("original")
+            s.git(root, "init", "-q")
+            s.git(root, "add", ".")
+            s.git(root, "-c", "user.name=Fixture", "-c", "user.email=test@example.org",
+                  "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
+            tracked.write_text("changed")
+            cold = {}
+            for path in [tracked, wm / "PrimerWatchdog.java", wm / "RebootGuard.java"]:
+                path.write_text("changed")
+                cold[str(path.relative_to(root))] = s.sha(path.read_bytes())
+            with patch.object(s, "REV", s.git(root, "rev-parse", "HEAD").decode().strip()), \
+                    patch.object(s, "COLD", cold):
+                tracked.write_text("unexpected")
+                with self.assertRaises(ValueError):
+                    s.restore(root)
+                self.assertEqual(tracked.read_text(), "unexpected")
+                tracked.write_text("changed")
+                s.restore(root)
+                self.assertEqual(tracked.read_text(), "original")
+                s.git(root, "apply", s.PATCH)
+                s.verify(root, "button")
+                policy.write_bytes(policy.read_bytes() + b"// unexpected")
+                with self.assertRaises(ValueError):
+                    s.verify(root, "button")
+
+
+class WatchdogBuildTest(unittest.TestCase):
+    def mock(self, name, *args, **kwargs):
+        replacement = patch.object(s, name, *args, **kwargs)
+        self.addCleanup(replacement.stop)
+        return replacement.start()
+
+    def setUp(self):
+        cache = s.HERE.parents[2] / ".local/framework"
+        if not all((cache / Path(name).name).is_file() for name in (s.ATM, s.POLICY)):
+            self.skipTest("No cached upstream framework sources")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.android = Path(tmp.name).resolve()
+        self.root = self.android / "frameworks/base"
+        self.live = self.android / "out/target/product/r1/system/framework"
+        self.result = self.android / "results"
+        self.result.mkdir()
+        for name in (s.ATM, s.POLICY):
+            path = self.root / name
+            path.parent.mkdir(parents=True)
+            path.write_bytes((cache / path.name).read_bytes())
+        s.git(self.root, "init", "-q")
+        s.git(self.root, "add", ".")
+        s.git(self.root, "-c", "user.name=Fixture", "-c", "user.email=test@example.org",
+              "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
+        self.mock("REV", s.git(self.root, "rev-parse", "HEAD").decode().strip())
+        self.mock("check_dependency")
+        self.compile = self.mock("compile_services", side_effect=self.fake_compile)
+        base = s.build(self.android, self.result, "baseline")
+        s.git(self.root, "apply", s.PATCH)
+        button = s.build(self.android, self.result, "button")
+        self.comparison = self.result / "comparison.json"
+        self.comparison.write_text(json.dumps({
+            "revision": s.REV, "baseline": base, "button": button, "changed": list(s.OUTPUTS),
+        }))
+        self.compile.reset_mock()
+
+    def fake_compile(self, cwd, outputs):
+        changes = s.git(self.root, "diff", "--name-only").decode().splitlines()
+        state = "baseline"
+        if s.POLICY in changes:
+            state = "button"
+        if s.ATM in changes:
+            state = "watchdog"
+        markers = b"PhoneWindowManager;"
+        if state != "baseline":
+            markers += b"org.primer.book SIDE_CLICK"
+        if state == "watchdog":
+            markers += (b"Lcom/android/server/wm/PrimerWatchdog; Lcom/android/server/wm/RebootGuard; "
+                        b"mPrimerWatchdog PrimerRecovery primer-recovery-attempted")
+        for name in outputs:
+            path = cwd / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if path.suffix == ".jar":
+                with zipfile.ZipFile(path, "w") as jar:
+                    jar.writestr("classes.dex", b"dex\n039\0" + markers)
+            else:
+                path.write_text(state)
+
+    def test_third_build(self):
+        previous = self.comparison.read_bytes()
+        watchdog.run(self.android, self.result, False)
+        self.compile.assert_not_called()
+        s.verify(self.root, "button")
+        with patch("builtins.print"):
+            watchdog.run(self.android, self.result, True)
+        self.compile.assert_called_once()
+        s.verify(self.root, "watchdog")
+        self.assertEqual(self.comparison.read_bytes(), previous)
+        report = json.loads((self.result / "watchdog.json").read_text())
+        self.assertEqual(report["button"], json.loads(previous)["button"])
+        self.assertEqual(report["changed"], list(s.OUTPUTS))
+        self.assertEqual(report["watchdog"]["files"], {
+            name: s.sha((self.result / "watchdog" / name).read_bytes()) for name in s.OUTPUTS
+        })
+        with self.assertRaises(ValueError):
+            watchdog.run(self.android, self.result, True)
+
+    def test_preflight_rejects_wrong_inputs(self):
+        for path in (self.comparison, self.result / "baseline/services.jar.prof",
+                     self.result / "button/services.jar.prof", self.live / "services.jar.prof"):
+            with self.subTest(path=path):
+                previous = path.read_bytes()
+                path.write_bytes(b"{}")
+                with self.assertRaises(ValueError):
+                    watchdog.run(self.android, self.result, True)
+                path.write_bytes(previous)
+        with patch.object(s, "WATCHDOG_FILES", {
+            **s.WATCHDOG_FILES, str(s.WM / "PrimerWatchdog.java"): s.HEARTBEAT.with_name("PrimerWatchdog.java"),
+        }):
+            with self.assertRaises(ValueError):
+                watchdog.run(self.android, self.result, True)
+        self.compile.assert_not_called()
+        s.verify(self.root, "button")
+
+    def test_postbuild_rejects_wrong_source_or_stale_jar(self):
+        old = (self.live / "services.jar").read_bytes()
+        self.compile.side_effect = lambda *args, **kwargs: (self.live / "services.jar").write_bytes(old)
+        with self.assertRaisesRegex(ValueError, "markers"):
+            watchdog.run(self.android, self.result, True)
+        self.assertFalse((self.result / "watchdog.json").exists())
+        (self.root / s.WM / "FallbackTest.java").write_text("unexpected")
+        with self.assertRaisesRegex(ValueError, "mismatched paths"):
+            s.verify(self.root, "watchdog")

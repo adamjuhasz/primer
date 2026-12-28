@@ -1,4 +1,4 @@
-"""HOST only. Compare the first Primer base package to the pinned bvN nightly.
+"""HOST only. Compare a reviewed Primer update to the pinned bvN nightly.
 
 Requires the checked local nightly, pinned installer sources and AOSP avbtool.
 Never loads a hardware driver. The development AVB test key is public.
@@ -7,6 +7,7 @@ import argparse
 from collections import Counter
 from contextlib import nullcontext
 import hashlib
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -15,9 +16,9 @@ from tempfile import TemporaryDirectory
 
 from check_clean_install import (LOCAL, RELEASE, SUPER_SIZE, SimulatedStorage, check_primer_verity,
                                  digest, extents, pinned_installer, require, sha, simulate)
+from haretic.increments.base import ARTWORK, VERSION, VERSIONS
 
 STOCK_SHA = "4b45e42a83d2e534eff1d27bb004bf392ef88c1e56768c0f7f6189c57e86b545"
-VERSION = "haretic-20261228-0300-primerbase"
 AVB = LOCAL / "increments/host/android/external/avb"
 PREFIX = 405504
 
@@ -38,25 +39,59 @@ def descriptors(blob):
         at += length
 
 
-def expected_descriptor(tag, body, old_version):
+def reviewed(stage, system_sha256):
+    require(stage in VERSIONS)
+    if stage == 1:
+        require(system_sha256 is None)
+        return {}
+    require(re.fullmatch("[0-9a-f]{64}", system_sha256 or ""))
+    result = {"system": system_sha256}
+    if stage == 3:
+        result["product"] = ARTWORK
+    return result
+
+
+def expected_descriptor(tag, body, old_version, version=VERSION):
     if tag == 1:
         # Packed AvbHashtreeDescriptor body: clear only roots, offset and size.
         return body[:36] + bytes(20) + body[56:]
     if tag == 0 and body[16:].startswith(b"com.haretic.version\0"):
         require(old_version.encode() in body)
-        value = struct.pack(">QQ", 19, len(VERSION)) + b"com.haretic.version\0" + VERSION.encode() + b"\0"
+        value = struct.pack(">QQ", 19, len(version)) + b"com.haretic.version\0" + version.encode() + b"\0"
+        require(len(value) <= len(body))
         return value.ljust(len(body), b"\0")
     return body
 
 
-def compare_vbmeta(api, stock, candidate):
+def adjusted_tree(tag, body, changed):
+    """Only size, tree placement, salt and root may vary on rebuilt EROFS.
+
+    inspect_super pins the reviewed payload and avbtool verifies the resulting
+    tree and signature. All other descriptor fields must match the baseline.
+    """
+    if tag != 1 or not changed:
+        return body
+    length, salt, root = struct.unpack_from(">III", body, 88)
+    begin = 164 + length
+    require(0 < length <= 10 and salt == 32 and root == 20 and begin + salt + root <= len(body))
+    if body[164:begin].decode("ascii") not in changed:
+        return body
+    size, offset, tree = struct.unpack_from(">QQQ", body, 4)
+    require(size == offset and size > 0 and tree > 0 and size % 4096 == tree % 4096 == 0)
+    require(any(body[begin:begin + salt]) and any(body[begin + salt:begin + salt + root]))
+    return body[:4] + bytes(24) + body[28:begin] + bytes(salt + root) + body[begin + salt + root:]
+
+
+def compare_vbmeta(api, stock, candidate, stage=1, system_sha256=None):
+    changed = reviewed(stage, system_sha256)
+    version = VERSIONS[stage]
     old, new = stock.read("vbmeta"), candidate.read("vbmeta")
-    expected = Counter((tag, expected_descriptor(tag, body, stock.version))
+    expected = Counter((tag, adjusted_tree(tag, expected_descriptor(tag, body, stock.version, version), changed))
                        for tag, body in descriptors(old))
-    require(Counter(descriptors(new)) == expected)
+    require(Counter((tag, adjusted_tree(tag, body, changed)) for tag, body in descriptors(new)) == expected)
     require(new[112:128] == bytes(16) and new[4032:5064] == old[4032:5064])
     props, hashes = api.flow.avb_parse(new)
-    require(props["com.haretic.version"] == candidate.version == VERSION)
+    require(props["com.haretic.version"] == candidate.version == version)
     require(props["com.haretic.style"] == "haretic" and props["com.haretic.gapps"] == "false")
     for name in ("boot", "dtbo"):
         length, algorithm, salt, expected_hash = hashes[name]
@@ -156,25 +191,42 @@ def checked_stock(api):
     return stock
 
 
-def validate(archive, expected):
-    require(archive.is_file() and archive.name == VERSION + "-r1_bvN.tar.xz")
+def compare_filesystems(reference, actual, changed):
+    require(reference[0] == actual[0] and reference[1].keys() == actual[1].keys())
+    require(changed.keys() <= actual[1].keys())
+    for name, summary in actual[1].items():
+        if name in changed:
+            require(summary[1] == changed[name] and summary[1] != reference[1][name][1])
+            require(summary[2] != reference[1][name][2])
+        else:
+            require(summary == reference[1][name])
+
+
+def validate(archive, expected, stage=1, system_sha256=None):
+    changed = reviewed(stage, system_sha256)
+    version = VERSIONS[stage]
+    require(archive.is_file() and archive.name == version + "-r1_bvN.tar.xz")
     require(0 < archive.stat().st_size <= 3 << 30 and sha(archive) == expected)
     api = pinned_installer()
     stock = checked_stock(api)
     with TemporaryDirectory() as tmp:
         candidate = api.package.Package(str(archive), unpack_root=tmp)
-        require(candidate.version == VERSION and 0 < candidate.size("super") <= 3 << 30)
+        require(candidate.version == version and 0 < candidate.size("super") <= 3 << 30)
         require(set(candidate.manifest["images"]) == set(stock.manifest["images"]))
         for flag in ("root", "aosp", "gapps"):
             require(candidate.manifest[flag] is False)
         for key in ("boot", "logo", "lk", "dtbo"):
             require(candidate.manifest["images"][key] == stock.manifest["images"][key])
         require(candidate.verify(progress=lambda done, total: require(done <= total)))
-        compare_vbmeta(api, stock, candidate)
+        compare_vbmeta(api, stock, candidate, stage, system_sha256)
+        if stage > 1:
+            require(not api.flow.update_problems(dict(version=VERSIONS[stage - 1], aosp=False,
+                                                       gapps=False, root=False), candidate))
         folder = Path(candidate.folder)
         reference = inspect_super(api, stock)
-        require(inspect_super(api, candidate, folder) == reference)
-        for name, (size, payload, tree) in reference[1].items():
+        actual = inspect_super(api, candidate, folder)
+        compare_filesystems(reference, actual, changed)
+        for name, (size, payload, tree) in actual[1].items():
             print("PASS HOST", name, size, "payload SHA256", payload, "tree SHA256", tree)
         verify_images(folder)
         compare_operations(api, stock, candidate)
@@ -184,5 +236,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--sha256", required=True)
+    parser.add_argument("--stage", type=int, choices=VERSIONS, default=1)
+    parser.add_argument("--system-sha256")
     args = parser.parse_args()
-    validate(args.archive, args.sha256)
+    validate(args.archive, args.sha256, args.stage, args.system_sha256)

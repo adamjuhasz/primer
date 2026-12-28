@@ -1,0 +1,184 @@
+// Compiled with the Android stubs from haretic/power/SideClick.java.in.
+class Relay extends SideClick {
+    final java.util.ArrayDeque<Runnable> queue = new java.util.ArrayDeque<>();
+    final Handler mHandler = new Handler() {
+        @Override void post(Runnable task) { queue.add(task); }
+    };
+
+@METHOD@
+    int keyCode = KeyEvent.KEYCODE_POWER;
+    void route(KeyEvent event, boolean interactiveAndAwake, boolean isInjected,
+            boolean isKeyGestureTriggered) {
+@HOOK@
+    }
+
+    private void press(KeyEvent event, boolean awake, boolean injected, boolean gesture) {
+        event.action = KeyEvent.ACTION_DOWN;
+        route(event, awake, injected, gesture);
+        release(event);
+    }
+
+    private void release(KeyEvent event) {
+        event.action = 1;
+        route(event, true, false, false);
+    }
+
+    void testHold() {
+        KeyEvent e = new KeyEvent();
+        e.up = e.down;
+        int power = KeyEvent.KEYCODE_POWER;
+        keyCode = 1;
+        // The real click hook is inside the power case. Exercise only the early hook.
+        route(e, false, false, false);
+        keyCode = power;
+        route(e, false, true, false);
+        route(e, false, false, true);
+        e.device = -1;
+        route(e, false, false, false);
+        e.device = 0;
+        e.canceled = true;
+        route(e, false, false, false);
+        e.canceled = false;
+        e.repeats = 1;
+        route(e, false, false, false);
+        e.repeats = 0;
+        e.held = true;
+        route(e, false, false, false);
+        e.held = false;
+        if (mHandler.pending != null) throw new AssertionError("invalid down");
+
+        // Wake, repeat, release just before the deadline. Even a dequeued callback is inert.
+        route(e, false, false, false);
+        Runnable stale = mHandler.pending;
+        e.repeats = 1;
+        e.held = true;
+        e.up += 500;
+        route(e, true, false, false);
+        if (stale == null || mHandler.pending != stale || mHandler.deadline != e.down + 10000)
+            throw new AssertionError("repeat restarted hold");
+        e.repeats = 0;
+        e.held = false;
+        e.up = e.down + 9999;
+        mHandler.advance(e.up);
+        release(e);
+        stale.run();
+        if (shutdowns != 0 || mHandler.pending != null) throw new AssertionError("early release");
+
+        // A canceled repeat and a gesture on up each disarm the timer.
+        e = new KeyEvent();
+        e.up = e.down;
+        route(e, true, false, false);
+        e.canceled = true;
+        e.repeats = 1;
+        route(e, true, false, false);
+        if (mHandler.pending != null) throw new AssertionError("canceled repeat");
+        e.canceled = false;
+        e.repeats = 0;
+        route(e, true, false, false);
+        e.action = 1;
+        route(e, true, false, true);
+        if (mHandler.pending != null) throw new AssertionError("gesture");
+
+        // Focus and keyguard cannot disable orderly shutdown. A new down replaces the timer.
+        mDefaultDisplayFocus = null;
+        showing = true;
+        e.action = KeyEvent.ACTION_DOWN;
+        route(e, true, false, false);
+        stale = mHandler.pending;
+        e.up = ++e.down;
+        route(e, false, false, false);
+        stale.run();
+        e.device = 2;
+        release(e);
+        e.device = 0;
+        route(e, true, true, false);
+        mHandler.advance(e.down + 9999);
+        if (shutdowns != 0) throw new AssertionError("premature shutdown");
+        mHandler.advance(e.down + 10000);
+        mHandler.advance(e.down + 20000);
+        release(e);
+        if (shutdowns != 1 || !queue.isEmpty()) throw new AssertionError("hold dispatch");
+
+        ActivityManager.monkey = true;
+        e.action = KeyEvent.ACTION_DOWN;
+        route(e, true, false, false);
+        mHandler.advance(e.down + 10000);
+        if (shutdowns != 1) throw new AssertionError("monkey shutdown");
+        ActivityManager.monkey = false;
+    }
+
+    void test() {
+        KeyEvent e = new KeyEvent();
+        e.device = 0; // Built-in input can be zero.
+        press(e, false, false, false); // Wake on down, fully awake by up.
+        press(e, true, true, false);
+        press(e, true, false, true);
+        e.device = -1;
+        press(e, true, false, false);
+        e.device = 0;
+        e.repeats = 1;
+        press(e, true, false, false);
+        e.repeats = 0;
+        e.held = true;
+        press(e, true, false, false);
+        e.held = false;
+        e.up = e.down + 351;
+        press(e, true, false, false);
+        e.up = e.down + 350;
+        showing = true;
+        press(e, true, false, false);
+        showing = false;
+        restricted = true;
+        press(e, true, false, false);
+        restricted = false;
+        fullyOn = false;
+        press(e, true, false, false);
+        fullyOn = true;
+        mDefaultDisplay.state = 0;
+        press(e, true, false, false);
+        mDefaultDisplay.state = Display.STATE_ON;
+        mDefaultDisplayFocus.owner = "other";
+        press(e, true, false, false);
+        mDefaultDisplayFocus = null;
+        press(e, true, false, false);
+        mDefaultDisplayFocus = new WindowState();
+        e.action = KeyEvent.ACTION_DOWN;
+        route(e, true, false, false);
+        e.device = 2;
+        release(e);
+        e.device = 0;
+        release(e); // Mismatched edges must disarm.
+        e.action = KeyEvent.ACTION_DOWN;
+        route(e, true, false, false);
+        e.canceled = true;
+        release(e);
+        e.canceled = false;
+        if (!queue.isEmpty() || sent != null) throw new AssertionError("unexpected click");
+
+        press(e, true, false, false);
+        mDefaultDisplayFocus = new WindowState();
+        queue.remove().run();
+        if (sent != null) throw new AssertionError("focus changed before delivery");
+
+        // Replay three completed presses. Never retain or read a recycled KeyEvent.
+        for (int i = 0; i < 3; i++) {
+            long down = e.down, up = e.up;
+            press(e, true, false, false);
+            release(e); // A duplicate release is inert.
+            e.down = up + 100;
+            e.up = e.down + 100;
+            if (queue.size() != 1 || sent != null) throw new AssertionError("dispatch count");
+            queue.remove().run();
+            if (sent == null || !sent.action.equals("org.primer.book.SIDE_CLICK")
+                    || !sent.target.equals("org.primer.book") || sent.flags != 3
+                    || sent.extras.size() != 2 || sent.extras.get("down") != down
+                    || sent.extras.get("up") != up) throw new AssertionError("click payload");
+            sent = null;
+        }
+    }
+
+    public static void main(String[] args) {
+        new Relay().test();
+        new Relay().testHold();
+    }
+}

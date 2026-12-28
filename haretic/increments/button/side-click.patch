@@ -1,0 +1,133 @@
+--- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
++++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+@@ -1258,7 +1258,7 @@
+                 mHandler.removeCallbacks(mWheelSideButtonHeldLong);
+                 final WindowState focus = mDefaultDisplayFocus;
+                 mWheelSideButtonHeldOn = focus == null ? null : focus.getOwningPackage();
+-                mHandler.postDelayed(mWheelSideButtonHeldLong, WHEEL_SIDE_BUTTON_HELD_LONG_MS);
++                // No wheel help prompt during a Primer power hold.
+             }
+             return;
+         }
+@@ -1349,6 +1349,87 @@
+         return LineageSettings.Secure.getIntForUser(mContext.getContentResolver(),
+                 LineageSettings.Secure.WHEEL_SIDE_BUTTON_WAKE_DOUBLE, 0,
+                 UserHandle.USER_CURRENT) != 0;
+     }
++
++    // Track the physical key independently of reader focus, even while waking.
++    private static final long PRIMER_SHUTDOWN_MS = 10_000;
++    private final Object mPrimerPowerLock = new Object();
++    private int mPrimerPowerDevice;
++    private long mPrimerPowerDown;
++    private Runnable mPrimerPowerOff;
++
++    private void trackPrimerPowerHold(KeyEvent event, boolean gesture) {
++        final int device = event.getDeviceId();
++        if (device < 0) return;
++        final long down = event.getDownTime();
++        synchronized (mPrimerPowerLock) {
++            if (mPrimerPowerOff != null && device != mPrimerPowerDevice) return;
++            final boolean pressed = event.getAction() == KeyEvent.ACTION_DOWN
++                    && !gesture && !event.isCanceled() && down >= 0;
++            final boolean repeat = event.getRepeatCount() != 0;
++            if (pressed && repeat && down == mPrimerPowerDown) {
++                return; // Repeats never move the deadline.
++            }
++            if (mPrimerPowerOff != null) {
++                mHandler.removeCallbacks(mPrimerPowerOff);
++                mPrimerPowerOff = null;
++            }
++            if (!pressed || repeat || event.isLongPress() || down != event.getEventTime()) return;
++            mPrimerPowerDevice = device;
++            mPrimerPowerDown = down;
++            mPrimerPowerOff = new Runnable() {
++                @Override
++                public void run() {
++                    synchronized (mPrimerPowerLock) {
++                        // Release or replacement can race a callback already dequeued.
++                        if (mPrimerPowerOff != this) return;
++                        mPrimerPowerOff = null;
++                    }
++                    if (!ActivityManager.isUserAMonkey()) {
++                        mWindowManagerFuncs.shutdown(false);
++                    }
++                }
++            };
++            mHandler.postAtTime(mPrimerPowerOff, down + PRIMER_SHUTDOWN_MS);
++        }
++    }
++
++    // Observe physical clicks only. Haretic still handles power and wake.
++    private long mPrimerDownTime = -1;
++    private int mPrimerDevice;
++
++    private void notifyPrimerSideClick(KeyEvent event, boolean awake) {
++        final String book = "org.primer.book";
++        final WindowState focus = mDefaultDisplayFocus;
++        final int device = event.getDeviceId();
++        final long down = event.getDownTime();
++        final boolean active = awake && device >= 0 && event.getRepeatCount() == 0
++                && !event.isCanceled() && !event.isLongPress()
++                && focus != null && book.equals(focus.getOwningPackage())
++                && mDefaultDisplay.getState() == Display.STATE_ON
++                && mDefaultDisplayPolicy.isScreenOnFully()
++                && !mKeyguardDelegate.isShowing() && !mKeyguardDelegate.isInputRestricted();
++        if (event.getAction() == KeyEvent.ACTION_DOWN) {
++            mPrimerDownTime = active ? down : -1;
++            mPrimerDevice = device;
++            return;
++        }
++        final boolean matched = mPrimerDownTime == down && mPrimerDevice == device;
++        mPrimerDownTime = -1;
++        final long up = event.getEventTime();
++        if (!active || !matched || down < 0 || up < down || up - down > 350) {
++            return;
++        }
++        // The reader counts clicks in one focus session using the original uptime.
++        mHandler.post(() -> {
++            if (mDefaultDisplayFocus != focus) return;
++            final Intent click = new Intent(book + ".SIDE_CLICK")
++                    .setPackage(book)
++                    .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY | Intent.FLAG_RECEIVER_FOREGROUND)
++                    .putExtra("down", down)
++                    .putExtra("up", up);
++            mContext.sendBroadcastAsUser(click, UserHandle.CURRENT);
++        });
++    }
+ 
+     private void interceptPowerKeyUp(KeyEvent event, boolean canceled) {
+@@ -3113,13 +3194,8 @@
+                     }
+                     break;
+                 case SINGLE_KEY_GESTURE_TYPE_LONG_PRESS:
+-                    onLongPress(event);
+-                    break;
+                 case SINGLE_KEY_GESTURE_TYPE_VERY_LONG_PRESS:
+-                    if (action != ACTION_COMPLETE) {
+-                        return;
+-                    }
+-                    onVeryLongPress();
++                    // Primer owns both holds, including assistant start and power menu.
+                     break;
+             }
+         }
+@@ -5611,6 +5687,9 @@
+         final boolean canceled = event.isCanceled();
+         final int displayId = event.getDisplayId();
+         final boolean isInjected = (policyFlags & WindowManagerPolicy.FLAG_INJECTED) != 0;
++        if (keyCode == KeyEvent.KEYCODE_POWER && !isInjected) {
++            trackPrimerPowerHold(event, isKeyGestureTriggered);
++        }
+         final boolean longPress = (event.getFlags() & KeyEvent.FLAG_LONG_PRESS) != 0;
+ 
+         // If screen is off then we treat the case where the keyguard is open but hidden
+@@ -5997,6 +6076,8 @@
+                 // Any activity on the power button stops the accessibility shortcut
+                 result &= ~ACTION_PASS_TO_USER;
+                 isWakeKey = false; // wake-up will be handled separately
++                notifyPrimerSideClick(event, interactiveAndAwake && !isInjected
++                        && !isKeyGestureTriggered);
+                 if (down) {
+                     interceptPowerKeyDown(event, interactiveAndAwake, isKeyGestureTriggered);
+                 } else {

@@ -19,6 +19,10 @@ SECRET = """example-only '$() " & ; \\"""
 PROPS = {"sys.boot_completed": "1", "ro.adb.secure": "1", "ro.kernel.qemu": "",
          "ro.product.device": "r1", "ro.primer.usb_enrolled_only": "true",
          "ro.boot.vbmeta.digest": CONFIG["vbmeta_sha256"]}
+BOOT = "12345678-1234-4123-8123-123456789abc"
+HARETIC = PROPS | {"ro.primer.usb_enrolled_only": "", "ro.haretic.version": "haretic-20261222-1654-nightly",
+                   "ro.boot.serialno": SERIAL, "ro.boot.slot_suffix": "_a", "ro.boot.slot": "",
+                   "init.svc.bootanim": "stopped", "ro.boot.verifiedbootstate": "orange"}
 
 
 class WifiSetup(unittest.TestCase):
@@ -85,7 +89,7 @@ class WifiSetup(unittest.TestCase):
             self.assertNotIn("-A", args)
 
     def test_wifi_disabled_at_fresh_boot(self):
-        with patch.object(wifi, "verified", return_value="88"), patch.object(wifi, "target", return_value="88"), \
+        with patch.object(wifi, "verified", return_value=("88", None)), patch.object(wifi, "target", return_value="88"), \
                 patch.object(wifi, "connected", side_effect=[False, True]), patch.object(wifi.time, "sleep"), \
                 patch.object(wifi, "shell", side_effect=["Wifi is disabled", "", "Wifi is enabled"]) as shell, \
                 patch.object(wifi, "keychain", return_value=SECRET), patch.object(wifi, "adb") as send:
@@ -109,8 +113,45 @@ class WifiSetup(unittest.TestCase):
             with self.assertRaises(wifi.SetupError):
                 wifi.verified(CONFIG, 0)
 
+    def test_haretic_requires_explicit_opt_in_and_exact_boot(self):
+        def fake(tid, *args):
+            if args[0] == "getprop":
+                return props[args[1]]
+            return {("id", "-u"): uid, ("am", "get-current-user"): user,
+                    ("cat", "/proc/sys/kernel/random/boot_id"): boot}[args]
+
+        props, uid, user, boot = HARETIC, "2000", "0", BOOT
+        with patch.object(wifi, "adb", return_value=HEADER + "\n" + ROW), \
+                patch.object(wifi, "shell", side_effect=fake), patch.object(wifi, "keychain") as get:
+            self.assertEqual(wifi.verified(CONFIG, 0, haretic=True), ("88", BOOT))
+            with self.assertRaises(wifi.SetupError):
+                wifi.apply(CONFIG)
+            for key, value in (("ro.haretic.version", "other"), ("ro.boot.serialno", "OTHER"),
+                               ("ro.boot.slot_suffix", "_b"), ("ro.boot.slot", "b"),
+                               ("ro.boot.verifiedbootstate", "green"),
+                               ("init.svc.bootanim", "running"), ("sys.boot_completed", "0"),
+                               ("ro.adb.secure", "0"), ("ro.kernel.qemu", "1"),
+                               ("ro.boot.vbmeta.digest", "b" * 64)):
+                props = HARETIC | {key: value}
+                with self.subTest(key=key), self.assertRaises(wifi.SetupError):
+                    wifi.apply(CONFIG, haretic=True)
+            props = HARETIC
+            for uid, user, boot in (("0", "0", BOOT), ("2000", "10", BOOT), ("2000", "0", "")):
+                with self.assertRaises(wifi.SetupError):
+                    wifi.apply(CONFIG, haretic=True)
+            get.assert_not_called()
+
+    def test_reboot_during_prompt_on_same_transport(self):
+        with patch.object(wifi, "verified", side_effect=[("88", BOOT), ("88", "new")]), \
+                patch.object(wifi, "connected", return_value=False), \
+                patch.object(wifi, "shell", return_value="Wifi is enabled"), \
+                patch.object(wifi, "keychain", return_value=SECRET), patch.object(wifi, "adb") as adb:
+            with self.assertRaises(wifi.SetupError):
+                wifi.apply(CONFIG, haretic=True)
+            adb.assert_not_called()
+
     def test_reconnect_during_prompt(self):
-        with patch.object(wifi, "verified", side_effect=["88", "89"]), \
+        with patch.object(wifi, "verified", side_effect=[("88", None), ("89", None)]), \
                 patch.object(wifi, "connected", return_value=False), \
                 patch.object(wifi, "shell", return_value="Wifi is enabled"), \
                 patch.object(wifi, "keychain", return_value=SECRET), patch.object(wifi, "adb") as adb:
@@ -147,7 +188,7 @@ class WifiSetup(unittest.TestCase):
             get.assert_called_once()
 
     def test_no_automatic_retry_on_captive_network(self):
-        with patch.object(wifi, "verified", return_value="88"), patch.object(wifi, "target", return_value="88"), \
+        with patch.object(wifi, "verified", return_value=("88", None)), patch.object(wifi, "target", return_value="88"), \
                 patch.object(wifi, "connected", return_value=False), patch.object(wifi.time, "sleep"), \
                 patch.object(wifi, "shell", return_value="Wifi is enabled"), \
                 patch.object(wifi, "keychain", return_value=SECRET), patch.object(wifi, "adb") as send:

@@ -1,0 +1,76 @@
+# Isolated services comparison
+
+HOST only. Use a new disposable, verified Dec 27 cold restore in /work on the
+original x86-64 Linux builder configuration. Keep nsjail enabled. Do not
+apply the connected delta. The first build restores frameworks/base to
+Haretic deae936a3562542ec9cdba9b676e2d9b4d480539. The other projects and
+product configuration still come from the offline appliance. This is not a
+reproduction of a published Haretic release or a deployable system.
+
+The archived hardware-face patch removed a required library. Stage only the
+[FaceUnlock framework subtree](https://github.com/haretic/android_packages_apps_FaceUnlock/tree/19271bd1333f8a804f07ba4cfda2db3e3142c831/framework)
+at /work/android/packages/apps/FaceUnlock/framework. The eight Git blobs in
+face.blobs include LMOFaceServer and its AIDL client. No app, overlay or
+Git metadata belongs in this directory. Keep the services and button
+directories together outside the Android source root.
+
+Run as builder, with no other build running, from the services directory.
+
+```sh
+flock -n /work/.sync.lock python3 services.py
+flock -n /work/.sync.lock python3 services.py --build
+```
+
+Preflight checks HEAD, the index, all changed paths and the content hashes.
+cold.sha256 reconstructs the original framework, immersive, SystemUI power,
+heartbeat and hardware-face patches plus the two watchdog files from the
+archived source inputs. A dash indicates the deleted FaceUnlockHelper.
+Unexpected differences block restoration. The build changes the restored
+checkout and its output tree in place. It restores only those listed paths,
+checks for a clean framework, builds services, applies the isolated button
+patch and builds again. The final checkout retains that patch.
+
+Preserve the command log and /work/services-results. The comparison records
+hashes for services.jar, its DEX entries, profile and arm64 ART, ODEX and
+VDEX files. A changed JAR can invalidate preoptimization and downstream
+classpath assumptions. This check does not verify device compatibility or
+authorize swapping any files into another build. If a baseline build fails,
+preserve its results by moving the directory aside and retry with
+`--from-baseline --build` only after resolving the failure. Any unrecognized
+source state requires investigation.
+
+## Third build with the connectedLab watchdog
+
+Keep the same disposable checkout, saved results and lock. Preserve the
+repository layout outside the Android tree so the helper can load
+`increments/watchdog/PrimerWatchdog.java`, `watchdog/RebootGuard.java` and
+`watchdog/heartbeat.patch` relative to `haretic/`. See
+[stage 3](../watchdog/README.md) for the recovery behavior.
+
+After both earlier builds succeed, run from the services directory as builder.
+
+```sh
+flock -n /work/.sync.lock python3 watchdog.py
+flock -n /work/.sync.lock python3 watchdog.py --build
+```
+
+Each invocation checks the button checkout, both saved builds against
+`comparison.json`, the live button outputs and the exact watchdog inputs.
+The first invocation only checks prerequisites. With `--build` the helper
+applies the ATM hook, adds the two pinned Java files and runs the same
+services compiler. It verifies the four changed paths and their contents,
+then checks the DEX for the button, watchdog classes, ATM field, recovery
+thread and reservation marker. The DEX must differ from the button build.
+
+Keep `/work/services-results/watchdog/` and its sibling `watchdog.json` with
+the earlier comparison. The report records the input hashes, both output
+sets and the files changed since the button build. A failure can leave
+patched sources and partial outputs. Preserve the logs and start from a
+fresh verified restore for a retry. These are host comparison artifacts.
+
+Host tests from the PrimerOS repository root use the cached policy if present.
+
+```sh
+source tooling/env.sh
+python3 -m unittest haretic.increments.services.test_services haretic.tests.test_button_increment haretic.tests.test_watchdog_increment -v
+```

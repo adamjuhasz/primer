@@ -3,12 +3,60 @@ import struct
 import unittest
 from unittest.mock import Mock
 
-from check_increment import (PREFIX, RELEASE, VERSION, blocks, checked_stock, compare_vbmeta,
+from check_increment import (PREFIX, RELEASE, VERSION, VERSIONS, blocks, checked_stock, compare_vbmeta,
+                             reviewed, compare_filesystems, adjusted_tree,
                              descriptors, expected_descriptor, inspect_super, pinned_installer,
                              ranges, update)
+from haretic.increments.base import replacements
 
 
 class IncrementTests(unittest.TestCase):
+    def test_stage_scope(self):
+        system = "a" * 64
+        self.assertEqual(replacements(1, None, None, None), {})
+        for stage, expected in [(2, {"system"}), (3, {"system", "product"})]:
+            changes = replacements(stage, "file", system, "artwork" if stage == 3 else None)
+            self.assertEqual(set(changes), expected)
+            self.assertEqual({k: v[1] for k, v in changes.items()}, reviewed(stage, system))
+        for args in [(1, "file", system, None), (2, None, system, None),
+                     (2, "file", system, "art"), (3, "file", system, None)]:
+            with self.assertRaises(ValueError):
+                replacements(*args)
+        for args in [(1, system), (2, None), (3, "bad"), (4, system)]:
+            with self.assertRaises(ValueError):
+                reviewed(*args)
+        self.assertEqual(list(VERSIONS.values()), sorted(set(VERSIONS.values())))
+
+    def test_filesystems_pin_every_changed_payload(self):
+        original = (b"layout", {"system": (1, "a", "A"), "product": (2, "b", "B")})
+        modified = (b"layout", {**original[1], "system": (3, "c", "C")})
+        compare_filesystems(original, modified, {"system": "c"})
+        for actual, reviewed_hash in [(modified, {}), (modified, {"system": "a"}),
+                                      (modified, {"system": "c", "product": "b"}),
+                                      (original, {"system": "a"}),
+                                      ((b"new", modified[1]), {"system": "c"}),
+                                      ((b"layout", {"system": (3, "c", "C")}), {"system": "c"})]:
+            with self.assertRaises(ValueError):
+                compare_filesystems(original, actual, reviewed_hash)
+
+    def test_changed_tree_fields(self):
+        body = bytearray(224)
+        struct.pack_into(">QQQ", body, 4, 8192, 8192, 4096)
+        struct.pack_into(">III", body, 88, 6, 32, 20)
+        body[164:170] = b"system"
+        body[170:222] = bytes(range(52))
+        expected = adjusted_tree(1, bytes(body), {"system"})
+        self.assertEqual(adjusted_tree(1, bytes(body), {"product"}), body)
+        for i in (0, 28, 35, 36, 55, 56, 100, 163, 222):
+            body[i] ^= 1
+            self.assertNotEqual(expected, adjusted_tree(1, bytes(body), {"system"}))
+            body[i] ^= 1
+        body[170] ^= 1
+        self.assertEqual(expected, adjusted_tree(1, bytes(body), {"system"}))
+        body[170:202] = bytes(32)
+        with self.assertRaises(ValueError):
+            adjusted_tree(1, bytes(body), {"system"})
+
     def test_sparse_coverage(self):
         self.assertEqual(list(blocks(iter([(5, b"a"), (6, b"bb")]), 5, 8)), [b"a", b"bb"])
         for runs in ([], [(5, b"")], [(6, b"ab")], [(5, b"abcd")],
