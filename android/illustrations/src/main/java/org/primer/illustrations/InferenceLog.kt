@@ -66,8 +66,10 @@ internal class InferenceLog(
     // Copy text in order, replacing each inline JPEG with its immutable private archive name.
     fun start(body: JsonObject) {
         check(!started && index >= 0 && part in stages)
-        row.addProperty("model", body["model"].asString)
-        row.addProperty("route", body["provider"].asJsonObject["only"].asJsonArray.single().asString)
+        val model = body["model"].asString
+        row.addProperty("model", model)
+        val only = body["provider"]?.asJsonObject?.get("only")
+        row.addProperty("route", only?.asJsonArray?.single()?.asString ?: model.substringAfter(':', "auto"))
         if (part == "draw") {
             row.addProperty("prompt", body["prompt"].asString)
             if (body.has("input_references")) row.addProperty("reference", "${index - 1}-page")
@@ -105,11 +107,18 @@ internal class InferenceLog(
 
     fun checking(name: String) { phase = name }
 
+    private fun redacted(text: String, key: String) =
+        if (text.contains(key) || text.contains("sk-or-", true) || text.contains("Bearer ", true))
+            "[redacted]" else text
+
     // Capture visible model output before validation, including an unusable caption.
     fun received(response: JsonObject, key: String) {
         phase = "response"
         runCatching { response.reportedPrice() }.getOrNull()?.let { row.addProperty("priceUsd", it) }
         if (part == "draw") return
+        response["provider"]?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+            ?.asString?.takeIf { it.isNotBlank() && it.length <= 128 }
+            ?.let { row.addProperty("provider", redacted(it, key)) }
         val choice = response["choices"]?.takeIf { it.isJsonArray }?.asJsonArray
             ?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject ?: return
         val finish = choice["finish_reason"]?.takeIf { it.isJsonPrimitive }?.asString
@@ -118,8 +127,7 @@ internal class InferenceLog(
         val message = choice["message"]?.takeIf { it.isJsonObject }?.asJsonObject ?: return
         val text = message["content"]?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
         if (text != null) {
-            val safe = if (text.contains(key) || text.contains("sk-or-", true) || text.contains("Bearer ", true))
-                "[redacted]" else text
+            val safe = redacted(text, key)
             row.addProperty("result", safe.take(2048))
             if (safe.length > 2048) row.addProperty("truncated", true)
         }

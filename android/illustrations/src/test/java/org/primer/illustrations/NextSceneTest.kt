@@ -30,16 +30,15 @@ class NextSceneTest {
             val raw = requireNotNull(body).decodeToString()
             assertFalse(raw.contains("fake-secret") || raw.contains("image_url"))
             val payload = body.json()
-            assertEquals("deepseek/deepseek-v4.1-flash-1214", payload["model"].asString)
+            assertEquals("deepseek/deepseek-v4.1-flash-1214:exacto", payload["model"].asString)
             assertFalse(payload.has("max_tokens") || payload.has("max_completion_tokens") || payload.has("max_output_tokens"))
             assertEquals("low",payload["reasoning"].asJsonObject["effort"].asString)
             assertTrue(payload["reasoning"].asJsonObject["exclude"].asBoolean)
             assertFalse(payload.has("response_format"))
             val provider = payload["provider"].asJsonObject
-            assertEquals("deepinfra/fp8", provider["only"].asJsonArray.single().asString)
-            assertFalse(provider["allow_fallbacks"].asBoolean)
+            assertEquals(setOf("data_collection"), provider.keySet())
+            assertFalse(payload.has("models"))
             assertEquals("deny", provider["data_collection"].asString)
-            assertFalse(provider.has("max_price"))
             val messages = payload["messages"].asJsonArray.map { it.asJsonObject }
             assertEquals(listOf("system", "user"), messages.map { it["role"].asString })
             val instructions = messages.first()["content"].asString
@@ -111,10 +110,22 @@ class NextSceneTest {
         assertNull(planner(response().replace("cost", "missing")).plan("fake", history).micros)
     }
 
+    @Test fun acceptsTheExactModelAcrossProviders() {
+        val ok = response()
+        for (reply in listOf(
+            ok, ok.replace("DeepInfra", "Together"), ok.replace("\"provider\":\"DeepInfra\",", ""),
+            ok.replace(WRITER_MODEL, WRITER_REQUEST_MODEL)
+        )) {
+            assertEquals(scene, planner(reply).plan("fake", history).scene)
+        }
+        fails { planner(ok.replace(WRITER_MODEL, WRITER_MODEL.removeSuffix("-1214"))).plan("fake", history) }
+        fails { planner(ok.replace(WRITER_MODEL, "$WRITER_MODEL:nitro")).plan("fake", history) }
+    }
+
     @Test fun rejectsMalformedResponses() {
         val ok = response()
         for (bad in listOf(
-            ok.replace(WRITER_MODEL, "other"), ok.replace("DeepInfra", "other"),
+            ok.replace(WRITER_MODEL, "other"),
             ok.replace("stop", "length"), ok.replace("\"message\":{", "\"message\":{\"tool_calls\":[],"),
             ok.replace("\"message\":{", "\"message\":{\"refusal\":\"denied\","),
             ok.replace("false", "true"),

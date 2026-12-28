@@ -70,12 +70,10 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
         val guidance = if (retry) "$brief Give a fresh, complete scene in one short line. " +
             "Start with $hero. Do not repeat a recent scene or explain your answer." else brief
         val payload = JsonObject().apply {
-            addProperty("model", WRITER_MODEL)
+            addProperty("model", WRITER_REQUEST_MODEL)
             addProperty("temperature", 0.9)
             add("reasoning", JsonObject().apply { addProperty("effort", "low"); addProperty("exclude", true) })
             add("provider", JsonObject().apply {
-                add("only", JsonArray().apply { add("deepinfra/fp8") })
-                addProperty("allow_fallbacks", false)
                 addProperty("data_collection", "deny")
             })
             add("messages", JsonArray().apply {
@@ -84,7 +82,9 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
             })
         }
         val result = infer(transport, "/chat/completions", payload, key, log)
-        require(result["model"].asString == WRITER_MODEL && result["provider"].asString == "DeepInfra")
+        // Exacto controls routing. The response can identify the underlying dated model.
+        val served = result["model"].asString
+        require(served == WRITER_MODEL || served == WRITER_REQUEST_MODEL)
         val choice = result["choices"].asJsonArray.single().asJsonObject
         log?.checking("usage")
         require(result["usage"]?.takeUnless { it.isJsonNull }?.asJsonObject?.get("is_byok")?.asBoolean != true)

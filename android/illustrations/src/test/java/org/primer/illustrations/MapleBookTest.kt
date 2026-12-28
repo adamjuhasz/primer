@@ -282,12 +282,15 @@ class MapleBookTest {
         }
         val plan = records[1]
         assertEquals(2, plan["page"].asInt)
-        assertEquals(WRITER_MODEL, plan["model"].asString)
+        assertEquals(WRITER_REQUEST_MODEL, plan["model"].asString)
+        assertEquals("exacto", plan["route"].asString)
+        assertEquals("DeepInfra", plan["provider"].asString)
         assertTrue(plan["prompt"].asJsonArray.first().asJsonObject["content"].asString.contains("8 to 14"))
         assertEquals(SEED, plan["prompt"].asJsonArray.last().asJsonObject["content"].asString)
         assertEquals("Maple carries a tiny golden star beneath a curling fern.", plan["result"].asString)
         assertEquals(41, plan["accountedMicrosUsd"].asInt)
         val draw = records[2]
+        assertEquals("black-forest-labs", draw["route"].asString)
         assertEquals(prompts[1], draw["prompt"].asString)
         assertEquals("0-page", draw["reference"].asString)
         assertFalse(draw.has("quoteMicrosUsd"))
@@ -297,6 +300,18 @@ class MapleBookTest {
         assertEquals(images[1].size, image["bytes"].asInt)
         assertArrayEquals(java.security.MessageDigest.getInstance("SHA-256").digest(images[1]),
             Base64.getDecoder().decode(image["sha256Base64"].asString))
+    }
+
+    @Test fun retryCanUseAnotherProviderAndKeepsCredentialsOutOfTheLog() {
+        open().next()
+        badPlan = answer("Unexpected caption.", "0.0000351").replace("DeepInfra", "fake")
+        retryAnswer = answer("Maple tiptoes past the sleeping owl.", "0.000031").replace("DeepInfra", "Together")
+        open().next()
+        val records = open().inferences(2).map { it.toByteArray().json() }
+        assertEquals(listOf("plan", "retry", "draw"), records.map { it["stage"].asString })
+        assertEquals(listOf("[redacted]", "Together"), records.take(2).map { it["provider"].asString })
+        assertTrue(records.take(2).all { it["route"].asString == "exacto" })
+        assertEquals("complete", records.last()["outcome"].asString)
     }
 
     @Test fun rejectedReplyRetriesOnceAndKeepsBothPricesEvenIfFallbackIsNeeded() {

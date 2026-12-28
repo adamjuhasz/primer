@@ -40,3 +40,4 @@ internal fun legacyAccepted(json: String): Boolean {
 }
 
 internal const val WRITER_MODEL = "deepseek/deepseek-v4.1-flash-1214"
+internal const val WRITER_REQUEST_MODEL = "$WRITER_MODEL:exacto"
