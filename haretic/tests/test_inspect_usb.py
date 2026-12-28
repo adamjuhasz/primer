@@ -62,7 +62,7 @@ class UsbAuditTest(unittest.TestCase):
 
     def test_explicit_secondary_launcher_only(self):
         reader = ("org.primer.book", "org.primer.book.BookActivity", "0")
-        launcher = ("com.android.launcher3", "com.android.launcher3.Launcher", "(type 0x10)0xfffffff6")
+        launcher = ("com.android.launcher3", "com.android.launcher3.uioverrides.QuickstepLauncher", "(type 0x10)0xfffffff6")
         inspect_usb.check_homes([reader], False)
         inspect_usb.check_homes([launcher, reader], True)
         with self.assertRaises(ValueError):

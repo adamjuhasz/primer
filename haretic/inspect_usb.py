@@ -109,7 +109,7 @@ def audit(archive, public_keys):
 def check_homes(homes, launcher):
     expected = [("org.primer.book", "org.primer.book.BookActivity", "0")]
     if launcher:
-        expected.append(("com.android.launcher3", "com.android.launcher3.Launcher", "(type 0x10)0xfffffff6"))
+        expected.append(("com.android.launcher3", "com.android.launcher3.uioverrides.QuickstepLauncher", "(type 0x10)0xfffffff6"))
     if sorted(homes) != sorted(expected):
         raise ValueError("unexpected enabled HOME or priority")
 
@@ -127,6 +127,7 @@ def inspect_runtime_payloads(archive, host_management=False, launcher=False):
             raise ValueError("missing compiled enrollment policy")
     homes = []
     shell = []
+    layouts = []
     count = 0
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "package.apk"
@@ -140,9 +141,23 @@ def inspect_runtime_payloads(archive, host_management=False, launcher=False):
             package = root.get("package")
             count += 1
             if package == "com.android.launcher3":
-                if (not launcher or item.filename != "SYSTEM_EXT/priv-app/Launcher3/Launcher3.apk"
+                if (not launcher or item.filename != "SYSTEM_EXT/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk"
                         or root.find("application").get("android:debuggable") not in (None, FALSE)):
                     raise ValueError("unexpected Launcher3 package or debug flag")
+                app = root.find("application")
+                services = [e for e in app.findall("service") if
+                            e.get("android:name") == "com.android.quickstep.TouchInteractionService"]
+                if (len(services) != 1 or services[0].get("android:permission") !=
+                        "android.permission.STATUS_BAR_SERVICE" or not any(
+                            e.get("android:name") == "com.android.quickstep.RecentsActivity"
+                            for e in app.findall("activity"))):
+                    raise ValueError("missing or unexpected Quickstep integration")
+            if package == "com.rabbit.r1.overlay.launcher":
+                overlay = root.find("overlay")
+                if (overlay is None or overlay.get("android:targetPackage") != "com.android.launcher3"
+                        or overlay.get("android:isStatic") != TRUE):
+                    raise ValueError("unexpected LauncherR1 overlay")
+                layouts.append(item.filename)
             if package == "com.android.settings":
                 raise ValueError("Settings package present")
             if package == "com.android.shell":
@@ -169,6 +184,8 @@ def inspect_runtime_payloads(archive, host_management=False, launcher=False):
                         raise ValueError("invalid HOME activity")
                     homes.append((package, activity.get("android:name"), intent.get("android:priority", "0")))
     check_homes(homes, launcher)
+    if layouts != (["VENDOR/overlay/LauncherR1.apk"] if launcher else []):
+        raise ValueError("missing or unexpected LauncherR1 layout")
     if shell != ["SYSTEM/priv-app/Shell/Shell.apk"]:
         raise ValueError("wrong Shell package")
     print(f"PASS {count} APK manifests, Primer HOME and enrollment policy DEX marker")
@@ -180,7 +197,7 @@ def main():
     parser.add_argument("--pub", type=Path, action="append", required=True)
     parser.add_argument("--host-management", action="store_true",
                         help="Also require the post-install trusted host commands")
-    parser.add_argument("--launcher", action="store_true", help="Require lower-priority Launcher3 for slide exit")
+    parser.add_argument("--launcher", action="store_true", help="Require lower-priority Haretic Quickstep for slide exit")
     args = parser.parse_args()
     try:
         expected = set()

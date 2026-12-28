@@ -12,11 +12,11 @@ The incremental delta adds the native registered-only side-click relay, enables 
 
 ## Swipe to the launcher
 
-The connected editions support [a two-stroke exit](R1_BOOK.md#leaving-the-book). The reader only accepts it on a visible page and validates a single enabled, exported system HOME from com.android.launcher3 before leaving lock task. The stock nightly supplies Quickstep. The custom build uses the plain Launcher3 app with HOME priority −10. Primer remains the preferred HOME. Android can ask for a device credential when lock task ends. The reader only requests dismissal of the swipe screen on devices without a secure lock.
+The connected editions support [a two-stroke exit](R1_BOOK.md#leaving-the-book). The reader only accepts it on a visible page and validates a single enabled, exported system HOME from com.android.launcher3 before leaving lock task. The stock nightly supplies Quickstep. The custom build uses Haretic’s Launcher3QuickStep and its LauncherR1 overlay. The only change in the launcher source is the HOME filter priority of −10. The default wheel controls in the reader remain unchanged. Primer remains the preferred HOME. Android can ask for a device credential when lock task ends. The reader only requests dismissal of the swipe screen on devices without a secure lock.
 
 A successful exit removes the complete task, including the stock recovery root. Android can retain cached processes. The app icon starts a fresh HOME through normal resolution, so Android classifies Primer as HOME when the watchdog checks it. The launcher is available to anyone who completes the gesture. Keep this build supervised.
 
-For the connected, USB-enabled, branded Linux checkout, run `python3 haretic/linux/launcher.py /work/android` as the build user. The script checks the three pinned inputs. Repeat with `--apply` under the build lock before rebuilding target files with the signed connectedOs APK. Include `--launcher` with both the Linux partition checker and Mac USB audit. The original single-HOME audit remains the default.
+For the connected, USB-enabled, branded Linux checkout, run `python3 haretic/linux/launcher.py /work/android` as the build user. The script checks the pinned product, app override and Haretic Quickstep manifest. Repeat with `--apply` under the build lock before rebuilding target files with the signed connectedOs APK. Include `--launcher` with both the Linux partition checker and Mac USB audit. The original single-HOME audit remains the default.
 
 ## From boot to the first picture
 

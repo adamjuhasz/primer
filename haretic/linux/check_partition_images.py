@@ -85,7 +85,8 @@ def verify(root, package, reader, usb=False, branding=None, launcher=False):
         subprocess.run([avb, 'verify_image', '--image', vbmeta, '--key', key], check=True)
         files = {name: list(paths) for name, paths in FILES.items()}
         if launcher:
-            files['system_ext'].append('priv-app/Launcher3/Launcher3.apk')
+            files['system_ext'].append('priv-app/Launcher3QuickStep/Launcher3QuickStep.apk')
+            files['vendor'].append('overlay/LauncherR1.apk')
         if branding:
             prop = 'PRODUCT/etc/build.prop'
             choices = [(path, line) for path in names if path.endswith('/build.prop')
@@ -142,6 +143,6 @@ if __name__ == '__main__':
     parser.add_argument('--reader', type=Path)
     parser.add_argument('--usb', action='store_true', help='Check maintenance payloads inside images')
     parser.add_argument('--branding', type=Path, help='Verify the startup selector and all three media files')
-    parser.add_argument('--launcher', action='store_true', help='Check the fallback Launcher3 payload')
+    parser.add_argument('--launcher', action='store_true', help='Check Haretic Quickstep and its R1 layout')
     args = parser.parse_args()
     verify(args.android.resolve(), args.target_files.resolve(), args.reader, args.usb, args.branding, args.launcher)
