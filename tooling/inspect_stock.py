@@ -100,6 +100,9 @@ def inspect(apk, fault=False, connected=False):
         names = archive.namelist()
         require(len(names) == len(set(names)), "Duplicate APK entries")
         require("classes.dex" in names, "Missing reader code")
+        font = Path("android/app/src/main/res/font/primer_story.ttf").read_bytes()
+        require(any(archive.read(name) == font for name in names if name.endswith(".ttf")),
+                "Expected the intact Primer Story font")
         # SoundPool opens the raw resource by file descriptor. AAPT can rename it.
         sounds = [name for name in names if name.endswith(".wav")]
         require(len(sounds) == int(connected), "Unexpected number of generation sounds")

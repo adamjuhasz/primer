@@ -35,6 +35,9 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     private val slop = ViewConfiguration.get(host).scaledTouchSlop.toFloat() * 2
     private val brush = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val bounds = RectF()
+    private val gold = 0xffffdfa0.toInt()
+    private val pausedLabel = StoryLabel(resources, "Paused", 30f, 120f, 0xfffff3d6.toInt())
+    private val endLabel = StoryLabel(resources, "The end", 34f, 320f, gold)
     private var x0 = 0f
     private var y0 = 0f
     internal val dimensions get() = image?.let { it.width to it.height }
@@ -223,10 +226,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
                 if (paused) {
                     brush.color = 0xff132540.toInt()
                     canvas.drawRoundRect(164f, 520f, 316f, 578f, 29f, 29f, brush)
-                    brush.color = 0xfffff3d6.toInt()
-                    brush.textAlign = Paint.Align.CENTER
-                    brush.textSize = 30f
-                    canvas.drawText("Paused", 240f, 559f, brush)
+                    pausedLabel.draw(canvas, 240f, 549f)
                 }
             } else {
                 canvas.drawColor(0xff182642.toInt())
@@ -247,17 +247,12 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
             brush.color = color
             c.drawCircle(x, y, r, brush)
         }
-        val gold = 0xffffdfa0.toInt()
         for (i in 1..29) disc((i * 137 % 480).toFloat(), (i * i * 17 % 353 + 12).toFloat(), (i % 3 + 1).toFloat(), gold)
         disc(240f, 226f, 79f, gold)
         disc(275f, 194f, 72f, 0xff182642.toInt())
         disc(355f, 888f, 498f, 0xff315a67.toInt())
         disc(32f, 930f, 482f, 0xff244654.toInt())
         disc(385f, 1100f, 570f, 0xff112e40.toInt())
-        brush.color = gold
-        brush.textAlign = Paint.Align.CENTER
-        brush.textSize = 34f
-        brush.typeface = Typeface.SERIF
-        c.drawText("The end", 240f, 467f, brush)
+        endLabel.draw(c, 240f, 455f)
     }
 }

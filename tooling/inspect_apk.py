@@ -18,6 +18,9 @@ for variant,apk in [('debug','debug/app-debug.apk'),('release','release/app-rele
         or 'org.primer.book.BookActivity' not in manifest or not re.search('android:allowBackup.*0x0$',manifest,re.M)):
         raise ValueError(manifest)
     with ZipFile(path) as z:
+        font = Path('android/app/src/main/res/font/primer_story.ttf').read_bytes()
+        if not any(z.read(name) == font for name in z.namelist() if name.endswith('.ttf')):
+            raise ValueError('Expected the intact Primer Story font')
         if any(b'FaultApplication' in z.read(name) or b'test-crash-once' in z.read(name) for name in z.namelist()):
             raise ValueError('Unexpected fault harness')
         if variant=='debug':

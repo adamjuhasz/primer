@@ -275,3 +275,9 @@ The owner removed the USD 10 allowance. Remove cumulative and per-call threshold
 
 - A top pull produced an empty, translucent 480 × 33 system status bar above the illustration. The app kept window focus, so hiding bars only on focus gain missed that reveal. Simply omitting the transient flag still left Haretic reporting SHOW_TRANSIENT_BARS_BY_SWIPE.
 - On Android 12 and later the connected reader now selects BEHAVIOR_DEFAULT explicitly and hides visible system bars when insets are delivered to the focused reading surface. Leave the original immersive behavior for offline editions and Android 11. No timer, bitmap cropping, OS patch or global setting. Keep checking lock task and input because the system handles a swipe differently in this mode.
+
+## 2026-12-28 UTC · Primer Story Regular
+
+- Draw an original display face from the five different letters of [Primer-Boot.png](../Primer-Boot.png). Keep the fox star as the asterisk. Preserve the startup and icon artwork, including the exact existing wordmark there. The font extends that lettering to new words. It has one weight and selected Latin coverage.
+- Ship the 37,504-byte [TrueType resource](../android/app/src/main/res/font/primer_story.ttf) in the app. The [source and rebuild tools](../tooling/lettering/README.md) stay outside Gradle. This keeps the same type available offline across APKs and avoids changing Haretic or other apps. The fixed Canvas labels measure visible ink once, account for side bearings and fit their existing bounds. Keep illustrations unobstructed.
+- AAPT assigned the new font resource type 02. The binary manifest's three higher references changed numbers. Verify the resource names and compiled admin and extraction XML before comparing remapped manifest bytes. AAPT also shortens resource file names in optimized APKs, so host checks compare the actual packaged font bytes.

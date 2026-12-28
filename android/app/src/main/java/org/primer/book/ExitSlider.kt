@@ -4,7 +4,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
 import primer.ExitGesture
@@ -14,9 +13,8 @@ internal class ExitSlider(private val view: View) {
     private val state = ExitGesture()
     val visible get() = state.visible
     private val timeout = Runnable { cancel() }
+    private val label = StoryLabel(view.resources, "slide to unlock", 30f, 248f, Color.WHITE)
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        textAlign = Paint.Align.CENTER
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
@@ -78,10 +76,7 @@ internal class ExitSlider(private val view: View) {
         ink.color = 0x60ffffff
         canvas.drawRoundRect(44f, -50f, 436f, 50f, 50f, 50f, ink)
         ink.style = Paint.Style.FILL
-        ink.textSize = 30f
-        ink.color = Color.WHITE
-        ink.alpha = (245 * (1f - progress * 3f)).coerceAtLeast(0f).toInt()
-        canvas.drawText("slide to unlock", 279f, 10f, ink)
+        label.draw(canvas, 279f, 0f, (245 * (1f - progress * 3f)).coerceAtLeast(0f).toInt())
         ink.color = 0xfffff1ce.toInt()
         canvas.drawCircle(cx, 0f, 41f, ink)
         canvas.translate(cx, 0f)
