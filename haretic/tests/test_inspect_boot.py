@@ -13,8 +13,8 @@ def table(raw, codec=0):
             + struct.pack('>8I', len(payload), 64, 9, 1, codec, 0, 0, 0) + payload)
 
 
-def fixture():
-    kernel = gzip.compress(image(b'CONFIG_BATTERY_MT6357_R1_SOC=y\n'))
+def fixture(config=b'CONFIG_BATTERY_MT6357_R1_SOC=y\n'):
+    kernel = gzip.compress(image(config))
     ramdisk = b'\x02\x21\x4c\x18'
     tree = table(dtb())
     header = bytearray(boot.PAGE)
@@ -24,7 +24,41 @@ def fixture():
     return bytes(header) + kernel.ljust(boot.PAGE, b'\0') + ramdisk.ljust(boot.PAGE, b'\0') + tree
 
 
+def vbmeta_fixture(fec_part=b'system'):
+    # Synthetic layout for parsing only. Include a non-tree descriptor.
+    descriptors = struct.pack('>QQ', 2, 8) + bytes(8)
+    for part in (b'product', b'system', b'system_ext', b'vendor'):
+        fec_size = 4096 if part == fec_part else 0
+        tree = struct.pack('>IQQQIIIQQ32sIIII60x', 1, 4096, 4096, 4096, 4096, 4096,
+                           2 if fec_size else 0, 8192 if fec_size else 0, fec_size,
+                           b'sha256', len(part), 0, 32, 0) + part + bytes(32)
+        tree += bytes(-len(tree) % 8)
+        descriptors += struct.pack('>QQ', 1, len(tree)) + tree
+    data = bytearray(256 + 64 + 32) + descriptors
+    struct.pack_into('>4sIIQQ', data, 0, b'AVB0', 1, 0, 64, len(descriptors) + 32)
+    struct.pack_into('>QQ', data, 96, 32, len(descriptors))
+    return data
+
+
 class BootTest(unittest.TestCase):
+    def test_first_stage_verity(self):
+        base = b'CONFIG_DM_VERITY=y\n'
+        boot.check_primer_verity(fixture(base), vbmeta_fixture(None))
+        boot.check_primer_verity(fixture(base + b'CONFIG_DM_VERITY_FEC=y\n'), vbmeta_fixture())
+        for setting in (b'# CONFIG_DM_VERITY_FEC is not set\n', b'CONFIG_DM_VERITY_FEC=m\n', b''):
+            with self.assertRaisesRegex(ValueError, 'CONFIG_DM_VERITY_FEC for system_ext'):
+                boot.check_primer_verity(fixture(base + setting), vbmeta_fixture(b'system_ext'))
+        with self.assertRaisesRegex(ValueError, 'built-in dm-verity'):
+            boot.check_primer_verity(fixture(), vbmeta_fixture())
+
+    def test_verity_metadata_bounds(self):
+        first_tree = 256 + 64 + 32 + 24
+        for index in (0, 19, 27, 103, 111, 120, first_tree + 15, first_tree + 104):
+            bad = vbmeta_fixture()
+            bad[index] ^= 1
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                boot.check_primer_verity(fixture(b'CONFIG_DM_VERITY=y\nCONFIG_DM_VERITY_FEC=y\n'), bad)
+
     def test_sections(self):
         kernel, ramdisk, tree, _ = boot.sections(fixture())
         self.assertEqual(boot.compression(ramdisk), 'lz4-legacy')

@@ -9,9 +9,13 @@ from dataclasses import dataclass
 import hashlib
 from pathlib import Path
 import struct
+import sys
 from zipfile import ZipFile
 
 from rehearse_recovery import LOCAL, RELEASE, TARGET, SimulatedStorage, pinned_installer, require, sha
+
+sys.path.insert(0, str(LOCAL.parent))
+from haretic.linux.inspect_boot import check_primer_verity
 
 STAGED = LOCAL / "do/staging/primeros-20261227-194123-dev-clean-only.tar.xz"
 TARGET_SHA = "0126971432937981e8c35e3509c58e62d05315c1d2d2e2b0ba25ed4c34514149"
@@ -154,6 +158,7 @@ def verify_inputs(api, pkg, build=BASE):
             require(algorithm == "sha256" and size <= pkg.size(key))
             require(digest(salt + pkg.read(key)[:size]) == expected)
         verify_super(api, pkg, target)
+        check_primer_verity(pkg.read("boot"), pkg.read("vbmeta"))
 
 
 def simulate(api, pkg):

@@ -12,6 +12,11 @@ import subprocess
 import tempfile
 import zipfile
 
+if __package__:
+    from .inspect_boot import check_primer_verity
+else:
+    from inspect_boot import check_primer_verity
+
 PARTITIONS = ('product', 'system', 'system_ext', 'vendor')
 FILES = {
     'product': ['app/PrimerBook/PrimerBook.apk'],
@@ -83,6 +88,7 @@ def verify(root, package, reader, usb=False, branding=None, launcher=False):
         check(sorted(re.findall(r'^\s+Partition Name:\s+(\w+)$', details, re.M)) ==
               sorted((*PARTITIONS, 'boot', 'dtbo')), 'Unexpected protected partitions')
         subprocess.run([avb, 'verify_image', '--image', vbmeta, '--key', key], check=True)
+        check_primer_verity((images / 'boot.img').read_bytes(), vbmeta.read_bytes())
         files = {name: list(paths) for name, paths in FILES.items()}
         if launcher:
             files['system_ext'].append('priv-app/Launcher3QuickStep/Launcher3QuickStep.apk')

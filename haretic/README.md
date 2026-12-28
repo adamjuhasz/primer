@@ -1,5 +1,7 @@
 # PrimerOS on Haretic
 
+**Hardware deployment blocked.** The 012447 development image failed first boot. Read the [kernel and verified partition comparison](../docs/INSTALL_VALIDATION.md). Use the prebuilt Haretic nightly for supervised app development.
+
 Start with [following Haretic](UPSTREAM.md) for the connected build, upstream checks and source replay. See [the connected OS engineering build](../docs/CONNECTED_OS.md) for the current reader and AVD tests. The separate manual patch sequence below builds the offline baseline.
 
 This source bundle targets a dedicated R1 product on Haretic's Lineage 24 tree. It contains **no firmware, bootloader, recovery or flashable image**. The upstream Android 17 platform and the AOSP API 36 test emulator are different. The standalone Android 36 resource APKs in `host-checks/` are compiler checks only. Use the source overlays when building Android.

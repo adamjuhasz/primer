@@ -13,6 +13,9 @@ else:
 
 PAGE = 2048
 MAX_TABLE = 8 << 20
+# Packed AvbHashtreeDescriptor including its 16-byte parent. Keep the
+# fec_size and the three variable-length field sizes, skip the other fields.
+HASHTREE = struct.Struct('>16x4x24x12x8xQ32xIII64x')
 
 
 def compression(data):
@@ -68,6 +71,47 @@ def sections(data):
     require(table_pos + dtb <= len(data), 'truncated Android boot payload')
     return (data[PAGE:PAGE + kernel], data[ramdisk_pos:ramdisk_pos + ramdisk],
             data[table_pos:table_pos + dtb], os_version)
+
+
+def check_primer_verity(boot, vbmeta):
+    """Check the first-stage mount requirements of an authenticated Primer image.
+
+    The four logical partitions use AVB in fstab.r1. libfs_avb requests FEC
+    for every nonempty fec_size. The kernel must support it before /vendor
+    can supply modules. This does not verify signatures or simulate boot.
+    """
+    require(len(vbmeta) >= 256 and vbmeta[:4] == b'AVB0', 'invalid vbmeta header')
+    require(vbmeta[120:124] == bytes(4), 'unexpected Primer verified boot policy')
+    # AvbVBMetaImageHeader offsets are relative to the auxiliary data block.
+    auth, aux = struct.unpack_from('>QQ', vbmeta, 12)
+    offset, size = struct.unpack_from('>QQ', vbmeta, 96)
+    require(offset + size <= aux and 256 + auth + aux <= len(vbmeta),
+            'invalid vbmeta descriptor bounds')
+    pos = 256 + auth + offset
+    end = pos + size
+    trees = {}
+    while pos < end:
+        require(end - pos >= 16, 'truncated AVB descriptor')
+        tag, length = struct.unpack_from('>QQ', vbmeta, pos)
+        start = pos
+        pos += 16 + length
+        require(pos <= end and length % 8 == 0, 'invalid AVB descriptor length')
+        if tag != 1:  # AVB_DESCRIPTOR_TAG_HASHTREE
+            continue
+        payload = start + HASHTREE.size
+        require(payload <= pos, 'truncated hashtree')
+        fec_size, name, salt, digest = HASHTREE.unpack_from(vbmeta, start)
+        require(payload + name + salt + digest <= pos, 'truncated hashtree payload')
+        part = vbmeta[payload:payload + name].decode('ascii')
+        require(part not in trees, 'duplicate hashtree')
+        trees[part] = fec_size
+    require(set(trees) == {'product', 'system', 'system_ext', 'vendor'},
+            'unexpected first-stage partition set')
+    config = kernel_info(sections(boot)[0])[2].splitlines()
+    require(b'CONFIG_DM_VERITY=y' in config, 'missing built-in dm-verity')
+    fec = sorted(part for part, size in trees.items() if size)
+    require(not fec or b'CONFIG_DM_VERITY_FEC=y' in config,
+            'BLOCKED first-stage mount: kernel lacks CONFIG_DM_VERITY_FEC for ' + ', '.join(fec))
 
 
 def inspect_table(data, local):

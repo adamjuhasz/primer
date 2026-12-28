@@ -1,10 +1,12 @@
 # Connected Haretic engineering build
 
+**Blocked after an R1 boot loop.** See [first-stage mount compatibility](INSTALL_VALIDATION.md) before using these historical engineering notes. Keep hardware testing on stock Haretic.
+
 This is the integrated R1 experiment. The separate app for the Haretic nightly uses connectedLab. The two APKs have different signers and task structures. Never use the OS APK as a direct update to that installation.
 
 For a fresh build or upstream update, use the [connected source composition guide](../haretic/UPSTREAM.md). It stages the source changes in a single pass. The incremental instructions below describe earlier checkpoints and should only be used on the exact baseline named in each section.
 
-## What boots
+## Intended startup
 
 The dedicated variant has a single HOME activity, BookActivity. The OS watchdog recognizes a focused, device-owner HOME in a locked root task and pings its main thread. A stockLab-style HomeActivity with a second reader process would fail the watchdog's HOME check. The OS variant has no second watchdog service. Android handles ordinary HOME relaunch. A heartbeat timeout first attempts a restart, with a persistent reboot guard for repeat stalls. The host policy harness and AOSP task tests cover separate parts of this behavior. Only a booted patched system can demonstrate the combination.
 
@@ -101,7 +103,7 @@ flock -n /work/.sync.lock python3 connected_incremental.py /work/android . "$apk
 /work/build.sh resume
 ```
 
-On Linux run haretic/linux/check_partition_images.py with the Android tree, finished target-files ZIP and `--reader` signed input. It compares the saved partition bytes with the built images, checks development-key AVB descriptors and extracts EROFS as an unprivileged user to verify the packaged APK, services, properties, SystemUI and overlays. On the Mac run haretic/inspect_connected.py on the ZIP with `--expected-apk` pointing to the exact signed reader. The independent release gate is haretic/audit_image.py. An inventory generated from the same ZIP cannot establish release approval.
+On Linux run haretic/linux/check_partition_images.py with the Android tree, finished target-files ZIP and `--reader` signed input. Keep inspect_boot.py and check_kernel.py beside the script. It compares the saved partition bytes with the built images, checks development-key AVB descriptors and first-stage kernel support, then extracts EROFS as an unprivileged user to verify the packaged APK, services, properties, SystemUI and overlays. On the Mac run haretic/inspect_connected.py on the ZIP with `--expected-apk` pointing to the exact signed reader. The independent release gate is haretic/audit_image.py. An inventory generated from the same ZIP cannot establish release approval.
 
 ## Outstanding before deployment
 

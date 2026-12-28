@@ -1,10 +1,37 @@
 # R1 installation and rollback validation
 
+## Failed first boot · 2026-12-28 UTC
+
+**Do not install PrimerOS 012447.** The stock Haretic 1.0.1 CLI completed a clean install of `haretic-20261228-0124-primerdev-r1_bvN.tar.xz` (SHA-256 `2524f7ae6fe1a928c42738d10e1dfd8831d7c8f8f9e2cfe5c473f4a71bf9a6bf`). The owner saw the Haretic splash repeatedly. macOS saw preloader connections about ten seconds apart. No Android debugging interface appeared. The earlier seven-partition wrapper was absent from this run.
+
+### What the checks missed
+
+The preflight compared the installer write sequence, archive hashes and simulated restoration. The builder verified signatures, checked file contents and required Primer's desired AVB flags. The emulator ran the app on an AOSP system. None exercised the shipped kernel mounting these images. The earlier validation below explicitly left runtime hashtree enforcement open. That gap should have blocked deployment.
+
+The first fork patch (74787ed) changed the verified boot policy. It also dropped Haretic's installed-version properties, explaining the missing version in the installer's follow-up check. The board test required the policy change without checking kernel support. The [stock installer](https://github.com/haretic/installer/blob/c2789ca83119308fe85ca81d7c760f3f9dc59316/haretic_installer/flow.py#L422-L478) verifies writes and requests a restart. Its completion status covers storage only.
+
+| First-stage input | Haretic 20261222-1654 bvN | PrimerOS 012447 |
+| --- | --- | --- |
+| Kernel, device tree, DTBO, LK and early splash | Reference | Byte-identical |
+| First-stage fstab | Four logical AVB mounts | Byte-identical |
+| Boot ramdisk | Reference | Changed |
+| Top-level vbmeta flags | 1, hashtrees inactive | 0, hashtrees active |
+| Error correction in hashtree descriptors | All four | All four |
+| Kernel configuration | DM_VERITY built in, DM_VERITY_FEC absent | Same |
+
+The shared compressed kernel SHA-256 is `d7c3b2b7c2503f0566fec888f72cf381c4a23719b03a25eac62306ec56268831`. Primer's FEC sizes in bytes are 5,382,144 for system, 860,160 for system_ext, 114,688 for product and 1,245,184 for vendor. [Android's pinned filesystem manager](https://github.com/LineageOS/android_system_fs_fs_mgr/blob/b1dd5c6ccee0aa3019020925204ed72942a822be/libfs_avb/avb_util.cpp#L73-L77) requests forward error correction when the size is positive. The ramdisk's libfs_mgr contains the request string. The kernel config lacks that capability and the kernel has no corresponding option string. The [R1 kernel source](https://github.com/haretic/android-kernel-mt6765-rabbitr1/blob/e42080cd962bd07dab4475663e35740c281505d6/drivers/md/dm-verity-fec.h#L104-L147) shows how a build without FEC rejects those options. [First-stage init](https://github.com/haretic/android_system_core/blob/122fddc5d205799cd46202f735eaaea692b7a100/init/first_stage_init.cpp#L551-L553) treats required mount failure as fatal.
+
+This is a concrete compatibility defect and the leading explanation for the loop. There is no captured first-failure console or persistent crash log to prove how far this unit got. The boot command line, ramdisk, platform, vendor and policy also changed. The splash alone does not identify the failure. The previous USB read error occurred in a different session before a write and remains unexplained.
+
+### Prevention
+
+The Linux partition check and the two offline rehearsals now compare the exact kernel configuration with required hashtree features. The three pinned Primer packages fail this check. Leave the installer unchanged. Keep the official system and test the reader on top of it. Any future fork needs an independently validated matching kernel and image policy, a reproducible baseline and a way to collect early boot failures. Change one subsystem at a time. A host pass alone cannot qualify a build for use.
+
 ## Haretic clean-install comparison · 2026-12-28 UTC
 
-The current PrimerOS package uses Haretic 1.0.1's package builder. For the 012447 development build use the unchanged Haretic clean-install flow as the reference. The older seven-partition wrapper and its extra comparison steps are historical experiments. Keep them out of the current install workflow. The earlier attempt failed during a repeated read, before any write. Its cause is unknown.
+The failed PrimerOS package used Haretic 1.0.1's package builder and unchanged clean-install flow. The older seven-partition wrapper and its extra comparison steps are historical experiments. Keep them out of the current install workflow.
 
-Run these offline checks on the Mac with the pinned private inputs. Neither command opens USB.
+These offline checks on the Mac with the pinned private inputs now stop at the mount compatibility check. Neither command opens USB.
 
 ```sh
 python3 tooling/device/check_clean_install.py --stock-splash
