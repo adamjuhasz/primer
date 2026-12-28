@@ -1,0 +1,111 @@
+// Host only. Pinned upstream control flow, deterministic synchronous fake actuators.
+// No camera pipeline, actual GPIO, files, Android services or sysfs.
+#include <cassert>
+#include <cstdlib>
+#include <iostream>
+#include <vector>
+#include <cstdint>
+@defines@
+
+struct ms35774 {
+    int lock = 0;
+    unsigned position = 90;
+    unsigned target = 90;
+    bool homed = true;
+    std::vector<int> moves;
+};
+struct work_struct { ms35774 *owner; };
+#define container_of(ptr, type, member) ((ptr)->owner)
+void mutex_lock(int *lock) { assert((*lock)++ == 0); }
+void mutex_unlock(int *lock) { assert((*lock)-- == 1); }
+int ms35774_move(ms35774 *m, unsigned, unsigned to) {
+    m->moves.push_back(to);
+    return 0;
+}
+@worker@
+void run(ms35774 *m) {
+    work_struct task{m};
+    ms35774_work(&task);
+    assert(m->lock == 0);
+}
+void boot(ms35774 *priv) {
+    priv->homed = false;
+    #define queue_work(q, task) run(priv)
+    @probe@
+    #undef queue_work
+}
+
+struct View {
+    int target;
+    const View &operator[](const char *) const { return *this; }
+    template<typename T> T get(T) const { return target; }
+};
+struct Config { int position, parkPosition; };
+
+struct CameraDevice {
+    ms35774 motor;
+    int position_ = -1;
+    int parkPosition_ = -1;
+    int overrideValue = -1;
+    bool turnedOut_ = false;
+    int property_get_int32(const char *, int) const { return overrideValue; }
+    int parkPosition() const;
+    void turnTo(int target) {
+        assert(target >= 0 && target <= 180);
+        motor.target = target;
+        run(&motor);
+    }
+    Config readConfig(int target, int rest) {
+        View viewNode{target};
+        Config cameraConfigData{-1, rest};
+        @read_position@
+        return cameraConfigData;
+    }
+    void initialize(int target, int rest) {
+        const auto config = readConfig(target, rest);
+        const auto *cameraConfigData = &config;
+        @initialize@
+    }
+    void open() { @open@ }
+    void configure() { @configure@ }
+    void close() { @close@ }
+    void session() { open(); configure(); configure(); close(); }
+    void expect(const char *name, const std::vector<int> &expected) const {
+        assert(motor.moves == expected);
+        std::cout << "PASS " << name << " (" << motor.moves.size() << " simulated moves)\n";
+    }
+};
+@park@
+
+int main(int argc, char **args) {
+    assert(argc == 4);
+    const int rest = std::atoi(args[1]), back = std::atoi(args[2]), front = std::atoi(args[3]);
+    CameraDevice camera;
+    camera.initialize(back, rest);
+    camera.open();
+    camera.close();
+    camera.expect("open and close without stream", {});
+    camera.session();
+    camera.expect("stock rear stream", {back, rest});
+    camera.motor.moves.clear();
+    camera.initialize(front, rest);
+    camera.session();
+    camera.expect("stock front stream", {front, rest});
+
+    // A simulated parked target, never written to an Android configuration.
+    camera.motor.moves.clear();
+    camera.initialize(rest, rest);
+    for (int i = 0; i < 100; ++i) camera.session();
+    camera.expect("100 parked sessions from homed, parked state", {});
+    camera.overrideValue = back;
+    camera.session();
+    camera.expect("override can move motor on close", {back});
+    camera.overrideValue = -1;
+    camera.motor.moves.clear();
+    camera.session();
+    camera.expect("unparked start moves to rest", {rest});
+
+    CameraDevice startup;
+    boot(&startup.motor);
+    startup.expect("boot homes before parking", {front, rest});
+}

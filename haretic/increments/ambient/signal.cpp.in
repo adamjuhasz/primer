@@ -1,0 +1,60 @@
+// Synthetic uniform Bayer samples only. Probe limitations of the existing ISP
+// brightness estimate near the black level. No image stream or device access.
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cstdint>
+#include <iostream>
+
+struct SwIspStats {
+    @bins@
+    Histogram yHistogram{};
+    struct {
+        uint64_t red = 0, green = 0, blue = 0;
+        uint64_t &r() { return red; }
+        uint64_t &g() { return green; }
+        uint64_t &b() { return blue; }
+    } sum_;
+};
+@accumulate@
+
+constexpr unsigned samples = 256;
+constexpr unsigned dark = 64; // approximate raw10 pedestal from the R1 tuning notes
+
+SwIspStats uniform(unsigned red) {
+    SwIspStats stats;
+    SWSTATS_START_LINE_STATS(uint16_t)
+    // The MTISP path unpacks 10-bit data to 12 bits for line statistics.
+    r = red << 2;
+    g = g2 = b = dark << 2;
+    g = (g + g2) / 2;
+    for (unsigned i = 0; i < samples; ++i) {
+        SWSTATS_ACCUMULATE_LINE_STATS(16)
+    }
+    SWSTATS_FINISH_LINE_STATS()
+    // Match the four-bit shift on the aggregate in processFrame.
+    stats.sum_.red >>= 4;
+    return stats;
+}
+
+float relative(const SwIspStats *stats, double exposure, double gain) {
+    @weighted@
+    const double black = 16.0 / 255;
+    @subtract@
+    @normalize@
+    return brightness;
+}
+
+int main() {
+    const auto base = uniform(dark), faint = uniform(96), strong = uniform(128);
+    assert(base.yHistogram == faint.yHistogram);
+    assert(relative(&base, .02, 1) == relative(&faint, .02, 1));
+    assert(relative(&strong, .02, 1) > relative(&faint, .02, 1));
+    std::cout << "PASS synthetic red 64 and 96 share a luminance bin, 128 separates\n";
+    assert(base.sum_.red < faint.sum_.red && faint.sum_.red < strong.sum_.red);
+    assert((faint.sum_.red - base.sum_.red) * 2 == strong.sum_.red - base.sum_.red);
+    std::cout << "PASS synthetic red totals distinguish all three inputs\n";
+    assert(relative(&strong, .01, 2) == relative(&strong, .02, 1));
+    assert(relative(&strong, 0, 1) == 0 && relative(&strong, .02, 0) == 0);
+    std::cout << "PASS equivalent exposure products agree, invalid products return zero\n";
+}
