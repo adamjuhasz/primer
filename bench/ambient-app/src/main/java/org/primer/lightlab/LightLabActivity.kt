@@ -258,8 +258,7 @@ class LightLabActivity : Activity() {
             canvas.save()
             canvas.translate(leftEdge(s), topEdge(s))
             canvas.scale(s, s)
-            val phase = schedule.getOrNull(block)
-            val active = block == PROBE || phase?.camera == true
+            val active = block == PROBE || schedule.getOrNull(block)?.camera == true
             val accent = if (active) 0xffffc573.toInt() else 0xff8be4de.toInt()
             fun line(text: String, y: Float, size: Float, color: Int = Color.WHITE) {
                 paint.color = color
@@ -270,17 +269,18 @@ class LightLabActivity : Activity() {
                 else if (fullBrightness) "LIGHT LAB  /  DISPLAY 100%" else "LIGHT LAB  /  DISPLAY 50%"
             line(title, 48f, 21f)
             line(if (active) "CAMERA ACTIVE" else "CAMERA OFF", 114f, 39f, accent)
-            if (trial != null) {
-                line(when {
-                    block == PROBE -> "Checking meter"
-                    phase == null -> "Unplug USB"
-                    else -> "${block + 1} / 10    ${phase.name}"
-                }, 186f, 30f)
-                line("$seconds s", 283f, 76f)
-                line(if (block == PROBE) "Leave USB connected" else
-                    phase?.instruction ?: "Start when unplugged", 349f, 29f)
+            if (trial != null && block != -2) {
+                val current = prompt(block, seconds)
+                line(current.title, 186f, 28f)
+                line("${current.seconds} s", 283f, 76f)
+                line(current.instruction, 349f, 29f)
                 line("Keep diffuse cover in place", 414f, 25f)
-                line(schedule.getOrNull(block + 1)?.let { "Next · ${it.name}" } ?: "Last block", 461f, 23f, accent)
+                val hint = when {
+                    block == PROBE -> "Wait for unplug prompt"
+                    block > 0 && seconds > 10 -> "Next · Hold for 10 seconds"
+                    else -> schedule.getOrNull(block + 1)?.let { "Next · ${it.preview}" } ?: "Last block"
+                }
+                line(hint, 461f, 23f, accent)
             } else {
                 line(message, 195f, 29f, accent)
                 line("Keep a diffuse cover over", 260f, 27f)

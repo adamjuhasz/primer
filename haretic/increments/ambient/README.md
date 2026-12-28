@@ -51,7 +51,8 @@ and daylight conditions. Vary screen brightness with the room held fixed
 to detect screen feedback. Check warm and cool lamps, grip, orientation,
 saturation and drift. Keep manual brightness if the ranges overlap.
 Measure unplugged energy per reading before choosing a sampling interval.
-These optical and energy tests remain unrun.
+The [first R1 measurements](../../../bench/power/COVERED_LIGHT.md) cover
+continuous processed-luma metering. Short bursts and raw red remain untested.
 
 ## Reproduce the host checks
 
@@ -167,11 +168,13 @@ is built into these tools.
    These are discarded. Only unplug when the screen says **Unplug USB**.
    Stay unplugged at the first finish and tap **Start 100%**. This starts
    the second warmup immediately. Repeat under the same light, angle and
-   placement. Brightness is a temporary
-   window request. Record the actual light source and any display cap.
+   placement. Brightness is a temporary window request. Record the actual
+   light source and any display cap.
    For DARK, shade both openings by hand without pressure. For ROOM, remove
    the hand. For BRIGHT, use bright indirect daylight. Keep the diffuser
-   in place. Avoid warming the R1. Each phase lasts 20 seconds.
+   in place. Avoid warming the R1. Each phase lasts 20 seconds. The revised
+   prompts allow ten seconds to set up the lighting, then ten seconds to
+   hold still. The original trial used a single 20-second countdown.
 3. The schedule is warm, static, dark, room, bright, static, bright, room,
    dark, static. In each timed run the camera runs only during the six
    light phases. Shade both openings from 0:40 to 1:00 and 2:40 to 3:00
@@ -181,7 +184,7 @@ is built into these tools.
    after the second countdown, or if the app reports a failure. Retrieve
    files/ambient.csv and files/ambient-100.csv
    from the verified test APK before removing it and restoring the normal OS.
-4. Run `python3 -B bench/power/ambient_compare.py "$lab/ambient.csv" "$lab/ambient-100.csv"`.
+4. Run `python3 -B bench/power/ambient_compare.py "$lab/ambient.csv" "$lab/ambient-100.csv" --settle-ms 10000`.
    Compare settled readings across both repeats and both screen settings.
    The two-state decision only needs daylight to separate from the combined
    dark and room samples. Overlap or inadequate coverage suppresses candidate
@@ -189,6 +192,7 @@ is built into these tools.
    grips, lamp spectra and daylight. A diffuser itself can attenuate the signal.
 5. Whole-device continuous metering overhead includes Camera2, the HAL,
    buffer validation and the display update. The estimate interpolates
-   neighboring static controls and omits the first three seconds of each
-   phase. A charge counter mismatch limits conclusions. These figures
+   neighboring static controls and omits the setup interval of each
+   phase (ten seconds above, three by default for the original protocol).
+   A charge counter mismatch limits conclusions. These figures
    cannot predict the cost of periodic camera startup or daily endurance.

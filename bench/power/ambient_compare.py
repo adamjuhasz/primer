@@ -13,7 +13,7 @@ else:
 ORDER = "warm static dark room bright static bright room dark static".split()
 
 
-def optical_blocks(text):
+def optical_blocks(text, settle_ms=ambient.SETTLE_MS):
     phases = []
     for _, group in groupby(ambient.samples(text), key=lambda r: r.block):
         rows = list(group)
@@ -26,7 +26,7 @@ def optical_blocks(text):
         mode = rows[0].mode
         if mode not in ambient.LIGHT:
             continue
-        start = rows[0].ms + ambient.SETTLE_MS
+        start = rows[0].ms + settle_ms
         readings = [r for r in rows if r.ms >= start and r.signal is not None]
         times = [start, *(r.ms for r in readings), rows[-1].ms]
         # Use the app's 3 s loss-of-signal watchdog as the coverage limit.
@@ -40,8 +40,8 @@ def optics(texts, reports):
     medians = {mode: [r["modes"][mode]["signal_medians"] for r in reports] for mode in ambient.LIGHT}
     result = dict(repeat_medians_50_then_100=medians, hysteresis=None)
     by_mode = {mode: [] for mode in ambient.LIGHT}
-    for text in texts:
-        for mode, values in optical_blocks(text):
+    for text, report in zip(texts, reports):
+        for mode, values in optical_blocks(text, report["settle_ms"]):
             if values is None:
                 return dict(result, status="insufficient_coverage")
             by_mode[mode].extend(values)
@@ -81,11 +81,11 @@ def power(half, full):
                 bright_penalty_mw=cost, versus_fixed_full=scenarios)
 
 
-def compare(half, full):
+def compare(half, full, settle_ms=ambient.SETTLE_MS):
     if half == full:
         raise ValueError("expected two different captures")
-    reports = [ambient.analyze(half), ambient.analyze(full)]
-    return dict(optics=optics((half, full), reports), power=power(*reports),
+    reports = [ambient.analyze(half, settle_ms), ambient.analyze(full, settle_ms)]
+    return dict(settle_ms=settle_ms, optics=optics((half, full), reports), power=power(*reports),
                 limits=[
                     "Caller verifies run labels, matched light, placement and temperature. CSV omits display setting.",
                     "Relative signals only. Repeat shifts can include drift. Gap thirds are trial candidates only.",
@@ -98,12 +98,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("half_csv", type=Path)
     parser.add_argument("full_csv", type=Path)
+    parser.add_argument("--settle-ms", type=int, default=ambient.SETTLE_MS,
+                        help="ignore 0–10000 ms of each phase, including static controls (default 3000)")
     args = parser.parse_args()
     try:
         data = []
         for path in (args.half_csv, args.full_csv):
             with path.open("rb") as stream:
                 data.append(stream.read(ambient.LIMIT + 1).decode("ascii"))
-        print(json.dumps(compare(*data), indent=2, allow_nan=False))
+        print(json.dumps(compare(*data, settle_ms=args.settle_ms), indent=2, allow_nan=False))
     except (OSError, ValueError, csv.Error) as exc:
         parser.error(str(exc))

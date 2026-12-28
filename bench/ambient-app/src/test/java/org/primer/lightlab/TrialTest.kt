@@ -8,6 +8,24 @@ import java.nio.ByteBuffer
 class TrialTest {
     private val gauge = Gauge(-300000, 800000, 4000, 290, 0, 80, 0)
 
+    @Test fun changeLightBeforeHoldingForTenSeconds() {
+        assertEquals("Leave USB connected", prompt(PROBE, 8).instruction)
+        assertEquals("Unplug USB", prompt(-1, 175).title)
+        assertEquals(20, prompt(0, 20).seconds)
+        for (i in 1..9) {
+            assertEquals(10, prompt(i, 20).seconds)
+            assertTrue(prompt(i, 11).title.endsWith("SET UP"))
+            assertEquals(1, prompt(i, 11).seconds)
+            assertTrue(prompt(i, 10).title.endsWith("HOLD"))
+            assertEquals(10, prompt(i, 10).seconds)
+            assertEquals(1, prompt(i, 1).seconds)
+        }
+        for (dark in listOf(2, 8)) {
+            assertEquals("Shade with your hand", prompt(dark, 20).instruction)
+            assertEquals("Keep your hand in place", prompt(dark, 1).instruction)
+        }
+    }
+
     @Test fun pluggedProbeRequiresThreeFreshSamplesBeforeUnplug() {
         val run = Trial(0, checkFirst = true)
         val usb = gauge.copy(plug = 2, ua = 120_000)

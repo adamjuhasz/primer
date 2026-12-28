@@ -6,16 +6,30 @@ internal const val ARM_MS = 180_000L
 internal const val PROBE = -3
 internal const val PROBE_MS = 8_000L
 
-internal enum class Phase(val instruction: String, val camera: Boolean = false) {
-    WARM("Keep the device still"),
-    STATIC("Keep the device still"),
-    DARK("Cover with your hand", true),
-    ROOM("Use normal room light", true),
-    BRIGHT("Use bright indirect light", true)
+internal enum class Phase(val instruction: String, val preview: String, val camera: Boolean = false) {
+    WARM("Keep the device still", "Warm up"),
+    STATIC("Remove hand and hold still", "Remove hand · Hold still"),
+    DARK("Shade with your hand", "Shade with your hand", true),
+    ROOM("Move to room light", "Room light · No hand", true),
+    BRIGHT("Use bright indirect light", "Bright indirect light", true)
 }
 
 internal val schedule = listOf(Phase.WARM, Phase.STATIC, Phase.DARK, Phase.ROOM, Phase.BRIGHT,
     Phase.STATIC, Phase.BRIGHT, Phase.ROOM, Phase.DARK, Phase.STATIC)
+
+/** The CSV keeps the whole phase. Score the second half with --settle-ms 10000. */
+internal data class Prompt(val title: String, val seconds: Int, val instruction: String)
+
+internal fun prompt(block: Int, seconds: Int): Prompt {
+    if (block == PROBE) return Prompt("Checking meter", seconds, "Leave USB connected")
+    if (block == -1) return Prompt("Unplug USB", seconds, "Start when unplugged")
+    val phase = schedule[block]
+    val header = "${block + 1} / ${schedule.size}    ${phase.name}"
+    if (phase == Phase.WARM) return Prompt(header, seconds, phase.instruction)
+    if (seconds > 10) return Prompt("$header   ·   SET UP", seconds - 10, phase.instruction)
+    val instruction = if (phase == Phase.DARK) "Keep your hand in place" else "Keep the device still"
+    return Prompt("$header   ·   HOLD", seconds, instruction)
+}
 
 /** Only fixed, operator-safe reasons are displayed. Do not expose framework exception text. */
 internal class TrialFailure(val reason: String) : IllegalStateException(reason)

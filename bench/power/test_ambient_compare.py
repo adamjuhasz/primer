@@ -59,6 +59,18 @@ class Comparison(unittest.TestCase):
             self.assertEqual(result["power"]["status"], "inconclusive")
             self.assertIsNotNone(result["optics"]["hysteresis"])
 
+    def test_allow_time_to_move_between_light_sources(self):
+        noisy = replace(self.full, 3, "45", lambda f: 63_000 <= int(f[0]) < 70_000)
+        noisy = replace(noisy, 4, "-800000", lambda f: 23_000 <= int(f[0]) < 30_000)
+        self.assertIsNone(compare(self.half, noisy)["optics"]["hysteresis"])
+        report = compare(self.half, noisy, settle_ms=10_000)
+        self.assertEqual(report["settle_ms"], 10_000)
+        self.assertIsNotNone(report["optics"]["hysteresis"])
+        self.assertAlmostEqual(report["power"]["static_mw_50_then_100"][1], 1600)
+        for bad in (-1, 10001, True, 0.3):
+            with self.assertRaises(ValueError):
+                compare(self.half, self.full, settle_ms=bad)
+
     def test_rejects_duplicate_or_wrong_schedule(self):
         for full in (self.half, self.full.replace("dark", "tmp").replace("room", "dark").replace("tmp", "room")):
             with self.assertRaises(ValueError):

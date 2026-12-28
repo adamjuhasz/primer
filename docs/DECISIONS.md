@@ -318,3 +318,9 @@ The owner removed the USD 10 allowance. Remove cumulative and per-call threshold
 ## 2026-12-28 UTC · Time the handoff to battery power
 
 - Add a visible USB-connected meter check to Light Lab after the operator starts the 50% trial. This detects an unsupported camera stream before disconnection and moves cold shader startup outside the timed comparison. Require three fresh paired readings, discard them and close the camera before signaling to unplug. Give the operator an explicit second start while on battery so both brightness settings can be sampled without an intervening charge. Keep the benchmark separate from the reader.
+
+## 2026-12-28 UTC · Covered light findings
+
+- Keep manual brightness on this R1. The two steady groups were distinguishable, but running the full metering pipeline continuously costs more than the measured saving from dimming. Testing brief foreground readings on wake or at intervals would require separate startup, power and privacy checks. Do not extrapolate from the continuous runs.
+- The operator needed time to change lighting. Use the final ten seconds for steady-state comparison and retain the original three-second analysis for reproducibility. The observation window was chosen after the trial, and the operator's transition times were unrecorded. Avoid using it to infer actual sensor delay. Future Light Lab builds explicitly show setup and hold periods. Keep the original readings and measured APK private.
+- After the trial remove the benchmark and use the prebuilt forward return update to restore the exact prior system, product, system_ext and vendor content. The return build has a new signed package version and boot metadata. Verify both ordinary camera views and unchanged kiosk state after reboot.

@@ -63,12 +63,12 @@ def samples(text):
         yield s
 
 
-def block(rows, issues):
+def block(rows, issues, settle_ms=SETTLE_MS):
     first = rows[0]
     duration = rows[-1].ms - first.ms
     if any(r.mode != first.mode for r in rows) or not 17_000 <= duration <= 31_000:
         raise ValueError(f"expected one 18–30 s phase (±1 s) in block {first.block}")
-    steady = [r for r in rows if r.ms - first.ms >= SETTLE_MS]
+    steady = [r for r in rows if r.ms - first.ms >= settle_ms]
     if len(steady) < 2:
         raise ValueError(f"insufficient settled samples in block {first.block}")
     seconds = (steady[-1].ms - steady[0].ms) / 1000
@@ -90,7 +90,9 @@ def block(rows, issues):
                 signal_samples=len(signals), median_signal=signal)
 
 
-def analyze(text):
+def analyze(text, settle_ms=SETTLE_MS):
+    if type(settle_ms) is not int or not 0 <= settle_ms <= 10_000:
+        raise ValueError("settling time must be 0–10000 ms")
     rows = list(samples(text))
     groups = []
     for number, group in groupby(rows, key=lambda s: s.block):
@@ -107,7 +109,7 @@ def analyze(text):
         raise ValueError("expected static, three light levels, static, three light levels, static")
 
     issues = []
-    blocks = [block(g, issues) for g in groups]
+    blocks = [block(g, issues, settle_ms) for g in groups]
     # Compare each settled phase with the static current/power interpolated at its midpoint.
     for i in (0, 4):
         left, right = blocks[i], blocks[i+4]
@@ -149,17 +151,19 @@ def analyze(text):
         issues.append("counter: " + counter["status"])
     return dict(scope="Relative signal and whole-device gauge estimates, equal weight per settled phase",
                 baseline="Time-interpolated bracketing screen-on static controls",
-                settle_ms=SETTLE_MS, signal=signal, issues=issues, max_gap_ms=gap, counter=counter,
+                settle_ms=settle_ms, signal=signal, issues=issues, max_gap_ms=gap, counter=counter,
                 modes=summary, blocks=blocks)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path)
+    parser.add_argument("--settle-ms", type=int, default=SETTLE_MS,
+                        help="ignore the first 0–10000 ms of each phase (default 3000)")
     args = parser.parse_args()
     try:
         with args.csv.open("rb") as stream:
-            result = analyze(stream.read(LIMIT + 1).decode("ascii"))
+            result = analyze(stream.read(LIMIT + 1).decode("ascii"), args.settle_ms)
     except (OSError, ValueError, csv.Error) as exc:
         parser.error(str(exc))
     print(json.dumps(result, indent=2, allow_nan=False))

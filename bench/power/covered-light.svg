@@ -1,0 +1,82 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 1030" width="1060" height="1030" role="img">
+  <title>Primer on Rabbit R1 — covered light test</title>
+  <desc>All 548 settled readings separated bright conditions from hand shade and room light. At half brightness with continuous room-light metering, the R1 drew about 994 mW. A static screen at full brightness with the meter off drew about 819 mW.</desc>
+  <rect x="0" y="0" width="1060" height="1030" fill="#f9fbf9" rx="0" />
+  <text x="54" y="52" fill="#00776b" font-family="system-ui, sans-serif" font-size="15" font-weight="700" text-anchor="start">PRIMER   /   RABBIT R1     •     COVERED CAMERA TEST</text>
+  <text x="1006" y="52" fill="#4a606b" font-family="system-ui, sans-serif" font-size="15" font-weight="600" text-anchor="end">28 DEC 2026</text>
+  <text x="54" y="108" fill="#172d38" font-family="system-ui, sans-serif" font-size="42" font-weight="720" text-anchor="start">Bright light was distinct after settling</text>
+  <text x="54" y="148" fill="#172d38" font-family="system-ui, sans-serif" font-size="21" font-weight="400" text-anchor="start">The weakest bright reading was 3.1× the strongest indoor or hand-shaded reading.</text>
+  <text x="54" y="181" fill="#4a606b" font-family="system-ui, sans-serif" font-size="16" font-weight="400" text-anchor="start">Final 10 seconds of each phase   ·   548 readings   ·   Two repeats per condition and display setting</text>
+  <line x1="54" y1="208" x2="1006" y2="208" stroke="#d7e1df" stroke-width="1" />
+  <text x="54" y="251" fill="#172d38" font-family="system-ui, sans-serif" font-size="24" font-weight="670" text-anchor="start">Relative light signal</text>
+  <text x="1006" y="251" fill="#4a606b" font-family="system-ui, sans-serif" font-size="16" font-weight="500" text-anchor="end">Range and median   /   logarithmic scale</text>
+  <rect x="516.67" y="292" width="183.89" height="235" fill="#e1ece5" rx="3" />
+  <line x1="380.22" y1="294" x2="380.22" y2="527" stroke="#d7e1df" stroke-width="1" />
+  <text x="380.22" y="283" fill="#4a606b" font-family="system-ui, sans-serif" font-size="15" font-weight="500" text-anchor="middle">0.1</text>
+  <line x1="491.8" y1="294" x2="491.8" y2="527" stroke="#d7e1df" stroke-width="1" />
+  <text x="491.8" y="283" fill="#4a606b" font-family="system-ui, sans-serif" font-size="15" font-weight="500" text-anchor="middle">0.2</text>
+  <line x1="639.29" y1="294" x2="639.29" y2="527" stroke="#d7e1df" stroke-width="1" />
+  <text x="639.29" y="283" fill="#4a606b" font-family="system-ui, sans-serif" font-size="15" font-weight="500" text-anchor="middle">0.5</text>
+  <line x1="750.86" y1="294" x2="750.86" y2="527" stroke="#d7e1df" stroke-width="1" />
+  <text x="750.86" y="283" fill="#4a606b" font-family="system-ui, sans-serif" font-size="15" font-weight="500" text-anchor="middle">1</text>
+  <line x1="862.43" y1="294" x2="862.43" y2="527" stroke="#d7e1df" stroke-width="1" />
+  <text x="862.43" y="283" fill="#4a606b" font-family="system-ui, sans-serif" font-size="15" font-weight="500" text-anchor="middle">2</text>
+  <line x1="927.69" y1="294" x2="927.69" y2="527" stroke="#d7e1df" stroke-width="1" />
+  <text x="927.69" y="283" fill="#4a606b" font-family="system-ui, sans-serif" font-size="15" font-weight="500" text-anchor="middle">3</text>
+  <text x="54" y="339" fill="#172d38" font-family="system-ui, sans-serif" font-size="19" font-weight="620" text-anchor="start">Hand shade</text>
+  <text x="255" y="321" fill="#00776b" font-family="system-ui, sans-serif" font-size="17" font-weight="650" text-anchor="end">50%</text>
+  <line x1="462.51" y1="315" x2="516.67" y2="315" stroke="#00776b" stroke-width="4" />
+  <line x1="462.51" y1="309" x2="462.51" y2="321" stroke="#00776b" stroke-width="2" />
+  <line x1="516.67" y1="309" x2="516.67" y2="321" stroke="#00776b" stroke-width="2" />
+  <circle cx="481.47" cy="315" r="7" fill="#00776b" stroke="#fff" stroke-width="2" />
+  <text x="255" y="358" fill="#a54909" font-family="system-ui, sans-serif" font-size="17" font-weight="650" text-anchor="end">100%</text>
+  <line x1="462.51" y1="352" x2="501.62" y2="352" stroke="#a54909" stroke-width="4" />
+  <line x1="462.51" y1="346" x2="462.51" y2="358" stroke="#a54909" stroke-width="2" />
+  <line x1="501.62" y1="346" x2="501.62" y2="358" stroke="#a54909" stroke-width="2" />
+  <circle cx="477.85" cy="352" r="7" fill="#a54909" stroke="#fff" stroke-width="2" />
+  <text x="54" y="421" fill="#172d38" font-family="system-ui, sans-serif" font-size="19" font-weight="620" text-anchor="start">Room</text>
+  <text x="255" y="403" fill="#00776b" font-family="system-ui, sans-serif" font-size="17" font-weight="650" text-anchor="end">50%</text>
+  <line x1="393.17" y1="397" x2="510.82" y2="397" stroke="#00776b" stroke-width="4" />
+  <line x1="393.17" y1="391" x2="393.17" y2="403" stroke="#00776b" stroke-width="2" />
+  <line x1="510.82" y1="391" x2="510.82" y2="403" stroke="#00776b" stroke-width="2" />
+  <circle cx="421.48" cy="397" r="7" fill="#00776b" stroke="#fff" stroke-width="2" />
+  <text x="255" y="440" fill="#a54909" font-family="system-ui, sans-serif" font-size="17" font-weight="650" text-anchor="end">100%</text>
+  <line x1="333.98" y1="434" x2="393.17" y2="434" stroke="#a54909" stroke-width="4" />
+  <line x1="333.98" y1="428" x2="333.98" y2="440" stroke="#a54909" stroke-width="2" />
+  <line x1="393.17" y1="428" x2="393.17" y2="440" stroke="#a54909" stroke-width="2" />
+  <circle cx="380.29" cy="434" r="7" fill="#a54909" stroke="#fff" stroke-width="2" />
+  <text x="54" y="503" fill="#172d38" font-family="system-ui, sans-serif" font-size="19" font-weight="620" text-anchor="start">Bright</text>
+  <text x="255" y="485" fill="#00776b" font-family="system-ui, sans-serif" font-size="17" font-weight="650" text-anchor="end">50%</text>
+  <line x1="700.56" y1="479" x2="861.04" y2="479" stroke="#00776b" stroke-width="4" />
+  <line x1="700.56" y1="473" x2="700.56" y2="485" stroke="#00776b" stroke-width="2" />
+  <line x1="861.04" y1="473" x2="861.04" y2="485" stroke="#00776b" stroke-width="2" />
+  <circle cx="742.4" cy="479" r="7" fill="#00776b" stroke="#fff" stroke-width="2" />
+  <text x="255" y="522" fill="#a54909" font-family="system-ui, sans-serif" font-size="17" font-weight="650" text-anchor="end">100%</text>
+  <line x1="837.25" y1="516" x2="930.37" y2="516" stroke="#a54909" stroke-width="4" />
+  <line x1="837.25" y1="510" x2="837.25" y2="522" stroke="#a54909" stroke-width="2" />
+  <line x1="930.37" y1="510" x2="930.37" y2="522" stroke="#a54909" stroke-width="2" />
+  <circle cx="868.69" cy="516" r="7" fill="#a54909" stroke="#fff" stroke-width="2" />
+  <text x="54" y="560" fill="#4a606b" font-family="system-ui, sans-serif" font-size="16" font-weight="400" text-anchor="start">The gap spans 0.233 to 0.732 in the meter’s relative units. No lux calibration or response-time estimate.</text>
+  <line x1="54" y1="591" x2="1006" y2="591" stroke="#d7e1df" stroke-width="1" />
+  <text x="54" y="637" fill="#172d38" font-family="system-ui, sans-serif" font-size="27" font-weight="680" text-anchor="start">Continuous metering used more power than dimming saved</text>
+  <text x="54" y="673" fill="#4a606b" font-family="system-ui, sans-serif" font-size="17" font-weight="400" text-anchor="start">Whole-device power estimated from battery current and voltage   ·   Lower is better</text>
+  <text x="54" y="748" fill="#172d38" font-family="system-ui, sans-serif" font-size="18" font-weight="620" text-anchor="start">Static, meter off</text>
+  <text x="255" y="727" fill="#00776b" font-family="system-ui, sans-serif" font-size="17" font-weight="650" text-anchor="end">50%</text>
+  <rect x="298" y="711" width="346.86985739386887" height="22" fill="#00776b" rx="3" />
+  <text x="656.8698573938689" y="728" fill="#172d38" font-family="system-ui, sans-serif" font-size="18" font-weight="610" text-anchor="start">708 mW</text>
+  <text x="255" y="769" fill="#a54909" font-family="system-ui, sans-serif" font-size="17" font-weight="650" text-anchor="end">100%</text>
+  <rect x="298" y="753" width="401.39982075488234" height="22" fill="#a54909" rx="3" />
+  <text x="711.3998207548823" y="770" fill="#172d38" font-family="system-ui, sans-serif" font-size="18" font-weight="610" text-anchor="start">819 mW</text>
+  <text x="54" y="844" fill="#172d38" font-family="system-ui, sans-serif" font-size="18" font-weight="620" text-anchor="start">Room, meter on</text>
+  <text x="255" y="823" fill="#00776b" font-family="system-ui, sans-serif" font-size="17" font-weight="650" text-anchor="end">50%</text>
+  <rect x="298" y="807" width="487.03033407720176" height="22" fill="#00776b" rx="3" />
+  <text x="797.0303340772018" y="824" fill="#172d38" font-family="system-ui, sans-serif" font-size="18" font-weight="610" text-anchor="start">994 mW</text>
+  <text x="255" y="865" fill="#a54909" font-family="system-ui, sans-serif" font-size="17" font-weight="650" text-anchor="end">100%</text>
+  <rect x="298" y="849" width="571.7791418831524" height="22" fill="#a54909" rx="3" />
+  <text x="881.7791418831524" y="866" fill="#172d38" font-family="system-ui, sans-serif" font-size="18" font-weight="610" text-anchor="start">1167 mW</text>
+  <line x1="54" y1="902" x2="1006" y2="902" stroke="#d7e1df" stroke-width="1" />
+  <text x="54" y="938" fill="#172d38" font-family="system-ui, sans-serif" font-size="17" font-weight="610" text-anchor="start">The 50% screen with continuous room-light metering drew about 21% more than the 100% static screen.</text>
+  <text x="54" y="970" fill="#4a606b" font-family="system-ui, sans-serif" font-size="16" font-weight="400" text-anchor="start">One device, two 200-second runs. The charge counter had missing samples, so treat power as an estimate.</text>
+  <text x="54" y="996" fill="#4a606b" font-family="system-ui, sans-serif" font-size="16" font-weight="400" text-anchor="start">The test did not measure the cost of occasional short readings or verify the actual timing of lighting changes.</text>
+</svg>
