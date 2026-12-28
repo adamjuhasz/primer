@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Primer Story · Font preview</title>
+<link rel="icon" href="data:,">
+<style>
+  @font-face {
+    font-family: "Primer Story";
+    src: url("../../android/app/src/main/res/font/primer_story.ttf") format("truetype");
+    font-weight: 300 700;
+    font-display: swap;
+  }
+  :root {
+    --paper: #fff2d1;
+    --ink: #201c17;
+    --fox: #f45b20;
+    color: var(--ink);
+    background: var(--paper);
+    font: 500 1rem/1.45 system-ui, sans-serif;
+  }
+  body { margin: 0; }
+  main { width: min(88%, 68rem); margin: clamp(2rem, 8vh, 7rem) auto; }
+  form, .weight, label { display: flex; align-items: center; gap: .65rem; }
+  form {
+    flex-wrap: wrap;
+    gap: 1rem 2rem;
+    padding-bottom: 1.4rem;
+    border-bottom: 1px solid #201c1733;
+  }
+  .weight { flex: 1 1 19rem; min-width: 0; }
+  output { font-variant-numeric: tabular-nums; min-width: 3ch; }
+  input { accent-color: var(--fox); cursor: pointer; margin: 0; }
+  input[type=range] { flex: 1; min-width: 0; height: 2rem; }
+  input[type=checkbox] { width: 1.2rem; height: 1.2rem; }
+  label { cursor: pointer; min-height: 2.5rem; }
+  button {
+    font: inherit;
+    color: var(--paper);
+    background: var(--ink);
+    border: none;
+    border-radius: 2rem;
+    padding: .55rem 1.3rem;
+    cursor: pointer;
+  }
+  button:hover { background: #493524; }
+  :focus-visible { outline: 3px solid #a73909; outline-offset: 4px; }
+  section { margin: clamp(2.5rem, 10vh, 8rem) 0; }
+  [contenteditable] {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    padding: .08em .06em;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    font: var(--weight, 400) clamp(2.8rem, 10.8vw, 8rem)/1.15 "Primer Story", Georgia, serif;
+    font-variation-settings: "wght" var(--weight, 400), "ital" var(--italic, 0);
+    font-synthesis: none;
+    text-decoration-line: var(--line, none);
+    text-decoration-thickness: .065em;
+    text-underline-offset: .265em;
+    caret-color: #b03b08;
+  }
+  #sentence {
+    font-size: clamp(1.6rem, 4.2vw, 3.25rem);
+    line-height: 1.5;
+    margin-top: .9em;
+  }
+  #error { color: #91300a; }
+  @media (max-width: 36rem) {
+    form { gap: .75rem 1rem; }
+    .weight { flex-basis: 100%; }
+    button { margin-left: auto; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <form id="controls" aria-label="Font settings">
+    <div class="weight">
+      <label for="weight">Weight</label>
+      <input type="range" id="weight" min="300" max="700" step="1" value="400">
+      <output for="weight" id="number">400</output>
+    </div>
+    <label><input type="checkbox" id="italic">Italic</label>
+    <label><input type="checkbox" id="underline">Underline</label>
+    <button type="reset">Reset</button>
+  </form>
+  <p role="alert" hidden id="error">Couldn’t load Primer Story. Keep this file in tooling/lettering alongside the repository’s Android font.</p>
+  <section aria-label="Editable samples">
+    <div role="textbox" aria-multiline="true" contenteditable="plaintext-only" id="title" aria-label="Editable title" spellcheck="false">Primer Story</div>
+    <div role="textbox" aria-multiline="true" contenteditable="plaintext-only" id="sentence" aria-label="Editable sentence" spellcheck="false">“Hush,” whispered the little fox, “the moon is reading to the stars.”</div>
+  </section>
+</main>
+<script>
+  const controls = document.querySelector('#controls');
+  const samples = document.querySelectorAll('[contenteditable]');
+  const originals = Array.from(samples, sample => sample.textContent);
+  const weight = document.querySelector('#weight');
+  const style = document.documentElement.style;
+  function update() {
+    document.querySelector('#number').value = weight.value;
+    style.setProperty('--weight', weight.value);
+    style.setProperty('--italic', document.querySelector('#italic').checked ? 1 : 0);
+    style.setProperty('--line', document.querySelector('#underline').checked ? 'underline' : 'none');
+  }
+  controls.addEventListener('input', update);
+  controls.addEventListener('reset', () => {
+    samples.forEach((sample, index) => sample.textContent = originals[index]);
+    requestAnimationFrame(update);
+  });
+  document.fonts.load('400 1em "Primer Story"').catch(() => {
+    document.querySelector('#error').hidden = false;
+  });
+  update();
+</script>
+</body>
+</html>

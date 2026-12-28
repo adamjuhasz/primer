@@ -1,4 +1,4 @@
-"""Rebuild Primer Story Regular deterministically from the original outlines."""
+"""Rebuild Primer Story Variable deterministically from the original outlines."""
 from pathlib import Path
 import unicodedata
 import pathops
@@ -12,6 +12,7 @@ from fontTools.svgLib.path import parse_path
 from accents import accents
 from letters import GLYPHS
 from marks import MARKS
+from variation import variable
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "android/app/src/main/res/font/primer_story.ttf"
@@ -51,7 +52,7 @@ def glyph(paths):
     return p.glyph()
 
 
-def kern(fb, cmap):
+def kern_source(cmap):
     # Pair spacing is in design units. The boot pairs reproduce the lockup.
     pairs = {}
     def add(left, right, value):
@@ -107,10 +108,10 @@ def kern(fb, cmap):
         lhs, rhs = " ".join(groups[a]), " ".join(groups[b])
         rules.append(f"pos [{lhs}] [{rhs}] {value};")
     source = "languagesystem DFLT dflt; languagesystem latn dflt; feature kern {\n"
-    addOpenTypeFeaturesFromString(fb.font, source + "\n".join(rules) + "\n} kern;")
+    return source + "\n".join(rules) + "\n} kern;"
 
 
-def build(output=OUT):
+def regular():
     glyphs = outlines()
     cmap = {ord(c): name(c) for c in sorted(glyphs)}
     order = [".notdef", *cmap.values()]
@@ -129,19 +130,25 @@ def build(output=OUT):
     fb.setupHorizontalMetrics(metrics)
     fb.setupHorizontalHeader(ascent=930, descent=-245, lineGap=0)
     fb.setupNameTable(dict(familyName=NAME, styleName="Regular", fullName=NAME + " Regular",
-        uniqueFontIdentifier="1.000;PRMR;PrimerStory-Regular", psName="PrimerStory-Regular",
-        version="Version 1.000", manufacturer="PrimerOS",
+        uniqueFontIdentifier="1.100;PRMR;PrimerStory-Variable", psName="PrimerStory-Variable",
+        version="Version 1.100", manufacturer="PrimerOS",
         description="Original storybook lettering based on the Primer fox and book wordmark."))
     fb.setupOS2(sTypoAscender=930, sTypoDescender=-245, sTypoLineGap=0, usWinAscent=930,
                 usWinDescent=245, sxHeight=500, sCapHeight=700, usWeightClass=400,
                 fsType=0, fsSelection=0xC0, version=4, achVendID="PRMR")
-    fb.setupPost()
-    kern(fb, cmap)
+    fb.setupPost(underlinePosition=-105, underlineThickness=60)
+    fb.font["head"].fontRevision = 1.1
+    addOpenTypeFeaturesFromString(fb.font, kern_source(cmap))
     fb.font["head"].created = fb.font["head"].modified = STAMP
     fb.font.recalcTimestamp = False
+    return fb.font
+
+
+def build(output=OUT):
+    font = variable(regular())
     output.parent.mkdir(exist_ok=True, parents=True)
-    fb.save(output)
-    print(f"{output.name} · {len(cmap)} characters · {output.stat().st_size} bytes")
+    font.save(output)
+    print(f"{output.name} · {len(font.getBestCmap())} characters · {output.stat().st_size} bytes")
 
 
 if __name__ == "__main__":

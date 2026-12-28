@@ -1,6 +1,6 @@
 # PrimerOS
 
-The app bundles [Primer Story](tooling/lettering/README.md), a typeface drawn from the boot wordmark. [See the lettering](docs/evidence/primer-story.png) or [get the TrueType file](android/app/src/main/res/font/primer_story.ttf).
+The app bundles [Primer Story](tooling/lettering/README.md), a variable typeface drawn from the boot wordmark. [Compare weights and italics](docs/evidence/primer-story-variable.png), [try the controls](tooling/lettering/preview.html) or [get the TrueType file](android/app/src/main/res/font/primer_story.ttf).
 
 Primer runs as Home on a Rabbit R1 with Haretic. The [on-device reader](docs/R1_BOOK.md) uses one OpenRouter key for DeepSeek story pages, FLUX 3 Image Klein illustrations and Eleven v4 Turbo narration. Each seed picks Sarah, George or Lily and keeps that voice through the story. Each newly displayed story page starts one background continuation. Tapping a previous page branches from it. A cached turn still shows the swirl for two seconds. The wheel replays saved pages offline. The current experiment has no image screening, object labeling or fixed ending.
 
