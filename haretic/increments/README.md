@@ -28,3 +28,42 @@ python3 tooling/device/check_increment.py "$ARCHIVE" --sha256 "$EXPECTED"
 ```
 
 The original Haretic packer creates the archive. Validation independently extracts it in a temporary directory, checks the six files, authenticated boot and filesystem identities, original logical layout, complete sparse coverage and both installer modes on simulated storage. The official update mode leaves userdata and encryption metadata in place. It requires matching app and platform signers, a compatible system and a prepared clean fallback. Never infer a successful Android boot from the installer exit code.
+
+## Subsequent packages
+
+The [services procedure](services/README.md) builds three services variants
+against one verified source tree. Require the unmodified baseline JAR and
+profile to match the release. Run the [DEX and framework comparison](dex/README.md)
+and inspect compiled code before accepting any change. The private builder's
+boot classpath differs from the release. Never import its preoptimized files.
+Use [the guarded EROFS builder](erofs/README.md) with the reviewed JAR and
+matching ART profile for each stage. Use the [artwork builder](artwork/README.md)
+only for stage 3. Both steps start with the pinned release.
+
+After checking the rebuild log, pass the exact accepted system EROFS SHA-256
+as SYSTEM_SHA to each command. Generate a new directory for every build.
+The stage 3 product digest is pinned independently.
+
+```sh
+python3 haretic/increments/base.py "$STOCK" "$ANDROID" "$OUTPUT" \
+  --stage 2 --system "$BUTTON_EROFS" --system-sha256 "$SYSTEM_SHA"
+python3 haretic/increments/base.py "$STOCK" "$ANDROID" "$FINAL" \
+  --stage 3 --system "$WATCHDOG_EROFS" --system-sha256 "$FINAL_SHA" \
+  --product "$PRODUCT_EROFS"
+```
+
+Use the corresponding images.json and two changed installer images on the Mac.
+Select the correct stage and reviewed digest for each package.
+
+```sh
+python3 tooling/device/pack_increment.py "$DIRECTORY" --stage "$STAGE" --system-sha256 "$REVIEWED_SHA"
+python3 tooling/device/check_increment.py "$ARCHIVE" --sha256 "$EXPECTED" \
+  --stage "$STAGE" --system-sha256 "$REVIEWED_SHA"
+```
+
+The builder uses fresh salts for changed filesystems. Verify the printed boot
+digest for the exact candidate. Each stage must preserve the untouched stock
+payloads, logical extents, AVB boot policy and all stock installer operations.
+Do not substitute hashes from another build. The Haretic installer reads the
+incremental channel from vbmeta. Android's original Haretic version string
+alone cannot identify these updates.
