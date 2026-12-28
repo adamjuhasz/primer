@@ -1,0 +1,74 @@
+package org.primer.lightlab
+
+internal const val CSV_HEADER = "ms,block,mode,signal,ua,uah,mv,temp,plug,level,thermal"
+internal const val PERIOD_MS = 20_000L
+internal const val ARM_MS = 180_000L
+
+internal enum class Phase(val instruction: String, val camera: Boolean = false) {
+    WARM("Keep the device still"),
+    STATIC("Keep the device still"),
+    DARK("Cover with your hand", true),
+    ROOM("Use normal room light", true),
+    BRIGHT("Use bright indirect light", true)
+}
+
+internal val schedule = listOf(Phase.WARM, Phase.STATIC, Phase.DARK, Phase.ROOM, Phase.BRIGHT,
+    Phase.STATIC, Phase.BRIGHT, Phase.ROOM, Phase.DARK, Phase.STATIC)
+
+/** Only fixed, operator-safe reasons are displayed. Do not expose framework exception text. */
+internal class TrialFailure(val reason: String) : IllegalStateException(reason)
+
+internal data class Gauge(val ua: Int, val uah: Int, val mv: Int, val temp: Int,
+                          val plug: Int, val level: Int, val thermal: Int) {
+    fun safe() = plug >= 0 && level in 30..100 && temp in 50..405 && thermal in 0..1 &&
+        mv in 3000..4800 && ua in -10_000_000..10_000_000
+}
+
+internal class Trial(private val armedAt: Long) {
+    private val data = StringBuilder("$CSV_HEADER\n")
+    private var start = -1L
+    private var last = -1L
+    var block = -1
+        private set
+    val phase get() = schedule.getOrNull(block)
+    val complete get() = block == schedule.size
+
+    fun remaining(now: Long) = if (block < 0) armedAt + ARM_MS - now
+        else start + (block + 1) * PERIOD_MS - now
+
+    fun tick(now: Long, gauge: Gauge, signal: Double?) {
+        check(!complete && now >= armedAt && now > last)
+        if (!gauge.safe()) throw TrialFailure("Battery or thermal limit")
+        if (start == -1L) {
+            if (now - armedAt > ARM_MS) throw TrialFailure("Unplug timeout")
+            if (gauge.plug != 0) return
+            start = now
+        } else if (now - last > 1000L) throw TrialFailure("Gauge sampling stalled")
+        if (gauge.plug != 0) throw TrialFailure("USB reconnected")
+        last = now
+        val ms = now - start
+        val next = (ms / PERIOD_MS).toInt()
+        val fresh = next == block
+        block = next
+        if (complete) return
+        val mode = checkNotNull(phase)
+        if (mode != Phase.WARM && gauge.ua > 0) throw TrialFailure("Charging current")
+        val light = signal?.takeIf { fresh && mode.camera }
+        check(light == null || light.isFinite() && light >= 0)
+        with(gauge) {
+            data.append("$ms,$block,${mode.name.lowercase()},${light ?: ""},$ua,$uah,$mv,$temp,$plug,$level,$thermal\n")
+        }
+        check(data.length <= 1024 * 1024)
+    }
+
+    fun result(): String {
+        check(complete)
+        return data.toString()
+    }
+}
+
+/** Only the diagnostic HAL's single luma code enters the calculation. */
+internal fun relativeLight(y: Int, iso: Int, exposureNs: Long): Double {
+    require(y in 16..235 && iso > 0 && exposureNs > 0)
+    return (y - 16) * 1_000_000_000.0 / (iso * exposureNs.toDouble())
+}

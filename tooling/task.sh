@@ -23,6 +23,7 @@ run_task() {
       python3 -m unittest discover -s tooling/emulator
       python3 -m unittest discover -s tooling/device
       python3 -m unittest discover -s bench/power
+      python3 -B -m unittest discover -s haretic/increments/ambient/packaging
       npm --prefix tooling/fixtures test
       android/gradlew -p android :core:test :content:test :illustrations:testReleaseUnitTest :app:testDebugUnitTest ;;
     lint) npm --prefix tooling/fixtures run lint; android/gradlew -p android :app:lintDebug :policy:lintDebug :app:lintRelease; git diff --check ;;

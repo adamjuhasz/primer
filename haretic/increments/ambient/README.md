@@ -73,3 +73,115 @@ python3 -B haretic/increments/ambient/check.py .local/increments/ambient
 The device's camera configuration matches the tested file by hash. The R1
 kernel reports the expected release string. Those checks do not prove that
 the installed kernel and camera binaries were built from these exact sources.
+
+## Supervised two-level experiment
+
+This **development-only pair** targets the verified stage 3 build. The normal
+reader is unchanged. The test temporarily removes ordinary photography. The
+diagnostic HAL accepts a single 320 × 240 YUV output at the 90° parked
+position. It retains Haretic's provider, kernel, private libcamera implementation,
+Android permission checks and access indicators. Do not deploy the single-view
+configuration separately. It is only intended to be used with the scalar HAL.
+
+The HAL allocates private sensor buffers. It sends the app a uniform luma
+value with neutral chroma in separate buffers, plus allowlisted timing and
+exposure metadata. Controls use the fixed preview template. Client crop,
+flash and raw requests cannot vary the sensor region. A test marker in
+Camera2 characteristics must match before the test app opens the lens.
+Any other foreground Camera2 client granted camera access on this engineering
+image could also request the scalar stream. Use a supervised device and
+restore it after the test. The HAL checks the reported park angle and
+rejects a nondefault override. Software cannot detect a slipped motor or
+prove the physical cover is closed. The driver still homes on boot.
+
+The result is processed mean Y, rounded and limited to 16–235. The app uses
+`(Y − 16) × 10⁹ / (ISO × exposure_ns)` as a **relative signal**. Exposure
+control, tone mapping, black clipping and digital gain affect it. Uniform
+dark readings might mask useful red-channel information upstream of the ISP.
+This experiment cannot measure lux or panel luminance.
+
+### Build and check offline
+
+Start with the private, verified stage 3 inputs and AOSP host tools used by
+the other increments. The Mac cross-compiler uses Homebrew LLVM, the local
+SDK linker and arm64 libraries from the matching system image or runtime APEX
+in `.local/increments/lightlab/systemlibs` (libc, libdl, libnativewindow
+and libcamera_metadata). The one-time `hal/headers.py` fetches the small
+Android header subset at revisions in `haretic/resolved.lock` and checks
+the camera module ABI. The kernel compatibility include linux/compiler.h
+is empty because the selected UAPI headers require no definitions from it.
+
+```sh
+source tooling/env.sh
+a=haretic/increments/ambient
+lab=.local/increments/lightlab
+python3 -B "$a/hal/test/run.py"
+sh "$a/hal/build.sh"
+python3 -B -m unittest discover -s "$a/packaging"
+python3 -B -m unittest discover -s bench/power
+android/gradlew -p bench/ambient-app --offline assembleDebug testDebugUnitTest lintDebug \
+  -PlightlabIncremental=1797958529 \
+  -PlightlabHalSha256=c4775aeb701bdaf03546d26f19bd8cb089111b490e1bc00c21e02de1e7568032
+```
+
+The last digest is the exact meter.yaml hash. Without both properties
+the test cannot start. The separate APK is test-only, debug-only, with
+CAMERA as its only declared permission. The test never runs from boot.
+The native harness runs with address and undefined-behavior sanitizers,
+synthetic frames, fake Camera3 callbacks, metadata and gralloc buffers.
+It exercises the real meter source with the Android headers. Device
+gralloc, motor movement, provider loading and battery readings require the R1.
+
+Use an unprivileged, isolated Linux amd64 environment with the host tools
+at /tools, stage 3 at /stage3 and haretic/increments at /tools-src, all
+read-only. Mount a private output folder as /lab. Use a fresh output path
+and the reviewed SHA-256 values printed by each preceding step.
+
+```sh
+python3 -B /tools-src/ambient/vendor.py /stage3/images/vendor.img /lab/vendor.erofs \
+  --module /lab/camera.primer.lightmeter.so --sha256 "$MODULE_SHA"
+python3 -B /tools-src/ambient/packaging/assemble.py /tools /stage3 /lab/ambient-output \
+  --vendor /lab/vendor.erofs --vendor-sha256 "$VENDOR_SHA"
+```
+
+Back on the Mac with the verified Haretic 1.0.1 packer inputs, run
+`python3 -B "$a/packaging/pack.py" "$lab/ambient-output" --vendor-sha256 "$VENDOR_SHA"`.
+It independently unpacks, checks AVB, compares the protected images and
+logical extents and rehearses the two updates before publishing either
+package. Use the same command with `--verify-only` to recheck. Public AOSP
+development signing only. The restore archive returns the exact stage 3
+super image with a later package version so the installer accepts it as
+a forward update. Both stock updates rewrite both LK copies with the same
+Haretic payloads. Interruption can prevent boot. No physical write target
+is built into these tools.
+
+### Two matched unplugged runs
+
+1. Keep the R1 under adult supervision and away from people. During boot
+   shield both camera openings with a loose, light-diffusing, detail-obscuring
+   cover that cannot touch the motor. Keep the shield fixed for both runs.
+   Verify the module has parked before starting. If it moves during a
+   metering phase, cancel. Keep the camera access indicator visible.
+2. In Light Lab, choose 50% and unplug when prompted. Repeat with 100%
+   under the same light, angle and placement. Brightness is a temporary
+   window request. Record the actual light source and any display cap.
+   For DARK, shade both openings by hand without pressure. For ROOM, remove
+   the hand. For BRIGHT, use bright indirect daylight. Keep the diffuser
+   in place. Avoid warming the R1. Each phase lasts 20 seconds.
+3. The schedule is warm, static, dark, room, bright, static, bright, room,
+   dark, static. The camera runs only during the six light phases. The app
+   stops on an interruption or invalid trial. An entire completed run saves
+   only numeric readings and phase names in app-private storage. Reconnect
+   after the countdown. Retrieve files/ambient.csv and files/ambient-100.csv
+   from the verified test APK before removing it and restoring the normal OS.
+4. Run `python3 -B bench/power/ambient_compare.py "$lab/ambient.csv" "$lab/ambient-100.csv"`.
+   Compare settled readings across both repeats and both screen settings.
+   The two-state decision only needs daylight to separate from the combined
+   dark and room samples. Overlap or inadequate coverage suppresses candidate
+   thresholds. A successful separation needs confirmation under different
+   grips, lamp spectra and daylight. A diffuser itself can attenuate the signal.
+5. Whole-device continuous metering overhead includes Camera2, the HAL,
+   buffer validation and the display update. The estimate interpolates
+   neighboring static controls and omits the first three seconds of each
+   phase. A charge counter mismatch limits conclusions. These figures
+   cannot predict the cost of periodic camera startup or daily endurance.

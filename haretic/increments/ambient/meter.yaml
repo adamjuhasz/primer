@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: CC0-1.0
+# Primer supervised scalar meter build ONLY. The public module must be the
+# matching light-only module. Never ship this with a general camera viewer.
+cameras:
+  "/base/soc/i2c@11009000/camera@20":
+    aperture: 2.8
+    focal_length: 2.85
+    position_control: /sys/devices/platform/stepper-motor/orientation
+    park_position: 90
+    views:
+      - location: back
+        rotation: 90
+        position: 90
