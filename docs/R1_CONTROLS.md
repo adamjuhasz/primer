@@ -1,5 +1,7 @@
 # Using Primer on the R1
 
+[Read together](KIDS.md) · [Guide for parents](PARENTS.md)
+
 Primer opens at boot on the stage 3 Haretic system with the `connectedLab` reader. **Adult supervision required.** Content is unreviewed, spending is uncapped in the app and the exit gesture has no PIN.
 
 ## Everyday controls

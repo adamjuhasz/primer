@@ -105,6 +105,7 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
 
     override fun pages(): PageSource {
         // Edition.open runs on the storage worker, including initial archive verification.
+        applyStartupBrightness()
         val archive = cache
         return object : GrowingStory {
             override fun createSound() = FireflySound.create(this@ConnectedApplication)

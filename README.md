@@ -2,6 +2,8 @@
 
 Primer is a picture book that opens at boot on a Rabbit R1 running a modified Haretic release. The supervised R1 uses the [three incremental updates](haretic/increments/README.md) and a separately installed `connectedLab` reader. All three updates booted on the test unit. The earlier monolithic [012447 build](docs/INSTALL_VALIDATION.md) boot-looped and remains quarantined.
 
+**[Read together with your child](docs/KIDS.md)** · **[Parent guide](docs/PARENTS.md)** · [Controls and test coverage](docs/R1_CONTROLS.md)
+
 **Adult supervision required.** This development build generates unreviewed images and speech with no app spending cap. Anyone who knows the exit gesture can reach the launcher.
 
 ## R1 controls

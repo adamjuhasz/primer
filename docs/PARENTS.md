@@ -1,0 +1,36 @@
+# Reading Primer together
+
+**An adult should operate this test R1.** New pictures and narration can appear without review. Anyone who knows the exit gesture can reach Android without a PIN.
+
+Primer opens when the R1 starts. If the screen is asleep, press the side button once to wake it. Preview saved pages and narration yourself, then read the [children’s guide](KIDS.md) together.
+
+## Reading controls
+
+| To do this | Use this control |
+| --- | --- |
+| Browse saved pages offline | Roll the wheel up to go back or down to go forward. Saved narration plays again. |
+| Continue | Tap the picture or click the side button once. Wait for the swirl to finish. |
+| Change the story | Scroll back and tap an earlier picture. The wheel now follows the new branch. |
+| Start over | Click three times quickly while reading. Stories alternate between Maple the bear and Moss the dinosaur. |
+
+**New pages cost money.** They need internet access and can charge the owner’s OpenRouter account for writing, pictures and speech. Primer prepares one page ahead, so one tap can buy two pages. Sent requests can finish after you leave. Primer has no spending cap. Use the wheel to browse without new charges.
+
+## Leaving the book
+
+Swipe from near the left edge almost all the way across to the right. Within eight seconds, drag the cream arrow all the way right and release. To return from Android, open the app drawer and tap the **Primer fox**.
+
+<img src="evidence/primer-slide-to-unlock.png" width="220" alt="The slide to unlock control near the bottom of the picture. Drag the round cream arrow to the right.">
+
+## Sleep and power
+
+For sleep, leave the R1 idle for **60 seconds**. A short press while awake can order a page. To request shutdown, wait for any new page or software update to finish, then **hold the side button continuously for 10 seconds**. There’s no confirmation menu.
+
+## If something goes wrong
+
+- **Paused during a turn?** Check Wi-Fi. Avoid repeated taps. Ask the owner to check charges before retrying.
+- **No sound?** Check media volume. Some pages have no recording.
+- **Unexpected content?** Stop reading and tell the owner which page it was. Clearing app data can erase stories and charge records.
+
+The reader sends story text and the previous illustration to online services. Pictures, audio and request history stay saved on the R1. The reader doesn’t use the camera or microphone.
+
+[Controls and remaining hardware checks](R1_CONTROLS.md) · [Story storage and charges](R1_BOOK.md)
