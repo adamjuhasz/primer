@@ -1,6 +1,6 @@
 # PrimerOS
 
-Primer is a picture book that opens at boot on a Rabbit R1 running a modified Haretic release. The supervised R1 uses the [three incremental updates](haretic/increments/README.md) and a separately installed `connectedLab` reader. All three updates booted on the test unit. The earlier monolithic [012447 build](docs/INSTALL_VALIDATION.md) boot-looped and remains quarantined.
+Primer is a picture book that opens at boot on a Rabbit R1 running a modified Haretic release. The supervised test R1 runs [stage 4](haretic/increments/README.md#stage-4-supervised-voice-trial) with the separately installed `voiceLab` reader. All four incremental builds booted on this unit. The earlier monolithic [012447 build](docs/INSTALL_VALIDATION.md) boot-looped and remains quarantined.
 
 **[Read together with your child](docs/KIDS.md)** · **[Parent guide](docs/PARENTS.md)** · [Printable family guide](output/pdf/primer-family-guide.pdf)
 
@@ -14,7 +14,7 @@ Primer is a picture book that opens at boot on a Rabbit R1 running a modified Ha
 | Press once while asleep | Wake only. The display normally sleeps after 60 seconds of inactivity. |
 | Tap a picture or click once while reading | Continue the story. A tap on an earlier page starts a new branch. |
 | Double-click / triple-click while reading | Two quick clicks do nothing. Three start a new story. |
-| [Voice test only](docs/PUSH_TO_TALK.md) · Click, then hold the second press | Wait for **Listening**, say a story idea and release before eight seconds. |
+| [Suggest a story idea](docs/PUSH_TO_TALK.md) | Click, then immediately press again and hold. Wait for **Listening**, speak and release before eight seconds. |
 | Turn the wheel up / down | Browse previous / next saved pages offline. |
 | **Hold the side button continuously for 10 seconds** | Request an orderly power-off. Wait for any update to finish first. |
 | Swipe almost the full width from left to right, then slide the arrow right | Leave the book. Tap the Primer fox in the app drawer to return. |
@@ -24,6 +24,8 @@ See [R1 controls and test coverage](docs/R1_CONTROLS.md) for timing, brightness,
 ## The connected reader
 
 The [on-device reader](docs/R1_BOOK.md) uses one OpenRouter key for DeepSeek story pages, FLUX 3 Image Klein illustrations and Eleven v4 Turbo narration. Each seed picks Sarah, George or Lily and keeps that voice through the story. Primer prepares one continuation ahead. A cached turn still shows the swirl for two seconds. The current experiment has no image screening, object labeling or fixed ending.
+
+The [voice build](docs/PUSH_TO_TALK.md#build-and-check) transcribes short English suggestions on the R1. Only filtered story words go to the online writer with a note that the speaker may be a toddler. Those words can appear in saved stories. The regular `connectedLab` and offline readers have no microphone permission.
 
 The app bundles [Primer Story](tooling/lettering/README.md), a variable typeface drawn from the boot wordmark. [Compare weights and italics](docs/evidence/primer-story-variable.png), [try the controls](tooling/lettering/preview.html) or [get the TrueType file](android/app/src/main/res/font/primer_story.ttf).
 

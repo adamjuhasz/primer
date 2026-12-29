@@ -13,6 +13,7 @@ Primer opens when the R1 starts. If the screen is asleep, press the side button 
 | Browse saved pages offline | Roll the wheel up to go back or down to go forward. Saved narration plays again. |
 | Continue | Tap the picture or click the side button once. Wait for the swirl to finish. |
 | Change the story | Scroll back and tap an earlier picture. The wheel now follows the new branch. |
+| [Suggest a change by voice](PUSH_TO_TALK.md) | Click once, then immediately press again and hold. When **Listening** appears, say “More bears” and release before eight seconds. Try this yourself first. |
 | Start over | Click three times quickly while reading. Stories alternate between Maple the bear and Moss the dinosaur. |
 
 **New pages cost money.** They need internet access and can charge the owner’s OpenRouter account for writing, pictures and speech. Primer prepares one page ahead, so one tap can buy two pages. Sent requests can finish after you leave. Primer has no spending cap. Use the wheel to browse without new charges.
@@ -35,6 +36,6 @@ For sleep, leave the R1 idle for **60 seconds**. A short press while awake can o
 - **No sound?** Check media volume. Some pages have no recording.
 - **Unexpected content?** Stop reading and tell the owner which page it was. Clearing app data can erase stories and charge records.
 
-The reader sends story text and the previous illustration to online services. Pictures, audio and request history stay saved on the R1. The standard reader uses neither the camera nor the microphone. In the optional [voice test](PUSH_TO_TALK.md), click once and hold the second press. Wait for **Listening**, say a short story idea and release before eight seconds. Recognition runs locally. Filtered words go to the online storyteller and may appear in saved pages. Avoid names and personal details.
+The reader sends story text and the previous illustration to online services. It saves pictures, narration and generation records on the R1. The current test reader recognizes a limited set of English words on the device. It saves no microphone recordings or transcript history. Filtered words go to the online storyteller and may appear in saved pages. Avoid names and personal details. The camera stays closed.
 
 [Controls and remaining hardware checks](R1_CONTROLS.md) · [Story storage and charges](R1_BOOK.md)

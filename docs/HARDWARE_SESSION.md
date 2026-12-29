@@ -290,3 +290,39 @@ adb -t 194 shell dpm set-device-owner --user 0 org.primer.book/org.primer.policy
 | Silence | 1,000 ms | none | 1,626 ms | 209 ms |
 
 The four spoken cases averaged 194.5 ms from simulated release to final text. A short request may finish before a preview is possible. The post-run Android test now requires the dinosaur preview before release. Its stricter assertion compiled and the measured run satisfied the condition. The stricter APK itself was not reinstalled.
+
+## Stage 4 voice update
+
+2026-12-29 UTC · One authorized R1. Development signing, supervised trial. [Artifact digests and simulation results](STATUS.md#2026-12-29-utc--stage-4-deployed-on-the-supervised-r1). Private guards, logs and recovery packages remain under ignored `.local/voice-build/`. Transport IDs below belong to this session only.
+
+1. On USB 194 verified the identity, original recovery archive, slot A, 0900-restored, boot count 15, power, owner, story ledger and rollback package. The first attempt wrapped Python in caffeinate, which lost the libusb search path. Preflight stopped before shutdown. Verified the backend in Python and kept the Mac awake with a separate caffeinate process.
+2. The apply guard saved a one-use marker, issued `adb -t 194 shell reboot -p`, matched the storage CID and size with the backup and checked the active vbmeta, both LK copies, logo and DTBO. It ran Haretic installer 1.0.1's `Session.install(pkg, 'update')` with the stock update plan. Both LK copies and the logo were rewritten with identical Haretic bytes. No preloader or data wipe. Write and readback work reached 5,126,975,322 of 5,126,975,322 bytes. Restart requested at 03:44:39 UTC.
+3. Same device online on USB 195. One boot, count 16, expected vbmeta digest, filesystem roots, services JAR and profile. Wi-Fi reconnected, manual brightness 255, wheel UI and awake power action 0, SOS off, double-press camera disabled. Both cameras closed and stock camera configuration present. The current story and two pages were intact. The previous reader came up locked before the APK change.
+4. Verified the prior daylight APK 6bd896c7122ac0d6b62ce916c56f63c10e4948ad4ec32aaa61a604a8d753a881, matching signer, new APK d6700ed61bcaedda786ad5d306384de485969df134c8da9d02157e4829566e2b and permission delta. Temporarily removed the test owner, replaced the reader in place, granted RECORD_AUDIO for user 0 and re-enrolled. Waited for the existing Home task before considering an implicit HOME request. The prior re-enrollment crash did not recur.
+
+The guarded run used the verified 1.0.1 library directory on the Mac and the following commands. Do not reuse old transport IDs or replay an apply marker.
+
+```sh
+source tooling/env.sh
+export DYLD_FALLBACK_LIBRARY_PATH="$PWD/.local/install-review/mac-1.0.1/verified/haretic installer.app/Contents/Frameworks"
+py=.local/backup-r1/.venv/bin/python
+d=.local/voice-build
+"$py" -I -B -u "$d/install.py" preflight voice 194
+"$py" -I -B -u "$d/install.py" apply voice 194
+"$py" -I -B -u "$d/install.py" post voice 195
+"$py" -I -B -u "$d/reader.py" 195 check
+"$py" -I -B -u "$d/reader.py" 195 apply
+```
+
+The package changes inside the last guard were as follows.
+
+```sh
+adb -t 195 shell dpm remove-active-admin --user 0 org.primer.book/org.primer.policy.PrimerAdmin
+adb -t 195 install --no-incremental -r -t .local/voice-build/voice.apk
+adb -t 195 shell pm grant --user 0 org.primer.book android.permission.RECORD_AUDIO
+adb -t 195 shell dpm set-device-owner --user 0 org.primer.book/org.primer.policy.PrimerAdmin
+```
+
+- REAL_R1 PASS · Same saved ledger, only org.primer.book in the Primer namespace, owner and LOCKED, microphone permission granted, `voice=ready`. No camera permission. No microphone duration in AppOps. After normal sleep, used `adb -t 195 shell input keyevent KEYCODE_WAKEUP` and confirmed BookActivity was focused. Sent `adb -t 195 shell am broadcast --user 0 --receiver-registered-only -p org.primer.book -a org.primer.book.SIDE_VOICE --es phase start --el first 100 --el down 200 --el at 650`. AppOps still showed no use, the ledger stayed idle and the reader remained locked. This unpaired stale shell message checks a negative case only. Both internal key devices advertise KEY_POWER. No new fatal exceptions in the Android crash buffer.
+- RECOVERY · Re-verify identity, boot state and ledger against current evidence before any rollback. Restore the same-signed daylight APK first, using the guarded reader replacement. For a firmware return use the rehearsed 1100 update after restoring the earlier reader and comparing every prerequisite again. A changed ledger after real reading requires new evidence. Neither rollback was necessary here.
+- PENDING · Use an adult voice and the [physical trial](PUSH_TO_TALK.md). A genuine button hold is required. No charged request, real voice or child recording was used in the checks above.

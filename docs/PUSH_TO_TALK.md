@@ -1,6 +1,6 @@
 # Talk to the storyteller
 
-**Supervised test only.** This feature needs the stage 4 [button relay](../haretic/increments/voice/README.md), the separate `voiceLab` reader and an explicit Android microphone grant. See [test status](STATUS.md) for the actual installed versions and remaining checks. Stock Haretic and the original stage 3 reader cannot start voice turns.
+**Supervised test only.** The test R1 now has the stage 4 [button relay](../haretic/increments/voice/README.md), the separate `voiceLab` reader and an explicit Android microphone grant. See [test status](STATUS.md) for the actual installed versions and remaining checks. Stock Haretic and the original stage 3 reader cannot start voice turns.
 
 ## Try it with a grown-up
 
@@ -37,7 +37,7 @@ python3 -B -m unittest haretic.tests.test_voice_increment haretic.increments.ser
 
 The APK is `android/app/build/outputs/apk/voiceLab/app-voiceLab.apk`. The [synthetic speech test](../tooling/speech/README.md) runs without audio or network permissions. It cannot prove that the physical button, audio input, recognition of a particular speaker or the complete live story works. Keep the original reader available for rollback. Do not install this APK on stage 3 because the old sender does not share its identity. The original `connectedLab` and offline release do not request microphone access.
 
-With an authorized USB shell, the existing read-only `content query --uri content://org.primer.book.setup/status` reports `voice=ready` after model loading. The other states are `unloaded` and `unavailable`. The check neither records nor exposes spoken words.
+With an authorized USB shell, the existing read-only `content query --uri content://org.primer.book.setup/status` reports `voice=ready` after model loading. The other states are `unloaded` and `unavailable`. The check neither records nor exposes spoken words. The separate generation state is initially `offline` even on Wi-Fi until a generation job runs. It does not report network connectivity.
 
 After installing the paired build, use an adult test voice. Check waking, a single click, a short double, a triple, a long first press, a double hold with no speech, a spoken idea and a canceled turn. Check that narration stops while speaking, exactly one page follows a valid suggestion, the mic indicator clears and the current story survives a reboot. Keep shutdown tests separate from updates.
 

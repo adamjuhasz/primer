@@ -71,6 +71,8 @@ alone cannot identify these updates.
 
 ## Stage 4 supervised voice trial
 
+The [test R1](../../docs/HARDWARE_SESSION.md) booted the 1000-primervoice update from 0900 and retained its story. The separate [voiceLab APK](../../docs/PUSH_TO_TALK.md) consumes the new events. For this build, the 1100-restored forward recovery archive passed host rehearsal only.
+
 Use the [optional services build](services/README.md#optional-fourth-comparison-for-a-supervised-voice-trial).
 Complete the DEX, profile and preoptimization review before preparing a system
 filesystem. Record the SHA-256 of the reviewed raw system EROFS as VOICE_SHA.

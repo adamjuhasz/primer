@@ -66,7 +66,7 @@ the new services DEX, profile, preoptimization, image and recovery path using
 the [increment checks](../README.md). Existing build and package checks pin
 the earlier stages. A new reviewed set of inputs is required. On the R1,
 verify actual button edges and repeats, sender identity and delivery timing,
-wake-only behavior, keyguard, focus changes, triple exit, microphone closure
+wake-only behavior, keyguard, focus changes, triple-click reset, microphone closure
 and uninterrupted shutdown with no update or data write in progress.
 
 ## API 37 integration check
@@ -82,5 +82,4 @@ sets bit 0x10. The stage 3 services.jar
 (`264d1c2a06c03aa6847c8c95df1fa730f13f9d2ec2a9bd8c57947a0e858bff9c`)
 reads the option into BroadcastRecord.shareIdentity and passes callingUid
 through the broadcast queue when enabled. BroadcastReceiver.getSentFromUid
-reads the pending result. These static checks leave actual system UID delivery
-and framework compilation untested. See the [optional fourth comparison](../services/README.md#optional-fourth-comparison-for-a-supervised-voice-trial).
+reads the pending result. The [hardware record](../../../docs/HARDWARE_SESSION.md) covers the compiled stage 4 installation. Static checks alone cannot prove physical button delivery. See the [optional fourth comparison](../services/README.md#optional-fourth-comparison-for-a-supervised-voice-trial).
