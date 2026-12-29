@@ -52,7 +52,8 @@ to detect screen feedback. Check warm and cool lamps, grip, orientation,
 saturation and drift. Keep manual brightness if the ranges overlap.
 Measure unplugged energy per reading before choosing a sampling interval.
 The [first R1 measurements](../../../bench/power/COVERED_LIGHT.md) cover
-continuous processed-luma metering. Short bursts and raw red remain untested.
+continuous processed-luma metering. The separate [burst protocol](../../../bench/power/BURST_LIGHT.md)
+measures two-second requests at five-minute intervals. Raw red remains untested.
 
 ## Reproduce the host checks
 

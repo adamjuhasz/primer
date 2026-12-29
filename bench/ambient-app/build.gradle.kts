@@ -5,6 +5,7 @@ plugins {
 
 val incremental = providers.gradleProperty("lightlabIncremental").orElse("").get()
 val halDigest = providers.gradleProperty("lightlabHalSha256").orElse("").get()
+val burst = providers.gradleProperty("lightlabBurst").orElse("false").get().toBooleanStrict()
 require(incremental.matches(Regex("[A-Za-z0-9._+-]{0,128}")))
 require(halDigest.isEmpty() || halDigest.matches(Regex("[0-9a-f]{64}")))
 require(incremental.isEmpty() == halDigest.isEmpty())
@@ -19,6 +20,7 @@ android {
         targetSdk = 36
         buildConfigField("String", "INCREMENTAL", "\"$incremental\"")
         buildConfigField("String", "HAL_DIGEST", "\"$halDigest\"")
+        buildConfigField("boolean", "BURST", burst.toString())
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

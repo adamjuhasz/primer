@@ -16,7 +16,9 @@ import java.io.File
 
 /** Every callback and close runs on the main looper. One lifetime per contiguous metering interval. */
 internal class Meter(private val context: Context, private val allowed: () -> Boolean,
-                     private val fail: (String) -> Unit) {
+                     private val fail: (String) -> Unit,
+                     private val event: ((String) -> Unit)? = null,
+                     private val light: ((Double) -> Unit)? = null) {
     private val handler = Handler(Looper.getMainLooper())
     private val manager = checkNotNull(context.getSystemService(CameraManager::class.java))
     private var device: CameraDevice? = null
@@ -24,6 +26,10 @@ internal class Meter(private val context: Context, private val allowed: () -> Bo
     private var reader: ImageReader? = null
     private var closed = false
     private val pairs = ScalarPairs(SystemClock.elapsedRealtime())
+
+    private fun sendPair() {
+        if (light != null) pairs.take(SystemClock.elapsedRealtime())?.let(light)
+    }
 
     fun take(now: Long, checkingUsb: Boolean): Double? {
         check(!closed)
@@ -64,6 +70,7 @@ internal class Meter(private val context: Context, private val allowed: () -> Bo
                             if (i == 0) y else 128)
                     }
                     pairs.frame(SystemClock.elapsedRealtime(), frame.timestamp, y)
+                    sendPair()
                 }
             } catch (_: Exception) { fail("Invalid scalar output") }
         }, handler)
@@ -73,6 +80,7 @@ internal class Meter(private val context: Context, private val allowed: () -> Bo
                 if (closed) return camera.close()
                 device = camera
                 try {
+                    event?.invoke("opened")
                     check(allowed())
                     val output = OutputConfiguration(stream.surface).apply {
                         if (Build.VERSION.SDK_INT >= 33) timestampBase = OutputConfiguration.TIMESTAMP_BASE_SENSOR
@@ -101,6 +109,9 @@ internal class Meter(private val context: Context, private val allowed: () -> Bo
                 } catch (_: Exception) { fail("Camera unavailable") }
             }
             override fun onError(camera: CameraDevice, error: Int) = disconnect(camera)
+            override fun onClosed(camera: CameraDevice) {
+                if (closed) event?.invoke("closed") else fail("Unexpected camera close")
+            }
             override fun onDisconnected(camera: CameraDevice) = disconnect(camera)
             private fun disconnect(camera: CameraDevice) {
                 camera.close()
@@ -119,6 +130,7 @@ internal class Meter(private val context: Context, private val allowed: () -> Bo
                 }
                 pairs.metadata(SystemClock.elapsedRealtime(), result[CaptureResult.SENSOR_TIMESTAMP],
                     result[CaptureResult.SENSOR_SENSITIVITY], result[CaptureResult.SENSOR_EXPOSURE_TIME])
+                sendPair()
             } catch (_: Exception) { fail("Invalid exposure data") }
         }
 
