@@ -1,6 +1,6 @@
 # Connected Haretic engineering build
 
-**Blocked after an R1 boot loop.** See [first-stage mount compatibility](INSTALL_VALIDATION.md) before using these historical engineering notes. Keep hardware testing on stock Haretic.
+**Historical build 012447 failed to boot.** See [first-stage mount compatibility](INSTALL_VALIDATION.md). The supervised R1 uses the later [three Haretic increments](../haretic/increments/README.md) with a separate reader. Start with the [controls guide](R1_CONTROLS.md) for that device.
 
 This is the integrated R1 experiment. The separate app for the Haretic nightly uses connectedLab. The two APKs have different signers and task structures. Never use the OS APK as a direct update to that installation.
 

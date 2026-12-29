@@ -1,8 +1,10 @@
 # R1 handoff
 
-## Current supervised unit · 2026-12-28 UTC
+## Current supervised unit · 2026-12-29 UTC
 
-All three Haretic updates booted. The final image is `haretic-20261228-0500-primeros-r1_bvN.tar.xz` in private `.local/increments/base3/`. The original Android version property continues to identify the underlying nightly. Verify the active boot metadata digest against `base3/bootdigest` and the [installation record](STATUS.md) before servicing this unit. An ordinary second boot reopened the illustrated book with the same setup and authenticated debugging.
+All three Haretic updates booted. The reader baseline is `haretic-20261228-0500-primeros-r1_bvN.tar.xz` in private `.local/increments/base3/`. An ordinary second boot reopened the illustrated book with the same setup and authenticated debugging. See the [controls guide](R1_CONTROLS.md) for everyday operation.
+
+The [light tests](../bench/power/COVERED_LIGHT.md) use separate forward updates. Each return package restores the stage 3 filesystems with **new boot metadata**. The Android version property continues to identify the underlying nightly. Before servicing, match the current boot metadata digest and all four active filesystem roots to the exact last verified package in the [installation record](STATUS.md). Do not assume `base3/bootdigest` after a diagnostic run. The first verified return was 0700-restored.
 
 The update retained the separately installed connectedLab reader, owner enrollment, Wi-Fi and credential. A clean installation erases that state. The firmware alone will not provision a new reader. Use the [increment procedure](../haretic/increments/README.md) and preserve the verified fallback. The early Haretic splash is upstream. Android uses the supplied fox artwork.
 

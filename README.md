@@ -1,18 +1,39 @@
 # PrimerOS
 
-The app bundles [Primer Story](tooling/lettering/README.md), a variable typeface drawn from the boot wordmark. [Compare weights and italics](docs/evidence/primer-story-variable.png), [try the controls](tooling/lettering/preview.html) or [get the TrueType file](android/app/src/main/res/font/primer_story.ttf).
+Primer is a picture book that opens at boot on a Rabbit R1 running a modified Haretic release. The supervised R1 uses the [three incremental updates](haretic/increments/README.md) and a separately installed `connectedLab` reader. All three updates booted on the test unit. The earlier monolithic [012447 build](docs/INSTALL_VALIDATION.md) boot-looped and remains quarantined.
 
-Primer runs as Home on a Rabbit R1 with Haretic. The [on-device reader](docs/R1_BOOK.md) uses one OpenRouter key for DeepSeek story pages, FLUX 3 Image Klein illustrations and Eleven v4 Turbo narration. Each seed picks Sarah, George or Lily and keeps that voice through the story. Each newly displayed story page starts one background continuation. Tapping a previous page branches from it. A cached turn still shows the swirl for two seconds. The wheel replays saved pages offline. The current experiment has no image screening, object labeling or fixed ending.
+**Adult supervision required.** This development build generates unreviewed images and speech with no app spending cap. Anyone who knows the exit gesture can reach the launcher.
+
+## R1 controls
+
+| Action | Expected behavior on the supervised R1 |
+| --- | --- |
+| Press once while asleep | Wake only. The display normally sleeps after 60 seconds of inactivity. |
+| Tap a picture or click once while reading | Continue the story. A tap on an earlier page starts a new branch. |
+| Double-click / triple-click while reading | Two quick clicks do nothing. Three start a new story. |
+| Turn the wheel up / down | Browse previous / next saved pages offline. |
+| **Hold the side button continuously for 10 seconds** | Request an orderly power-off. Wait for any update to finish first. |
+| Swipe almost the full width from left to right, then slide the arrow right | Leave the book. Tap the Primer fox in the app drawer to return. |
+
+See [R1 controls and test coverage](docs/R1_CONTROLS.md) for timing, brightness, narration, what “Paused” means and which physical controls still need verification.
+
+## The connected reader
+
+The [on-device reader](docs/R1_BOOK.md) uses one OpenRouter key for DeepSeek story pages, FLUX 3 Image Klein illustrations and Eleven v4 Turbo narration. Each seed picks Sarah, George or Lily and keeps that voice through the story. Primer prepares one continuation ahead. A cached turn still shows the swirl for two seconds. The current experiment has no image screening, object labeling or fixed ending.
+
+The app bundles [Primer Story](tooling/lettering/README.md), a variable typeface drawn from the boot wordmark. [Compare weights and italics](docs/evidence/primer-story-variable.png), [try the controls](tooling/lettering/preview.html) or [get the TrueType file](android/app/src/main/res/font/primer_story.ttf).
 
 The [story and narration evaluation](docs/STORY_EVAL.md) compares editable prompts, rolling memories and read-aloud lines on the host. Run `make test-story-eval` for the offline tests. The connected reader uses a version of the open-ended notes prompt. Running the evaluation itself leaves the installed reader unchanged.
 
-**Supervised engineering only.** Use connectedLab for app testing on the prebuilt Haretic nightly. Run `make build-stock-lab` to build and inspect that app family. The [custom system](docs/CONNECTED_OS.md) failed first boot on the R1. **Do not flash it.** See the [boot failure analysis](docs/INSTALL_VALIDATION.md). Custom firmware release and child-use gates remain blocked.
+Run `make build-stock-lab` to build and inspect the app family. The [earlier integrated OS](docs/CONNECTED_OS.md) is a separate engineering experiment. Firmware release and child-use gates remain blocked.
 
 Run `make check-upstream` to look for Haretic updates. The [upstream guide](haretic/UPSTREAM.md) covers the full source lock, kernel and vendor updates, and replaying Primer's four project patches on a fresh tree.
 
 ## Build the R1 components
 
 After local toolchain setup, run `make fetch-haretic` once, then `make test-haretic` to assemble the appliance and lab variants, apply the pinned patches, compile three overlays and run host checks. `make build-haretic` builds the same source bundle without the extended tests. See [Haretic integration](haretic/README.md) for the guarded API 36 virtual reader, source inputs and Linux builder prerequisites. The [test ledger](docs/STATUS.md) separates host results from stock emulator and physical evidence.
+
+The offline test book below has a fixed ending. The connected R1 story can keep going.
 
 | The little rabbit and the moon | Last picture | Finite ending |
 |---|---|---|
