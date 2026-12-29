@@ -386,3 +386,7 @@ Keep the interval of the second button press separate from the microphone sessio
 ## 2026-12-29 UTC · Forward return for raw button testing
 
 Use the known stage 4 system as the return target. The earlier recovery package would both predate the new relay and regress further to stage 3. Sign a fresh version property following the 1700 update and keep every stage 4 filesystem byte. Preserve the upstream installer and its order, including identical LK copies in simulations. A file-backed rehearsal detects the installed version from storage and checks both legs on a single simulated R1. A successful byte comparison cannot predict physical boot or recovery.
+
+## 2026-12-29 UTC · Writer selection
+
+Prefer GPT-6.1 Terra in the [next supervised comparison](WRITER_COMPARISON.md). Two independent anonymous editorial reads picked its stories and its 36-second window beat the existing 62-second run. It cost about six cents more per hundred pages on the larger text sample. Keep the connected reader's DeepSeek pin for now. Terra arrived through a linked account, which requires a metering and validation change first. Preserve the sequential writer measurements as a baseline for single-response planning. Timing ends when usable media arrive, playback is a separate replay, and AI reviewers cannot establish a child's preference.

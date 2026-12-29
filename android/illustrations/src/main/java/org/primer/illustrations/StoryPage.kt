@@ -33,6 +33,7 @@ internal class StoryPage private constructor(private val data: JsonObject) {
 
     companion object {
         const val MAX_BYTES = 8192
+        const val BATCH_SIZE = 10
         private val expressive = setOf("whispering", "excited", "sleepily")
         private val cues = listOf("natural", "warmly", "whispering", "curious", "excited", "gently",
             "surprised", "playfully", "sleepily", "with relief")
@@ -105,6 +106,29 @@ internal class StoryPage private constructor(private val data: JsonObject) {
                         "remember" to string("A few lasting facts worth keeping, about 25 words."),
                         "in_play" to string("What matters now, in a short phrase. May fade or be empty."))))
             })
+        }
+
+        fun batchFormat() = JsonObject().apply {
+            addProperty("type", "json_schema")
+            add("json_schema", JsonObject().apply {
+                addProperty("name", "pages")
+                addProperty("strict", true)
+                add("schema", fields("pages" to JsonObject().apply {
+                    addProperty("type", "array")
+                    addProperty("minItems", BATCH_SIZE)
+                    addProperty("maxItems", BATCH_SIZE)
+                    add("items", format()["json_schema"].asJsonObject["schema"])
+                }))
+            })
+        }
+
+        fun decodeBatch(bytes: ByteArray): List<StoryPage> {
+            require(bytes.size in 1..64 * 1024)
+            val batch = bytes.json()
+            require(batch.keySet() == setOf("pages"))
+            val pages = batch["pages"].asJsonArray
+            require(pages.size() == BATCH_SIZE)
+            return pages.map { decode(it.toString().toByteArray()) }
         }
 
         fun legacy(scene: String): StoryPage {

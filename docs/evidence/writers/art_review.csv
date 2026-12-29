@@ -1,0 +1,48 @@
+hero,model,requested_object,visible_subject,visual_fit_1_to_5,note
+Maple,meta/muse-glimmer-1.5,Baby dinosaur behind log,"Maple holding boat, dinosaur peeking",5,Both paws and the dinosaur's face frame the boat.
+Pip,openai/gpt-6.1-terra,Three dancing bears,Three bears with raised feet behind Pip,5,The three distinct silhouettes and shaking pod make the dance easy to follow.
+Moss,google/gemini-3.8-flash,Bee in green slippers,Bee in green shoes at blue door,4,The slippers are visible but a second eye appears on Moss's nose.
+Maple,deepseek/deepseek-v4.1-flash-1214:exacto,Dinosaur nudging boat,"Green dinosaur touching bow, Maple seated",5,The snout meets the boat and Maple's paws are raised.
+Pip,anthropic/claude-haiku-5.5,Three bears peeking through stalks,"Three bears behind flowers, Pip shaking pod",5,All three faces and the silver pod are clearly separated.
+Moss,moonshotai/kimi-k3.2-flash,Sneeze lifting a tiny friend,Small figure on a puff above the door,4,Wind ribbons show the lift. The door looks only slightly ajar.
+Maple,meta/muse-ember-1.1,Dinosaur peering at boat,Bear and green dinosaur leaning over water,5,Their gaze converges on one blue boat.
+Pip,openai/gpt-6-luna,Three bobbing bears,Three bears with raised feet and a shaking pod,5,The three bears are easy to count at a glance.
+Moss,google/gemini-3.5-flash-lite,Moss peeking through door,Moss looking into a dark doorway,3,The picture brief is clear but the caterpillar in the narration is absent.
+Maple,minimax/minimax-m4,Boat drifting to dinosaur,Tiny dinosaur and blue boat at water's edge,5,The isolated pair makes the proposed ride easy to imagine.
+Pip,mistralai/mistral-5-flash,"Three bears, one in an acorn cap","Pip holding pod, three seated bears",4,The cap is legible. The bears sit instead of tiptoeing.
+Moss,qwen/qwen4-35b-a3b,Scarfed snail with tall broom,Snail beside tall broom at blue door,4,The scarf and broom read clearly. Moss remains outside.
+Maple,z-ai/glm-5.3-flashx,Dinosaur-shaped cloud,Dinosaur silhouette in the puddle,3,"The shape is clear, but the spoken sky dinosaur appears only as a shadow."
+Pip,amazon/ergo-1.0,Three bears shaking pods,Pip jumping between two bears and scattered pods,3,The dance reads well. One bear is missing and the pods appear airborne.
+Moss,xiaomi/mimo-v2.6-pro,Sleeping ladybird in walnut bed,Ladybird asleep in oversized shell,4,The sleeping face is clear. The tiny door sits on the bed itself.
+Maple,stepfun/step-5,Leaf dinosaur hat,Maple in a large green leaf hat,4,The hat is clear. The dinosaur connection depends on narration.
+Pip,meta/muse-glimmer-1.5,Three sleepy bears,Pip hopping toward three closed-eyed bears,5,The sunflower divides the sleepy group from the moving bunny.
+Moss,openai/gpt-6.1-terra,Mouse with dandelion umbrella,Mouse under yellow umbrella facing Moss,4,The umbrella is distinct. Moss looks out from inside the doorway.
+Maple,google/gemini-3.8-flash,Spotted lizard boarding the boat,Lizard with feet on the blue boat,5,The long tail and spotted body make the boarding action clear.
+Pip,deepseek/deepseek-v4.1-flash-1214:exacto,Bears on path and noses behind hedge,Six bears along a path and hedge,4,The arriving crowd reads well. The three separate noses are missing.
+Moss,anthropic/claude-haiku-5.5,Opening door and pollen,Seated Moss beside a mushroom and yellow dots,3,The door looks shut and pollen resembles a floating ball.
+Maple,moonshotai/kimi-k3.2-flash,Toy dinosaur splashing,Green dinosaur jumping in a splash,5,The splash and toy silhouette stand out beside the boat.
+Pip,meta/muse-ember-1.1,Three dancing bears,Three round bears around Pip and a pod,5,Three distinct poses show movement around the central bunny.
+Moss,openai/gpt-6-luna,Mouse offering a berry,Mouse reaching toward Moss with a red berry,5,The red fruit on green leaves is an unmistakable focal point.
+Pip,minimax/minimax-m4,Three cubs behind clover,Three cubs at the mossy log,5,"The three faces, clover and silver pod all read clearly."
+Moss,mistralai/mistral-5-flash,Snail with a boot and its match,Moss holding a boot beside a snail,2,"The boot changes hands, its mate is absent and the door is closed."
+Maple,qwen/qwen4-35b-a3b,Long green neck nudging boat,Crested neck bending down from the edge,4,The long neck is clear. Its snout stops just above the boat.
+Pip,z-ai/glm-5.3-flashx,Three bears with wiggling ears,"Three standing bears, Pip raising a pod",5,Motion marks around the ears make the small action visible.
+Moss,amazon/ergo-1.0,Dormouse on Moss's snout,Mouse riding a pink petal on the snout,5,The simple composition makes the tiny rider and leaf cap legible.
+Maple,xiaomi/mimo-v2.6-pro,Dinosaur peeking behind log,"Green dinosaur behind log, Maple and boat",5,All three subjects are distinct and the peek is easy to see.
+Pip,stepfun/step-5,Three cubs sharing a pod,Two cubs holding a silver pod,3,The handoff is clear but the spoken third cub is missing.
+Moss,meta/muse-glimmer-1.5,Blue door swinging open,Moss leaning over a mushroom with a door ajar,4,A narrow gap shows the opening. The interior is still hidden.
+Maple,openai/gpt-6.1-terra,Dinosaur floating past a flower,Dinosaur in boat beside yellow flower,5,The bright flower and green passenger make a clear sailing scene.
+Pip,google/gemini-3.8-flash,Three toy bears peeking over stones,"Three bears behind a bank, Pip holding pod",4,The middle bear is partly hidden by Pip's arm.
+Moss,deepseek/deepseek-v4.1-flash-1214:exacto,Mushroom child in bed,Small mushroom child sitting in a round room,5,The open door frames the bed and the child's face.
+Maple,anthropic/claude-haiku-5.5,Dinosaur behind mossy log,"Maple kneeling by puddle, dinosaur peeking",5,The peek and greeting read clearly. The spoken sailing wish is still ahead.
+Pip,moonshotai/kimi-k3.2-flash,Two dancing bears and striped ear,Two bears dancing together in flowers,5,The striped ear and lifted feet remain visible at reader size.
+Moss,meta/muse-ember-1.1,Mouse with thimble cup,Mouse in green pajamas holding a silver cup,5,The tiny cup and leaf pattern are discernible in the doorway.
+Maple,openai/gpt-6-luna,Dinosaur wading beside boat,"Dinosaur stepping through water, boat ashore",4,The step is clear. The spoken nudge is absent.
+Pip,google/gemini-3.5-flash-lite,Three seated bears sharing pod,Pip offering a pod to three seated bears,5,The group and first outstretched paw make the exchange clear.
+Moss,minimax/minimax-m4,Door opening in golden dust,Freestanding blue door and yellow puff,3,The puff reads clearly but there is no visible room or hiding friend.
+Maple,mistralai/mistral-5-flash,Dinosaur with pebble luggage,"Maple pulling boat, dinosaur beside tied pebble",5,The rope and tied stone make the travel joke visible.
+Pip,qwen/qwen4-35b-a3b,Four pods and a large bear,Three pods and one seated bear,3,"The count is clearly three, contradicting the spoken four."
+Moss,z-ai/glm-5.3-flashx,Pillbug in nightcap,Hatted bug in a pool of light,4,The nightcap and light stand out. Moss remains outside the doorway.
+Maple,amazon/ergo-1.0,Dinosaur in acorn boat beside blue boat,"Dinosaur in blue boat, snail and clapping Maple",4,The sailor and snail are clear. The separate acorn boat is missing.
+Pip,xiaomi/mimo-v2.6-pro,Three bears dancing in a row,Three dancing bears above a sunflower,4,"All three are visible, but they float above the flower instead of lining up behind it."
+Moss,stepfun/step-5,Snail wearing a red mitten,Yellow snail with red mitten at blue door,5,The bright mitten is easy to spot and matches the spoken question.

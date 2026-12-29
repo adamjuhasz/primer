@@ -1,5 +1,7 @@
 # An improvised book that can last for days
 
+For the later multi-model work, see [Who should tell the next page?](WRITER_COMPARISON.md) and [the two blind editorial reads](WRITER_EDITORIAL.md).
+
 Host experiment · 2026-12-28 UTC · English, age three · Generated evaluation material only. The original host test ran without a device, image generation or speech synthesis. The [connected reader](R1_BOOK.md#narration) now uses the notes approach with Eleven v4 Turbo.
 
 Read [Maple and the wooden spoon](STORY_SAMPLE.md) for all 24 consecutive pages of one run and its saved notes after each visit.

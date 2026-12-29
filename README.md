@@ -40,6 +40,8 @@ The app bundles [Primer Story](tooling/lettering/README.md), a variable typeface
 
 The [story and narration evaluation](docs/STORY_EVAL.md) compares editable prompts, rolling memories and read-aloud lines on the host. Run `make test-story-eval` for the offline tests. The connected reader uses a version of the open-ended notes prompt. Running the evaluation itself leaves the installed reader unchanged.
 
+The [18-model writer comparison](docs/WRITER_COMPARISON.md) includes blind reviews, per-page costs, ten-page generation times and a [complete 24-page story](docs/WRITER_SAMPLE.md). The [drawing review](docs/WRITER_ART.md) checks how well the resulting pictures match the words.
+
 Run `make build-stock-lab` to build and inspect the app family. The [earlier integrated OS](docs/CONNECTED_OS.md) is a separate engineering experiment. Firmware release and child-use gates remain blocked.
 
 Run `make check-upstream` to look for Haretic updates. The [upstream guide](haretic/UPSTREAM.md) covers the full source lock, kernel and vendor updates, and replaying Primer's four project patches on a fresh tree.
