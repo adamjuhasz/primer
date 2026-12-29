@@ -21,5 +21,7 @@ internal class Segments {
         return preview
     }
 
-    fun finish(text: String) = StoryWords.suggestion(join(text))
+    // Keep the recognizer's wording for display only after the whole utterance passes.
+    // DoubleHold.accept independently produces the normalized idea for the writer.
+    fun finish(text: String) = join(text).takeIf { StoryWords.suggestion(it) != null }
 }

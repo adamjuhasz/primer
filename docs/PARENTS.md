@@ -16,6 +16,8 @@ Primer opens when the R1 starts. If the screen is asleep, press the side button 
 | [Suggest a change by voice](PUSH_TO_TALK.md) | Click once, then immediately press again and hold. When **Listening** appears, say “More bears” and release before eight seconds. Try this yourself first. |
 | Start over | Click three times quickly while reading. Stories alternate between Maple the bear and Moss the dinosaur. |
 
+During a voice turn, the words over the swirl show what the R1 heard. They disappear when the new picture settles. Primer may correct a familiar mishearing before it asks for the next page.
+
 **New pages cost money.** They need internet access and can charge the owner’s OpenRouter account for writing, pictures and speech. Primer prepares one page ahead, so one tap can buy two pages. Sent requests can finish after you leave. Primer has no spending cap. Use the wheel to browse without new charges.
 
 ## Leaving the book

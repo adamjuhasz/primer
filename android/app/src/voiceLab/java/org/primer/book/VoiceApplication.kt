@@ -66,13 +66,14 @@ class VoiceApplication : ConnectedApplication() {
                         if (eligible(activity, turn)) activity.voiceCue(words.ifBlank { "Listening" })
                         else cancelVoice()
                     }
-                }, { idea ->
+                }, { heard ->
                     if (hold === turn) {
                         val valid = eligible(activity, turn) && speech.permitted()
-                        val direction = turn.accept(idea, SystemClock.uptimeMillis())
+                        val direction = turn.accept(heard, SystemClock.uptimeMillis())
                         cancelVoice()
-                        if (valid && direction != null) activity.voiceTurn(turn.token, direction)
-                        else if (valid) feedback(activity, "Try again")
+                        if (valid && direction != null && heard != null) {
+                            activity.voiceTurn(turn.token, direction, heard)
+                        } else if (valid) feedback(activity, "Try again")
                     }
                 })
                 if (capture == null) {

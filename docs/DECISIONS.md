@@ -357,3 +357,8 @@ The owner removed the USD 10 allowance. Remove cumulative and per-call threshold
 
 - Keep the English Vosk model for this supervised version. Restrict the search to story words and common short phrases plus explicit rejection examples and an unknown symbol. This produced early words on the R1 without another provider, model or key. Separately validate every final. Do not infer toddler recognition quality from adult synthetic phrases. The smaller Zipformer missed our fixtures on the Mac and the larger alternative added model and licensing complexity without a demonstrated on-device advantage.
 - Preserve the stage 3 product filesystem and all stock hardware payloads for the stage 4 update. Use Haretic’s data-preserving update path after checking storage identity and the installed partition contents. The matching recovery build advances the version to 1100 while restoring the 0900 filesystems. Revert the reader separately before returning to the earlier relay. Keep development signing and the microphone experiment restricted to the supervised device.
+
+## 2026-12-29 UTC · Final words over the swirl
+
+- Short utterances can finish without a preview. Once the complete utterance passes the existing vocabulary filter and the reader accepts the page request, show the recognized wording locally. Give the writer only the normalized idea. Keep the display text out of the story request, logs and storage.
+- Let the page view own the final caption through the wait and the 560 ms return. Ending microphone capture must not clear it. Prepare word-wrapped labels once and reuse them during drawing. The ordinary end, failure, interruption and 24.5-second timeout all end the caption. No extra frame loop or reading delay.

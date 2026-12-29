@@ -11,6 +11,7 @@ import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import primer.StoryWords
 
 class DecoderTest {
     @Test fun decodesSyntheticSpeechAndSilenceOffline() {
@@ -54,8 +55,10 @@ class DecoderTest {
                 val lag = SystemClock.uptimeMillis() - release
                 Log.i("SpeechSmoke", "$fixture awake=${power.isInteractive} initMs=$init durationMs=$duration " +
                     "firstMs=$first finishMs=${SystemClock.uptimeMillis()-beforeFinish} afterUpMs=$lag")
-                assertEquals(expected, result)
-                if (expected == null) assertEquals(-1L, first)
+                if (expected == null) {
+                    assertEquals(null, result)
+                    assertEquals(-1L, first)
+                } else assertEquals(expected, result?.let(StoryWords::suggestion))
                 if (fixture == "dinosaur") assertTrue("Expected a live partial before release", first in 0 until duration)
                 assertTrue("Result missed the warm deadline", lag < 4000)
             }

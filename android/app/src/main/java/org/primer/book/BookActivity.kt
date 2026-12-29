@@ -218,11 +218,11 @@ class BookActivity : Activity() {
         advance(null)
     }
 
-    internal fun voiceTurn(token: Long, idea: String) {
-        if (voiceToken() == token) advance(idea)
+    internal fun voiceTurn(token: Long, idea: String, transcript: String) {
+        if (voiceToken() == token) advance(idea, transcript)
     }
 
-    private fun advance(idea: String?) {
+    private fun advance(idea: String?, transcript: String? = null) {
         if (exiting || book == null) return
         val source = book as? GrowingStory ?: return act(Event.Tap)
         val now = SystemClock.elapsedRealtime()
@@ -246,7 +246,7 @@ class BookActivity : Activity() {
             pendingTurn = pending
             waiting = true
             narration.stop()
-            surface.setWaiting(true)
+            surface.setWaiting(true, transcript)
         } else pending.cancel()
     }
 

@@ -52,12 +52,12 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     private var framePending = false
     private var paused = false
     private val clearPause = Runnable { paused = false; invalidate() }
-    private var speech: StoryLabel? = null
+    private val speech = VoiceCaption { text ->
+        StoryLabel(resources, text, 27f, 338f, 0xfffff3d6.toInt(), weight = 540f)
+    }
     fun voiceCue(text: String?) {
         paused = false
-        speech = text?.let {
-            StoryLabel(resources, it.takeLast(28), 27f, 338f, 0xfffff3d6.toInt(), weight = 540f)
-        }
+        speech.cue(text)
         invalidate()
     }
     fun showPaused() {
@@ -85,7 +85,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     private fun visiblePage() = mode == Mode.PAGE && image != null && isShown &&
         windowVisibility == VISIBLE && hasWindowFocus()
 
-    fun setWaiting(waiting: Boolean) {
+    fun setWaiting(waiting: Boolean, transcript: String? = null) {
         if (waiting) finishOpening()
         if (waiting == this.waiting) return
         if (waiting && !visiblePage()) {
@@ -93,6 +93,8 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
             return
         }
         this.waiting = waiting
+        speech.setWaiting(waiting, transcript)
+        invalidate()
         if (waiting) {
             sound?.start()
             paused = false
@@ -102,7 +104,6 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
                 val effect = cloud ?: PixelCloud().also { cloud = it }
                 effect.sample(checkNotNull(image))
                 cloudPending = true
-                invalidate()
             } else host.skipSwirl()
         } else {
             if (!revealing) sound?.fadeOut()
@@ -111,10 +112,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
             removeCallbacks(nextFrame)
             removeCallbacks(stopCloud)
             framePending = false
-            if (cloudStarted != 0L) {
-                cloudStarted = 0L
-                invalidate()
-            }
+            cloudStarted = 0L
         }
     }
 
@@ -257,12 +255,14 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
                     canvas.drawRoundRect(164f, 520f, 316f, 578f, 29f, 29f, brush)
                     pausedLabel.draw(canvas, 240f, 549f)
                 }
-                speech?.let {
+                val lines = speech.lines
+                if (lines.isNotEmpty() && !sliderVisible) {
+                    val extra = (lines.size - 1) * 34f
                     brush.color = 0xf2172941.toInt()
-                    canvas.drawRoundRect(30f, 518f, 450f, 591f, 36f, 36f, brush)
+                    canvas.drawRoundRect(30f, 518f - extra, 450f, 591f, 36f, 36f, brush)
                     brush.color = gold
-                    canvas.drawCircle(65f, 555f, 9f, brush)
-                    it.draw(canvas, 258f, 555f)
+                    canvas.drawCircle(65f, 555f - extra / 2f, 9f, brush)
+                    for (i in lines.indices) lines[i].draw(canvas, 258f, 555f - extra + i * 34f)
                 }
             } else {
                 canvas.drawColor(0xff182642.toInt())

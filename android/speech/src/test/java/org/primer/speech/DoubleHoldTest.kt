@@ -98,6 +98,21 @@ class DoubleHoldTest {
         assertEquals("a dinosaur with a banana", stream.accept("with a banana", false))
         assertEquals("a dinosaur with a banana", stream.finish("with a banana"))
     }
+    @Test fun shortFinalWithoutPreviewKeepsRecognizedWordsLocal() {
+        listen()
+        assertEquals(FINALIZE, edge("finish", 1800))
+        val heard = Segments().finish("more there's")
+        assertEquals("more there's", heard)
+        assertEquals("more bears", button.accept(heard, 1990))
+        assertEquals("banana", Segments().finish("banana"))
+    }
+    @Test fun finalCanReplaceAPreviewWithoutDisplayingRejectedSpeech() {
+        val stream = Segments()
+        assertEquals("more bears", stream.accept("more bears", false))
+        assertEquals("no more bears", stream.finish("no more bears"))
+        assertNull(stream.finish("[unk] bears"))
+        assertNull(stream.finish("my name is bear"))
+    }
     @Test fun noPartialFallbackOrLeakingUnknownWords() {
         val stream = Segments()
         assertEquals("a bear", stream.accept("a bear", false))

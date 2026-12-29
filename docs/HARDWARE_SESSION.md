@@ -2,18 +2,26 @@
 
 ## Current supervised unit · 2026-12-29 UTC
 
+The R1 runs [stage 4](#stage-4-voice-update) with the separate [voiceLab caption update](#voice-caption-update). See the [controls guide](R1_CONTROLS.md) for everyday operation.
+
+- Firmware `1000-primervoice` under private `.local/increments/base4/`. Boot metadata digest `1438c15c17fa23c618d2fdcb69e0d0062a5c0984fe0e630c0dc1e37424403367`. This stage retains the normal camera configuration and the Android fox artwork. The early Haretic splash remains upstream.
+- Reader `.local/voice-build/caption.apk` SHA-256 `d700d3c033fd232989664b527282493460a97ccac7219305c32188b7a2fcf29f`. The previous `.local/voice-build/voice.apk` is the reader rollback for this firmware.
+- The Android version property identifies the underlying nightly. Before servicing, match the boot metadata digest and all four active filesystem roots to the [installation record](STATUS.md). A clean install erases the reader, credentials and enrollment. Preserve the verified fallback.
+
+To leave the reader intentionally, swipe nearly the full screen from left to right and drag the revealed slider to the right. Open Primer from the Haretic launcher to return to the locked page. Anyone who knows the gesture can exit. Treat the development build as supervised. It uses development keys, a removable test owner, and on-device generation with no app spending cap or adult review.
+
+Outstanding physical checks include wake-only from sleep, single click on an awake page, a held second press and [voice caption](PUSH_TO_TALK.md), triple click to a new seed while focused, wheel detents and the ten-second hold for shutdown. Wait for generation to finish before testing shutdown. Single and triple clicks can incur provider charges. Healthy watchdog replies and the deliberate exit passed. The [recorded restart](BOOT_REVIEW.md) confirmed Android artwork playback and failed visual continuity. Actual OS recovery from a sustained stall and battery endurance remain unverified on this image.
+
+### Earlier stage 3 baseline
+
 All three Haretic updates booted. The reader baseline is `haretic-20261228-0500-primeros-r1_bvN.tar.xz` in private `.local/increments/base3/`. An ordinary second boot reopened the illustrated book with the same setup and authenticated debugging. See the [controls guide](R1_CONTROLS.md) for everyday operation.
 
-**Current firmware is 0900-restored.** The normal camera software is back on the R1. The earlier [light tests](../bench/power/COVERED_LIGHT.md) used separate forward updates. Each return restores stage 3 filesystems with **new boot metadata**. The Android version property continues to identify the underlying nightly. Before servicing, match the boot metadata digest and all four active filesystem roots to the exact last verified package in the [installation record](STATUS.md). Do not assume `base3/bootdigest` or the first 0700 return digest.
+The 0900-restored build returned normal camera software to the R1. The earlier [light tests](../bench/power/COVERED_LIGHT.md) used separate forward updates. Each return restores stage 3 filesystems with **new boot metadata**. The Android version property continues to identify the underlying nightly. Before servicing, match the boot metadata digest and all four active filesystem roots to the exact last verified package in the [installation record](STATUS.md). Do not assume `base3/bootdigest` or the first 0700 return digest.
 
 - Private package `.local/increments/burstlab/ambient-output/restore/haretic-20261228-0900-restored-r1_bvN.tar.xz` SHA-256 `7d580ced37d4cd544b4ff28c262dd5df8a86351b2e7e08ce68567ba83b7af6d2`. Boot digest `a6ed5428ff06a16ad29d112f8990e10c458ef0e8258209f4f47aab4f059f14e6`.
 - Enrolled reader `.local/increments/burstlab/daylight.apk` SHA-256 `6bd896c7122ac0d6b62ce916c56f63c10e4948ad4ec32aaa61a604a8d753a881`. A manual setting of 173 survived leaving and reopening Primer. Boot 14 restored 255, Android display 1.0, manual mode. Both camera views closed, no meter app, original two cached pages retained.
 
 The update retained the separately installed connectedLab reader, owner enrollment, Wi-Fi and credential. A clean installation erases that state. The firmware alone will not provision a new reader. Use the [increment procedure](../haretic/increments/README.md) and preserve the verified fallback. The early Haretic splash is upstream. Android uses the supplied fox artwork.
-
-To leave the reader intentionally, swipe nearly the full screen from left to right and drag the revealed slider to the right. Open Primer from the Haretic launcher to return to the locked page. Anyone who knows the gesture can exit. Treat the development build as supervised. It uses development keys, a removable test owner, and on-device generation with no app spending cap or adult review.
-
-Outstanding physical checks include wake-only from sleep, single click on an awake page, triple click to a new seed while focused, wheel detents and the ten-second hold for shutdown. Wait for generation to finish before testing shutdown. Single and triple clicks can incur provider charges. Healthy watchdog replies and the deliberate exit passed. The [recorded restart](BOOT_REVIEW.md) confirmed Android artwork playback and failed visual continuity. Actual OS recovery from a sustained stall and battery endurance remain unverified on this image.
 
 ## Historical inventory · before Haretic
 
@@ -326,3 +334,18 @@ adb -t 195 shell dpm set-device-owner --user 0 org.primer.book/org.primer.policy
 - REAL_R1 PASS · Same saved ledger, only org.primer.book in the Primer namespace, owner and LOCKED, microphone permission granted, `voice=ready`. No camera permission. No microphone duration in AppOps. After normal sleep, used `adb -t 195 shell input keyevent KEYCODE_WAKEUP` and confirmed BookActivity was focused. Sent `adb -t 195 shell am broadcast --user 0 --receiver-registered-only -p org.primer.book -a org.primer.book.SIDE_VOICE --es phase start --el first 100 --el down 200 --el at 650`. AppOps still showed no use, the ledger stayed idle and the reader remained locked. This unpaired stale shell message checks a negative case only. Both internal key devices advertise KEY_POWER. No new fatal exceptions in the Android crash buffer.
 - RECOVERY · Re-verify identity, boot state and ledger against current evidence before any rollback. Restore the same-signed daylight APK first, using the guarded reader replacement. For a firmware return use the rehearsed 1100 update after restoring the earlier reader and comparing every prerequisite again. A changed ledger after real reading requires new evidence. Neither rollback was necessary here.
 - PENDING · Use an adult voice and the [physical trial](PUSH_TO_TALK.md). A genuine button hold is required. No charged request, real voice or child recording was used in the checks above.
+
+## Voice caption update
+
+2026-12-29 UTC · REAL_R1. Reader-only update on the same verified unit, USB 195. Verified stage 4 identity, boot count 16, owner, lock, unchanged ledger, idle microphone, 95% battery, source and rollback APK d6700ed6… and matching signer and permission set. Used the same private session environment as the stage 4 update. Ran `.local/backup-r1/.venv/bin/python -I -B -u .local/voice-build/caption.py 195 check`, then `apply` and `post` in place of `check`. Those historical transport IDs and ledger pins must be rechecked for any subsequent operation.
+
+The guarded update briefly dropped the test lock. It woke the sleeping reader, replaced the existing package with data retained and restored the same test owner. The existing microphone grant survived.
+
+```sh
+adb -t 195 shell input keyevent KEYCODE_WAKEUP
+adb -t 195 shell dpm remove-active-admin --user 0 org.primer.book/org.primer.policy.PrimerAdmin
+adb -t 195 install --no-incremental -r -t .local/voice-build/caption.apk
+adb -t 195 shell dpm set-device-owner --user 0 org.primer.book/org.primer.policy.PrimerAdmin
+```
+
+Postcheck passed. The APK matched the caption hash above. Same boot, verified firmware, owner, LOCKED, focused BookActivity, two pages and ledger unchanged, no pending request, `voice=ready`, no microphone duration and no fatal exceptions. No OS write, audio capture, paid page or physical voice trial. The previous signed reader remains available for an in-place rollback under the same identity and enrollment checks.
