@@ -433,3 +433,7 @@ The stage 5 DEX audit initially blocked a changed focus hook. The only differenc
 
 - Keep a private, self-contained services workspace in SFO3 Spaces Standard. Preserve the cold Mac snapshot as a separate fallback. Wait until all compilers have finished and compare the compressed tar stream with the source. Transfer the large objects directly between the builder and Spaces. Keep account credentials on the Mac, pass per-object signed requests over SSH and revoke temporary grants. Send the manifest last and verify every object by reading it back against a separate digest.
 - The [warm verifier](../haretic/increments/services/CACHE.md) starts at the completed stage 5 state. It checks existing source and compiled results before further changes and has no compile mode. The original cold build and fresh stage 4 preconditions remain in place.
+
+## 2026-12-29 UTC · Review generated focus callbacks through the wheel handler
+
+- Adding a Java lambda renumbered more than the Runnable class. R8 also changed the bridge name and the compiler changed the target suffix. Follow both generated methods, require the same signatures and compare all instructions through the final call. Keep the raw differences in the review report. Reject ambiguous targets, resource drift and changes outside the policy. Retain the historical package receipts separately from the 1750 rehearsal.

@@ -96,6 +96,26 @@ cancel on interruption, normal touch and side press afterward, and a separate
 lone shutdown hold. Verify actual hardware hold limits before relying on
 extended speech. No host test can establish those limits.
 
+## 1750 build and verification on 2026-12-29
+
+**HOST PASS. REAL_R1 NOT_RUN.** The five Linux builds completed with nsjail enabled. The stage 4 JAR and profile matched the saved predecessor byte for byte. Both stages reported the same ART boot classpath checksums. All 186 changed DEX records were within PhoneWindowManager and its nested classes. JAR resources and framework resource IDs, names and visibility matched.
+
+The original comparison stopped at a renamed focus callback. The [expanded inspection](../dex/README.md#stage-5-raw-button-comparison) verified the entire path from the focus hook through the generated class, R8 bridge and Java lambda to the same wheel method. The sleep hook was unchanged. After accounting for compiler numbering, the substantive changes were the Primer fields, initialization, press routing, event handling and cancellation. The input method replaces the previous relay and power tracking calls with one handler and an early return. The remaining invocation targets matched. Disassembly comparisons cannot establish timing or button behavior on an R1.
+
+The system filesystem replaced services.jar and its profile and omitted 59 stale precompiled files. Its metadata comparison covered 3,427 entries. The [stock package procedure](../README.md#stage-5-supervised-raw-button-trial) produced `haretic-20261229-1750-primerlink-r1_bvN.tar.xz` (1,465,527,816 bytes). The independent extraction verified the boot metadata, logical payloads, original boot, LK, logo and DTBO and both simulated installation modes. The installer still writes both LK copies in update mode. See [the forward return rehearsal](RETURN.md#file-backed-update-rehearsal). This development-key package and the matching voiceLab reader are separate artifacts. Keep the physical stage 4 speech limit until the new pair is verified.
+
+| Item | SHA-256 |
+| --- | --- |
+| side-key.patch | `f8f8b68c4f4d177659271801a18bd8690045a926d904101dad0560785b91d4e9` |
+| Stage 4 services.jar | `192f315d5d3a2de8a8f42fff9726f53229bdb8ed5905b41b5a291c0d707fb3dd` |
+| Stage 5 services.jar | `4b85df911cfb878b5c74ecd0667ab4618628c476b9b8167b987afa5ed39c6158` |
+| Stage 5 services.jar.prof | `53ec155834c64a0e4ea8dffb0d7031ce5d71e2a0393691da6c329cf273fc7cf2` |
+| Stage 5 system EROFS | `b35cdaf15e76cd0464ce563c4c16b38fbd4818ad6e8d076c9655b4cd60553abf` |
+| Stage 5 super.img | `8bde30fad6c90987d479fabc65dc9f84d8c4caa93f61b32381c1501107108410` |
+| Stage 5 vbmeta.img | `9ba39e40869c9a82faadf1b667da7a8d113f91beaa74c3aedc8859d0dba571e3` |
+| Stage 5 boot metadata digest | `577a6dcd690b2b063a3df09bdc978b3d3ec2bffa1bd55d6d805dfadb3314db72` |
+| Stage 5 archive | `8a6efce0ff1ab35bfbcd4db47ba2d3a5a1eda276d603ea44b5462ed25f053940` |
+
 ## Historical 1700 evidence from 2026-12-29
 
 The Linux builder reproduced the stage 4 services JAR, profile and ART boot classpath. The new stage changed 137 DEX records within PhoneWindowManager and nested classes. No JAR resource changes or framework resource ID, name or visibility changes were found. The [comparison](../dex/README.md) required an exact generated-class rename check for the focus hook. The focus callback's bridge and body were unchanged. The sleep hook also matched.

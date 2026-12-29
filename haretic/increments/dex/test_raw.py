@@ -53,3 +53,28 @@ class RawTest(unittest.TestCase):
         self.assertEqual(check(old), "BLOCKED")
         self.new[raw.HOOKS[2]] = "changed"
         self.assertEqual(check(new), "BLOCKED")
+
+    def test_follow_renamed_bridge_and_lambda_to_wheel_behavior(self):
+        pwm = raw.voice.PWM + ";"
+        window = "Lcom/android/server/policy/WindowManagerPolicy$WindowState;"
+        bridge = "$r8$lambda$old(" + pwm + window + ")V"
+        target = "lambda$onDefaultDisplayFocusChangedLw$9(" + window + ")V"
+        callback = "invoke-static {v0, p0}, " + pwm + "->" + bridge
+        policy = (".method public static synthetic " + bridge + "\n"
+                  "invoke-virtual {p0, p1}, " + pwm + "->" + target + "\n.end method\n"
+                  ".method public final synthetic " + target + "\n"
+                  "invoke-virtual {p0, p1}, " + pwm + "->touchModeForWheelMode(" +
+                  window + ")V\n.end method")
+        original = raw.focus_chain(policy, callback)
+        changed = policy.replace("$old", "$new").replace("$9(", "$10(")
+        call = callback.replace("$old", "$new")
+        self.assertEqual(original, raw.focus_chain(changed, call))
+        for before, after in (("touchModeForWheelMode", "otherMethod"), ("p1", "v1"),
+                              ("static", "private"), ("invoke-virtual", "invoke-direct")):
+            with self.subTest(change=before):
+                self.assertNotEqual(original, raw.focus_chain(changed.replace(before, after), call))
+        for body, entry in ((changed, callback), (policy + "\n" + policy, callback),
+                            (changed, call + "\n" + call), (policy.replace("ChangedLw", "Other"), callback),
+                            (changed, call.replace(window, "I"))):
+            with self.assertRaises(ValueError):
+                raw.focus_chain(body, entry)

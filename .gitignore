@@ -51,8 +51,12 @@ __pycache__/
 /backups/
 *.img
 *.erofs
+lk.bin
+logo.bin
 *.tar
 *.tar.xz
+*.tar.xz.part
+*.tar.xz.incomplete
 *.tar.gz
 *.tar.zst
 *.zst.part-*

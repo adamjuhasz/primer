@@ -21,8 +21,37 @@ NEW = (PRESS, voice.PWM + ";->interceptPrimerSide(Landroid/view/KeyEvent;ZZ)Z",
 HOOKS = tuple(voice.PWM + ";->" + method for method in voice.HOOKS)
 
 
+def focus_chain(policy, callback):
+    """Follow the generated Runnable through the R8 bridge to its Java lambda."""
+    window = "Lcom/android/server/policy/WindowManagerPolicy$WindowState;"
+    owner = voice.PWM + ";"
+
+    def trace(caller, name_pattern, signature):
+        # Require exactly one reference and its complete, unique definition.
+        # Canonicalize only the generated names. Keep every instruction, flag,
+        # register, argument type, call target and return type for comparison.
+        prefix = owner + "->"
+        names = re.findall(re.escape(prefix) + "(" + name_pattern + ")" + re.escape(signature),
+                           caller)
+        compare.require(len(names) == 1, "ambiguous or missing focus call")
+        method = names[0] + signature
+        bodies = re.findall(r"^\.method [^\n]* " + re.escape(method) +
+                            r"\n.*?^\.end method$", policy, re.M | re.S)
+        compare.require(len(bodies) == 1, "ambiguous or missing focus method")
+        return bodies[0], names[0]
+
+    bridge, bridge_id = trace(callback, r"\$r8\$lambda\$[a-zA-Z0-9_-]+",
+                              "(" + owner + window + ")V")
+    target, target_id = trace(bridge, r"lambda\$onDefaultDisplayFocusChangedLw\$[0-9]+",
+                              "(" + window + ")V")
+    return "\n".join((callback.replace(owner + "->" + bridge_id + "(", owner + "-><focus-bridge>("),
+                      bridge.replace(bridge_id, "<focus-bridge>", 1)
+                            .replace(owner + "->" + target_id + "(", owner + "-><focus-body>("),
+                      target.replace(target_id, "<focus-body>", 1)))
+
+
 def focus_sources(path, dex):
-    """Read only the focus hook and the generated class it instantiates."""
+    """Read the focus hook and every generated method through the wheel callback."""
     def inspect(name):
         return "\n".join(compare.run(
             "java", "-Xmx768m", "-Dinspect=" + name, "-cp",
@@ -35,7 +64,7 @@ def focus_sources(path, dex):
     compare.require(len(method) == 1, "expected one focus hook")
     targets = re.findall(re.escape(voice.PWM) + r"\$\$ExternalSyntheticLambda[0-9]+;", method[0])
     compare.require(len(targets) == 2 and targets[0] == targets[1], "unexpected focus targets")
-    return method[0], targets[0], inspect(targets[0])
+    return method[0], targets[0], focus_chain(text, inspect(targets[0]))
 
 
 def focus_rename(old, new):
