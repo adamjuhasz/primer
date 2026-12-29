@@ -16,7 +16,8 @@ PRESS = voice.PWM + "$PrimerPress;"
 OLD = (voice.SIDE, voice.POWER, voice.PWM + ";->notifyPrimerSide(Landroid/view/KeyEvent;Z)V")
 NEW = (PRESS, voice.PWM + ";->interceptPrimerSide(Landroid/view/KeyEvent;ZZ)Z",
        PRESS + "->heartbeat()V", PRESS + "->shutdown()V", PRESS + "->stillDown()Z",
-       PRESS + "->begin()V", PRESS + "->end(ZJ)V", PRESS + "->cancel()V")
+       PRESS + "->begin()V", PRESS + "->end(ZJ)V", PRESS + "->confirmClick()V",
+       PRESS + "->cancel()V")
 HOOKS = tuple(voice.PWM + ";->" + method for method in voice.HOOKS)
 
 

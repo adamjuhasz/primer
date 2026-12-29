@@ -132,7 +132,8 @@ def inspect(apk, fault=False, connected=False, voice=False):
                     "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498",
                     "Unexpected speech model")
             dex = archive.read("classes.dex")
-            require(all(marker in dex for marker in (b"getSentFromUid", b".SIDE_VOICE", b".SIDE_KEY",
+            require(all(marker in dex for marker in (b"getSentFromUid", b".SIDE_VOICE", b".SIDE_KEY_V2",
+                    b"previousDown", b"continueUntil", b"confirm",
                     b"untrusted_story_idea", b"Lorg/vosk/Recognizer;", b"Landroid/media/AudioRecord;")),
                     "Incomplete voice reader")
         require({name for name in names if name.startswith("assets/")} == assets, "Unexpected assets")

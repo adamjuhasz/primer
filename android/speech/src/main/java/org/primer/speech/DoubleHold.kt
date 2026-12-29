@@ -11,6 +11,7 @@ class DoubleHold(
     private val raw: Boolean = false
 ) {
     companion object {
+        private const val LEGACY_GAP_MS = 350L
         internal const val DELIVERY_MS = ButtonGestureDetector.DELIVERY_MS
         internal const val LEASE_MS = ButtonGestureDetector.LEASE_MS
         internal const val START_MS = ButtonGestureDetector.FIRST_SAMPLE_MS
@@ -52,7 +53,10 @@ class DoubleHold(
 
     fun edge(phase: String?, first: Long, origin: Long, at: Long, now: Long,
              coldStart: Boolean = false): Effect {
-        if (firstUp <= focus || focus < 0 || firstUp != first || origin - first !in 1..ButtonGestureDetector.SHORT_MS ||
+        // The V2 caller has matched the OS-supplied predecessor and deadline.
+        // Only the earlier classified relay needs a local gap check.
+        if (firstUp <= focus || focus < 0 || firstUp != first || origin <= first ||
+            (!raw && origin - first > LEGACY_GAP_MS) ||
             at < origin || now < at || now - at > DELIVERY_MS || (down != -1L && origin != down)) return discard()
         if (raw && (at < lastEdge || (phase == "held" && at == lastEdge))) return discard()
         lastEdge = at

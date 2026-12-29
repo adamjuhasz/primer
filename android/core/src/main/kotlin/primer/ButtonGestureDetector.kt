@@ -1,17 +1,28 @@
 package primer
 
 /** One authenticated physical event. Times and focus session use Android uptime. */
-data class ButtonEvent(val action: Action, val downTime: Long, val eventTime: Long, val session: Long) {
-    enum class Action { DOWN, HELD, UP, CANCEL }
+data class ButtonEvent(
+    val action: Action,
+    val downTime: Long,
+    val eventTime: Long,
+    val session: Long,
+    /** Immediate physical predecessor designated by Android, or -1 for a fresh press. */
+    val previousDown: Long,
+    /** Last qualifying next DOWN, supplied on a short UP only. Otherwise -1. */
+    val continueUntil: Long
+) {
+    enum class Action { DOWN, HELD, UP, CONFIRM, CANCEL }
 
     companion object {
-        fun from(phase: String?, downTime: Long, eventTime: Long, session: Long) = ButtonEvent(
+        fun from(phase: String?, downTime: Long, eventTime: Long, session: Long,
+                 previousDown: Long, continueUntil: Long) = ButtonEvent(
             when (phase) {
                 "down" -> Action.DOWN
                 "held" -> Action.HELD
                 "up" -> Action.UP
+                "confirm" -> Action.CONFIRM
                 else -> Action.CANCEL
-            }, downTime, eventTime, session)
+            }, downTime, eventTime, session, previousDown, continueUntil)
     }
 }
 
@@ -33,16 +44,12 @@ class ButtonGestureDetector(
     }
 
     data class Configuration(
-        val tapTimeout: Long = SHORT_MS,
-        val multiTapTimeout: Long = SHORT_MS,
         val longPressTimeout: Long = FIRST_SAMPLE_MS,
         val veryLongPressTimeout: Long = 3000,
         val maxTapCount: Int = 3
     ) {
         init {
-            // The system's power-off exemption applies only to this physical window.
-            require(tapTimeout in 1..SHORT_MS && multiTapTimeout in 1..SHORT_MS)
-            require(longPressTimeout >= FIRST_SAMPLE_MS && longPressTimeout > tapTimeout)
+            require(longPressTimeout >= FIRST_SAMPLE_MS)
             require(veryLongPressTimeout > longPressTimeout)
             require(maxTapCount in 1..10)
         }
@@ -76,7 +83,9 @@ class ButtonGestureDetector(
     }
 
     companion object {
-        const val SHORT_MS = 350L
+        // Transport bounds only. The OS owns tap duration and continuation timing.
+        private const val MAX_WINDOW_MS = 2000L
+        private const val CONFIRM_EXPIRY_MS = 1000L
         const val DELIVERY_MS = 350L
         const val LEASE_MS = 2500L
         const val FIRST_SAMPLE_MS = 450L
@@ -89,6 +98,8 @@ class ButtonGestureDetector(
     private var lastUp = -1L
     private var quietUntil = 0L
     private var origin = -1L
+    private var predecessor = -1L
+    private var release: ButtonEvent? = null
     private var lastEdge = -1L
     private var lease = -1L
     private var sampled = false
@@ -107,6 +118,8 @@ class ButtonGestureDetector(
         unschedule()
         tapCount = 0
         origin = -1
+        predecessor = -1
+        release = null
         sampled = false
         held = false
         veryLong = false
@@ -125,14 +138,21 @@ class ButtonGestureDetector(
     }
 
     // A timeout may revoke a gesture, never start or complete one. At most one
-    // task (expiry or confirmation) is scheduled per detector, none while idle.
-    private fun renew(at: Long) {
+    // expiry is scheduled per detector, none while idle.
+    private fun expireAt(deadline: Long) {
         unschedule()
-        lease = at + LEASE_MS
+        lease = deadline
         val ticket = generation
         val expire = Runnable { if (ticket == generation) cancel() }
         pending = expire
         scheduler.postAtTime(expire, lease)
+    }
+
+    private fun confirm(up: ButtonEvent) {
+        val count = tapCount
+        clear()
+        if (count == 1) listener.onSingleTapConfirmed(up)
+        else listener.onMultiTapConfirmed(up, count)
     }
 
     /** Returns true if accepted, including provisional events awaiting confirmation. */
@@ -140,6 +160,19 @@ class ButtonGestureDetector(
         val now = scheduler.uptimeMillis()
         val down = event.downTime
         val at = event.eventTime
+        // A late confirmation may belong to a visit or sequence that has already
+        // been replaced. It must not disturb the current press, even on failure.
+        if (event.action == ButtonEvent.Action.CONFIRM) {
+            val up = release ?: return false
+            if (up.session != event.session || up.downTime != down || up.previousDown != event.previousDown ||
+                event.continueUntil != -1L || at <= up.continueUntil || at > now ||
+                now - at > DELIVERY_MS || now >= lease) return false
+            confirm(up)
+            return true
+        }
+        // A policy cancellation belongs to a press, not to the entire view.
+        if (event.action == ButtonEvent.Action.CANCEL && event.session == session &&
+            down >= 0 && down < lastDown) return false
         if (event.session != session) {
             cancel()
             session = event.session
@@ -148,27 +181,35 @@ class ButtonGestureDetector(
             quietUntil = 0
         }
         if (event.action == ButtonEvent.Action.CANCEL || session < 0 || down <= session ||
-            at < down || at > now || now - at > DELIVERY_MS) return reject()
+            at < down || at > now || now - at > DELIVERY_MS || event.previousDown < -1L ||
+            (event.action != ButtonEvent.Action.UP && event.continueUntil != -1L)) return reject()
         if (event.action == ButtonEvent.Action.DOWN) {
             if (origin >= 0 && down >= lease) cancel()
             if (origin >= 0 || down <= lastUp || down <= lastDown || at != down || down < quietUntil)
                 return reject()
-            if (tapCount > 0 && down - lastUp > configuration.multiTapTimeout) cancel()
+            val up = release
+            if (event.previousDown == -1L) {
+                if (up != null) cancel()
+            } else if (tapCount >= configuration.maxTapCount || up == null || up.downTime != event.previousDown ||
+                down > up.continueUntil || now >= lease) return reject()
+            release = null
+            predecessor = event.previousDown
             lastDown = down
             origin = down
             lastEdge = at
-            renew(at)
+            expireAt(at + LEASE_MS)
             if (!listener.onDown(event)) return reject()
             return true
         }
-        if (origin != down || at < lastEdge || now >= lease) return reject()
+        if (origin != down || at < lastEdge || now >= lease ||
+            event.previousDown != predecessor) return reject()
         if (event.action == ButtonEvent.Action.HELD) {
             val duration = at - down
             if (at == lastEdge || duration < FIRST_SAMPLE_MS ||
                 (!sampled && duration - FIRST_SAMPLE_MS > DELIVERY_MS)) return reject()
             sampled = true
             lastEdge = at
-            renew(at)
+            expireAt(at + LEASE_MS)
             if (duration < configuration.longPressTimeout) return true
             val ticket = generation
             if (!held) {
@@ -182,33 +223,26 @@ class ButtonGestureDetector(
             return true
         }
         if (held) {
+            if (event.continueUntil != -1L) return reject()
             lastUp = at
             val count = tapCount
             clear()
             listener.onLongPressUp(event, count)
             return true
         }
-        if (sampled || at - down > configuration.tapTimeout) return reject()
-        unschedule()
+        if (sampled || event.continueUntil <= at || event.continueUntil - at > MAX_WINDOW_MS ||
+            event.continueUntil > Long.MAX_VALUE - CONFIRM_EXPIRY_MS) return reject()
+        expireAt(event.continueUntil + CONFIRM_EXPIRY_MS)
+        release = event
         lastUp = at
         origin = -1
         val count = ++tapCount
         val ticket = generation
         if (count == 1) listener.onSingleTapUp(event) else listener.onMultiTap(event, count)
         if (ticket != generation) return true
-        val confirm = Runnable {
-            if (ticket != generation || tapCount != count || origin >= 0) return@Runnable
-            clear()
-            if (count == 1) listener.onSingleTapConfirmed(event)
-            else listener.onMultiTapConfirmed(event, count)
-        }
-        if (count == configuration.maxTapCount) {
+        if (count > 1 && count == configuration.maxTapCount) {
             if (count >= 3) quietUntil = at + 1000
-            confirm.run()
-        } else {
-            pending = confirm
-            // A second down at the very end of the gap can itself be delayed in delivery.
-            scheduler.postAtTime(confirm, at + configuration.multiTapTimeout + DELIVERY_MS + 50)
+            confirm(event)
         }
         return true
     }

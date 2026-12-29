@@ -141,7 +141,7 @@ The first command verifies the stage 4 source, hardware declarations, FaceUnlock
 four JAR and profile pairs, their reports and live voice outputs, then checks
 the pinned patch. The second repeats preflight and builds only after applying
 the delta. The new services DEX must retain watchdog and sender identity markers,
-include SIDE_KEY and exclude both old delivery actions. Preserve
+include SIDE_KEY_V2, previousDown, continueUntil and confirm, and exclude both legacy delivery actions. Preserve
 `/work/services-results/raw/`, `/work/services-results/raw.json` and the build's
 `out/target/product/r1/system/framework/framework-res.apk` for the
 [offline comparison](../dex/README.md#stage-5-raw-button-comparison).

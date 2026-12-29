@@ -1,6 +1,6 @@
 # Forward return from stage 5 to the stage 4 reader relay
 
-The [host tool](../../../tooling/device/restore_voice.py) prepares an offline recovery archive for a supervised R1 running `haretic-20261229-1700-primerkey`. The installer recognizes `haretic-20261229-1800-restored` as a forward update. It restores the stage 4 voice relay and keeps the stage 3 artwork. The existing 1100 return predates stage 5 and would restore the earlier stage 3 relay.
+The [host tool](../../../tooling/device/restore_voice.py) prepares an offline recovery archive for a supervised R1 running `haretic-20261229-1750-primerlink`. The installer recognizes `haretic-20261229-1800-restored` as a forward update. It restores the stage 4 voice relay and keeps the stage 3 artwork. The existing 1100 return predates stage 5 and would restore the earlier stage 3 relay.
 
 ## Inputs and checks
 
@@ -39,7 +39,7 @@ python3 -IBu tooling/device/restore_voice.py --verify-sha256 9b978b3cd8f605cbdef
 
 ## File-backed update rehearsal
 
-Run the [rehearsal](../../../tooling/device/rehearse_key.py) after checking both archives independently. Use the SHA-256 of the reviewed stage 5 package as `KEY_SHA`. The default location is `.local/increments/base5/haretic-20261229-1700-primerkey-r1_bvN.tar.xz`. Supply `--key-archive` with an absolute path if the reviewed package is elsewhere. Keep the verified 1800 archive in `.local/raw-build/rollback`.
+Run the [rehearsal](../../../tooling/device/rehearse_key.py) after checking both archives independently. Use the SHA-256 of the reviewed stage 5 package as `KEY_SHA`. The default location is `.local/increments/base5-linked/haretic-20261229-1750-primerlink-r1_bvN.tar.xz`. Supply `--key-archive` with an absolute path if the reviewed package is elsewhere. Keep the verified 1800 archive in `.local/raw-build/rollback`.
 
 ```sh
 python3 -IB tooling/device/test_rehearse_key.py -v

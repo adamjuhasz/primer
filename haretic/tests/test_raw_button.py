@@ -60,12 +60,138 @@ class RawButtonTest(unittest.TestCase):
                     t.up(100 + duration);
                     long second = 100 + duration + gap;
                     t.press(second);
+                    boolean linked = duration <= 350 && gap <= 350;
+                    long deadline = duration <= 350 ? 450 + duration : -1;
+                    long previous = linked ? 100 : -1;
+                    t.expect("down:100:100:-1:-1", "up:100:" + (100 + duration) + ":-1:" + deadline,
+                            "down:" + second + ":" + second + ":" + previous + ":-1");
                     t.mHandler.advance(second + 9999);
                     check(t.shutdowns == 0);
                     t.mHandler.advance(second + 10000);
-                    check(t.shutdowns == (duration <= 350 && gap <= 350 ? 0 : 1));
+                    check(t.shutdowns == (linked ? 0 : 1));
+                    for (long sample = second + 450; sample < second + 10000; sample += 1000) {
+                        String held = "held:" + second + ":" + sample + ":" + previous + ":-1";
+                        check(t.events.contains(held));
+                    }
+                    check(t.events.size() == 13);
                 }
             }
+        """)
+
+    def test_immediate_predecessor_and_fresh_press_after_long_release(self):
+        self.run_policy("""
+            RawTest t = new RawTest();
+            t.pair();
+            t.up(900);
+            t.press(1250);
+            t.up(1350);
+            t.mHandler.advance(1749);
+            check(t.events.size() == 6);
+            t.mHandler.advance(1750);
+            t.expect("down:100:100:-1:-1", "up:100:450:-1:800",
+                    "down:800:800:100:-1", "up:800:900:100:1250",
+                    "down:1250:1250:800:-1", "up:1250:1350:800:1700",
+                    "confirm:1250:1750:800:-1");
+
+            t = new RawTest();
+            t.press(100);
+            t.up(551);
+            t.press(552);
+            t.up(602);
+            t.expect("down:100:100:-1:-1", "held:100:550:-1:-1", "up:100:551:-1:-1",
+                    "down:552:552:-1:-1", "up:552:602:-1:952");
+        """)
+
+    def test_confirmation_requires_an_uninterrupted_eligible_session(self):
+        self.run_policy("""
+            RawTest t = new RawTest();
+            t.first();
+            t.mHandler.advance(849);
+            t.invalidatePrimerSide();
+            t.mHandler.advance(12000);
+            t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "cancel:100:849:-1:-1");
+
+            t = new RawTest();
+            t.first();
+            SystemClock.now = 900;
+            t.mHandler.advance(900);
+            t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "confirm:100:900:-1:-1");
+
+            for (long now : new long[]{1100, 1101}) {
+                t = new RawTest();
+                t.first();
+                SystemClock.now = now;
+                t.mHandler.advance(now);
+                t.expect("down:100:100:-1:-1", "up:100:450:-1:800",
+                        now == 1100 ? "confirm:100:1100:-1:-1" : "cancel:100:1101:-1:-1");
+            }
+
+            t = new RawTest();
+            t.first();
+            t.activity.mode = 2;
+            t.mHandler.advance(850);
+            t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "cancel:100:850:-1:-1");
+        """)
+
+    def test_physical_down_precedes_dispatch_and_invalid_up_revokes_click(self):
+        self.run_policy("""
+            RawTest t = new RawTest();
+            t.first();
+            t.physical.down = true;
+            t.mHandler.advance(850);
+            t.expect("down:100:100:-1:-1", "up:100:450:-1:800");
+            // The press at the very end of the window reaches policy late.
+            SystemClock.now = 900;
+            t.event.action = 0;
+            t.event.down = t.event.up = 800;
+            check(t.route(t.event) == 0);
+            t.mHandler.advance(1250);
+            t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "down:800:800:100:-1",
+                    "held:800:1250:100:-1");
+            t.mHandler.advance(10800);
+            check(t.shutdowns == 0);
+
+            for (boolean unavailable : new boolean[]{false, true}) {
+                t = new RawTest();
+                t.first();
+                if (unavailable) ServiceManager.service = null;
+                else t.physical.down = true;
+                t.mHandler.advance(850);
+                t.physical.down = false;
+                t.mHandler.advance(1500);
+                t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "cancel:100:1100:-1:-1");
+                check(t.mPrimerClick.get() == null && t.mPrimerDelivered == null);
+            }
+
+            t = new RawTest();
+            t.first();
+            t.up(475);
+            t.press(500);
+            t.up(550);
+            t.mHandler.advance(950);
+            t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "cancel:100:475:-1:-1",
+                    "down:500:500:-1:-1", "up:500:550:-1:900", "confirm:500:950:-1:-1");
+            check(t.mPrimerClick.get() == null && t.mPrimerDelivered == null);
+        """)
+
+    def test_down_claims_link_during_confirmation_scan(self):
+        self.run_policy("""
+            RawTest t = new RawTest();
+            t.first();
+            // Race the final click decision with a queued input edge even
+            // though the hardware query is returning an earlier KEY_STATE_UP.
+            t.physical.afterScan = () -> {
+                t.physical.down = true;
+                t.event.action = 0;
+                t.event.down = t.event.up = 800;
+                check(t.route(t.event) == 0);
+            };
+            t.mHandler.advance(1250);
+            t.up(1300);
+            t.mHandler.advance(11000);
+            t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "down:800:800:100:-1",
+                    "held:800:1250:100:-1", "up:800:1300:100:-1");
+            check(t.shutdowns == 0 && t.mPrimerClick.get() == null && t.mPrimerDelivered == null);
         """)
 
     def test_long_speech_then_click_matches_android_reader_fixture(self):
@@ -91,7 +217,7 @@ class RawButtonTest(unittest.TestCase):
             t.mDefaultDisplayFocus.owner = "com.android.systemui";
             t.up(200);
             t.mHandler.advance(11000);
-            t.expect("down:100:100", "cancel:100:100");
+            t.expect("down:100:100:-1:-1", "cancel:100:100:-1:-1");
             check(t.shutdowns == 0);
 
             t = new RawTest();
@@ -103,7 +229,7 @@ class RawButtonTest(unittest.TestCase):
             t.expect();
             t.press(300);
             t.up(350);
-            t.expect("down:300:300", "up:300:350");
+            t.expect("down:300:300:-1:-1", "up:300:350:-1:700");
             t.mHandler.advance(11000);
             check(t.shutdowns == 0);
         """)
@@ -114,7 +240,7 @@ class RawButtonTest(unittest.TestCase):
             t.pair();
             InputDevice.current.generation++;
             t.up(1000);
-            t.expect("down:100:100", "up:100:450", "down:800:800", "cancel:800:1000");
+            t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "down:800:800:100:-1", "cancel:800:1000:100:-1");
             t.mHandler.advance(12000);
             check(t.shutdowns == 0);
 
@@ -126,10 +252,10 @@ class RawButtonTest(unittest.TestCase):
             t.press(600);
             t.mHandler.advance(10600);
             check(t.shutdowns == 1); // Not a continuation across devices.
-            t.expect("down:100:100", "up:100:450", "cancel:100:600",
-                    "down:600:600", "held:600:1050", "held:600:2050", "held:600:3050",
-                    "held:600:4050", "held:600:5050", "held:600:6050", "held:600:7050",
-                    "held:600:8050", "held:600:9050", "held:600:10050");
+            t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "cancel:100:600:-1:-1",
+                    "down:600:600:-1:-1", "held:600:1050:-1:-1", "held:600:2050:-1:-1", "held:600:3050:-1:-1",
+                    "held:600:4050:-1:-1", "held:600:5050:-1:-1", "held:600:6050:-1:-1", "held:600:7050:-1:-1",
+                    "held:600:8050:-1:-1", "held:600:9050:-1:-1", "held:600:10050:-1:-1");
 
             t = new RawTest();
             t.press(100);
@@ -141,12 +267,12 @@ class RawButtonTest(unittest.TestCase):
             check(!t.edge(1, 150, 175));
             InputDevice.current = original;
             check(t.edge(1, 100, 200));
-            t.expect("down:100:100", "up:100:200");
+            t.expect("down:100:100:-1:-1", "up:100:200:-1:550");
 
             t = new RawTest();
             t.press(100);
             check(t.edge(1, 75, 200));
-            t.expect("down:100:100", "cancel:100:200");
+            t.expect("down:100:100:-1:-1", "cancel:100:200:-1:-1");
             t.mHandler.advance(11000);
             check(t.shutdowns == 0);
         """)
@@ -154,12 +280,25 @@ class RawButtonTest(unittest.TestCase):
     def test_stalled_handler_and_release_before_queued_sample(self):
         self.run_policy("""
             RawTest t = new RawTest();
+            t.press(100);
+            SystemClock.now = 451;
+            t.event.action = 1;
+            t.event.up = 200;
+            t.physical.down = false;
+            check(t.route(t.event) == 0);
+            t.mHandler.advance(451);
+            t.press(550);
+            t.up(600);
+            t.expect("down:100:100:-1:-1", "cancel:100:451:-1:-1",
+                    "down:550:550:100:-1", "up:550:600:100:950");
+
+            t = new RawTest();
             t.pair();
             SystemClock.now = 1700; // Later than the app's first-sample window.
             t.mHandler.advance(1700);
             t.up(1800);
-            t.expect("down:100:100", "up:100:450", "down:800:800",
-                    "held:800:1700", "up:800:1800");
+            t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "down:800:800:100:-1",
+                    "held:800:1700:100:-1", "up:800:1800:100:-1");
             t.mHandler.advance(12000);
             check(t.shutdowns == 0);
 
@@ -170,7 +309,7 @@ class RawButtonTest(unittest.TestCase):
             t.event.up = 1270;
             check(t.route(t.event) == 0);
             t.mHandler.advance(1300);
-            t.expect("down:100:100", "up:100:450", "down:800:800", "up:800:1270");
+            t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "down:800:800:100:-1", "up:800:1270:100:-1");
             t.mHandler.advance(12000);
             check(t.shutdowns == 0);
 
@@ -183,8 +322,8 @@ class RawButtonTest(unittest.TestCase):
             check(t.route(t.event) == 0);
             SystemClock.now = 1500; // Beyond the provisional single-click timer.
             t.mHandler.advance(1500);
-            t.expect("down:100:100", "up:100:450", "cancel:100:1500");
             t.mHandler.advance(12000);
+            t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "cancel:100:1500:-1:-1");
             check(t.shutdowns == 0);
         """)
 

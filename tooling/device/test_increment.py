@@ -48,16 +48,47 @@ class IncrementTests(unittest.TestCase):
                 replacements(4, "system", previous, "product")
 
     def test_raw_button_requires_new_system_and_same_artwork(self):
-        self.assertEqual(VERSIONS[5], "haretic-20261229-1700-primerkey")
+        self.assertEqual(VERSIONS[5], "haretic-20261229-1750-primerlink")
         self.assertEqual(VOICE_SYSTEM, "a63392334cbabd9cc4bdb09987c809e9c6e036ada821e63eb77fe0ac7eafa1e1")
         self.assertEqual(reviewed(4, VOICE_SYSTEM), {"system": VOICE_SYSTEM, "product": ARTWORK})
         self.assertEqual(reviewed(5, "f" * 64), {"system": "f" * 64, "product": ARTWORK})
-        for previous in PRIOR_SYSTEMS | {VOICE_SYSTEM}:
+        for previous in PRIOR_SYSTEMS | {VOICE_SYSTEM, "9b629780c2bde2265b9897ff81ca505279171f8d571f559eaef539b590d47456"}:
             with self.subTest(previous=previous):
                 with self.assertRaises(ValueError):
                     reviewed(5, previous)
                 with self.assertRaises(ValueError):
                     replacements(5, "system", previous, "product")
+
+    def test_relabelled_super_rejected_before_packing(self):
+        api = Mock()
+        api.package.IMAGES = [("vbmeta", "vbmeta.img", None), ("super", "super.img", None)]
+        api.package.file_name.return_value = VERSIONS[5] + "_r1_bvN.tar.xz"
+        api.package.NAME.fullmatch.return_value = {"version": VERSIONS[5]}
+        api.flow.avb_parse.return_value = ({"com.haretic.version": VERSIONS[5]}, None)
+        old = "9b629780c2bde2265b9897ff81ca505279171f8d571f559eaef539b590d47456"
+        with TemporaryDirectory() as temp, patch.object(pack_increment.os, "umask"), \
+                patch.object(pack_increment, "pinned_installer", return_value=api), \
+                patch.object(pack_increment, "checked_stock"), \
+                patch.object(pack_increment, "inspect_super", return_value=(b"", {"system": (1, old, "")})):
+            folder = Path(temp)
+            (folder / "vbmeta.img").write_bytes(bytes(65536))
+            (folder / "super.img").write_bytes(b"fixture")
+            record = {p.name: pack_increment.sha(p) for p in folder.iterdir()}
+            (folder / "images.json").write_text(json.dumps(record))
+            with self.assertRaises(ValueError):
+                pack_increment.pack(folder, 5, "f" * 64)
+            receipt = folder / "SHA256SUMS"
+            for symlink in (False, True):
+                if symlink:
+                    receipt.symlink_to(folder / "other")
+                else:
+                    receipt.write_text("archived")
+                with patch.object(pack_increment, "inspect_super") as inspect, self.assertRaises(ValueError):
+                    pack_increment.pack(folder, 5, "f" * 64)
+                inspect.assert_not_called()
+                receipt.unlink()
+            api.package.build.assert_not_called()
+            self.assertFalse((folder / api.package.file_name.return_value).exists())
 
     def test_raw_button_simulates_update_from_voice(self):
         stock = Mock(version="stock")

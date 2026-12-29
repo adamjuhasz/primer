@@ -72,7 +72,7 @@ class ReturnTests(unittest.TestCase):
             images[key]["sha256"] = record[name]
 
     def test_update_must_start_at_stage_five_and_keep_order_and_counts(self):
-        self.assertEqual(restore.SOURCE, "haretic-20261229-1700-primerkey")
+        self.assertEqual(restore.SOURCE, "haretic-20261229-1750-primerlink")
         self.assertEqual(restore.RETURN, "haretic-20261229-1800-restored")
         api, pkg = object(), object()
         base = SimpleNamespace(order=["super", "boot"], counts={"boot": 1, "super": 2})
@@ -92,7 +92,7 @@ class ReturnTests(unittest.TestCase):
                 patch.object(restore.os, "umask"), patch.object(restore.os, "getuid", return_value=501), \
                 patch.object(restore.checks, "pinned_installer") as installer, \
                 patch.object(restore, "assemble") as assemble, patch.object(restore, "inputs") as inputs:
-            installer.return_value.flow.version_date.side_effect = ["1800", "1700"]
+            installer.return_value.flow.version_date.side_effect = ["1800", "1750"]
             with self.assertRaises(FileExistsError):
                 restore.run()
             inputs.assert_not_called()

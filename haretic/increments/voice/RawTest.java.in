@@ -10,11 +10,19 @@
     }
     static class com { static class android { static class server { static class input {
         static class InputManagerService extends IBinder {
+            static final int KEY_STATE_UP = 0;
             static final int KEY_STATE_DOWN = 1;
             boolean down;
+            Runnable afterScan;
             int getScanCodeState(int device, int source, int scan) {
                 check(device == InputDevice.current.id && source == InputDevice.SOURCE_ANY && scan == 116);
-                return down ? 1 : 0;
+                int result = down ? KEY_STATE_DOWN : KEY_STATE_UP;
+                if (afterScan != null) {
+                    Runnable callback = afterScan;
+                    afterScan = null;
+                    callback.run();
+                }
+                return result;
             }
         }
     }}}}
@@ -27,10 +35,14 @@
         ActivityManager getSystemService(Class<ActivityManager> type) { return activity; }
         void sendBroadcastAsUser(Intent event, UserHandle user, String permission, boolean share) {
             check(share && user == UserHandle.CURRENT && event.flags == 3
-                    && "org.primer.book".equals(event.target) && "org.primer.book.SIDE_KEY".equals(event.action));
+                    && "org.primer.book".equals(event.target) && "org.primer.book.SIDE_KEY_V2".equals(event.action));
             var data = event.extras;
-            check(data.size() == 3);
-            events.add(data.get("phase") + ":" + data.get("down") + ":" + data.get("at"));
+            check(data.size() == 5 && data.get("phase") instanceof String);
+            for (String field : java.util.List.of("down", "at", "previousDown", "continueUntil")) {
+                check(data.get(field) instanceof Long);
+            }
+            events.add(data.get("phase") + ":" + data.get("down") + ":" + data.get("at")
+                    + ":" + data.get("previousDown") + ":" + data.get("continueUntil"));
         }
     }
     int wakes;
@@ -77,14 +89,18 @@
         t.event.repeats = 0;
         t.event.held = false;
         t.mHandler.advance(1249);
-        t.expect("down:100:100", "up:100:450", "down:800:800");
+        t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "down:800:800:100:-1");
         t.mHandler.advance(1250);
-        t.expect("down:100:100", "up:100:450", "down:800:800", "held:800:1250");
+        t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "down:800:800:100:-1", "held:800:1250:100:-1");
         t.mHandler.advance(2250);
-        t.expect("down:100:100", "up:100:450", "down:800:800", "held:800:1250", "held:800:2250");
+        t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "down:800:800:100:-1", "held:800:1250:100:-1", "held:800:2250:100:-1");
+        for (int i = 0; i < 61; i++) {
+            t.mHandler.advance(1250 + i * 1000);
+            check(t.events.get(i + 3).equals("held:800:" + (1250 + i * 1000) + ":100:-1"));
+        }
         t.up(62123);
         t.mHandler.advance(70000);
-        check(t.shutdowns == 0 && t.events.size() == 65 && t.events.get(64).equals("up:800:62123"));
+        check(t.shutdowns == 0 && t.events.size() == 65 && t.events.get(64).equals("up:800:62123:100:-1"));
         t.press(70100);
         t.mHandler.advance(80099);
         check(t.shutdowns == 0);
@@ -95,11 +111,11 @@
         t = new RawTest();
         t.press(100);
         t.mHandler.advance(549);
-        t.expect("down:100:100");
+        t.expect("down:100:100:-1:-1");
         t.mHandler.advance(550);
         t.up(551);
         t.mHandler.advance(10100);
-        t.expect("down:100:100", "held:100:550", "up:100:551");
+        t.expect("down:100:100:-1:-1", "held:100:550:-1:-1", "up:100:551:-1:-1");
         check(t.shutdowns == 0);
 
         // Short UP has reached the input thread while policy's confirmation is stalled.
@@ -110,8 +126,11 @@
         t.event.action = 1;
         t.event.up = 1150;
         check(t.route(t.event) == 0);
+        t.mHandler.advance(1300);
+        t.physical.down = false;
         t.mHandler.advance(12000);
-        t.expect("down:100:100", "up:100:450", "down:800:800", "up:800:1150");
+        t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "down:800:800:100:-1", "up:800:1150:100:1500",
+                "confirm:800:1550:100:-1");
         check(t.shutdowns == 0);
 
         // A delayed scan must describe the actual sample time. Never backdate it.
@@ -120,8 +139,8 @@
         SystemClock.now = 1340;
         t.mHandler.advance(2340);
         t.up(2350);
-        t.expect("down:100:100", "up:100:450", "down:800:800", "held:800:1340",
-                "held:800:2340", "up:800:2350");
+        t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "down:800:800:100:-1", "held:800:1340:100:-1",
+                "held:800:2340:100:-1", "up:800:2350:100:-1");
 
         t = new RawTest();
         t.first();
@@ -129,7 +148,7 @@
         t.invalidatePrimerSide();
         t.mHandler.advance(10801);
         check(t.shutdowns == 1);
-        t.expect("down:100:100", "up:100:450", "down:801:801", "cancel:801:801");
+        t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "down:801:801:-1:-1", "cancel:801:801:-1:-1");
 
         t = new RawTest();
         t.interactive = false;
@@ -154,7 +173,7 @@
                 case 5 -> ServiceManager.service = null;
             }
             t.mHandler.advance(11000);
-            t.expect("down:100:100", "up:100:450", "down:800:800", "cancel:800:1250");
+            t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "down:800:800:100:-1", "cancel:800:1250:100:-1");
             check(t.shutdowns == 0);
         }
 
@@ -191,14 +210,14 @@
         t.press(100);
         t.physical.down = false;
         t.mHandler.advance(11000);
-        t.expect("down:100:100", "cancel:100:550");
+        t.expect("down:100:100:-1:-1", "cancel:100:550:-1:-1");
         check(t.shutdowns == 0);
         t = new RawTest();
         t.press(100);
         t.event.canceled = true;
         t.up(200);
         t.mHandler.advance(11000);
-        t.expect("down:100:100", "cancel:100:200");
+        t.expect("down:100:100:-1:-1", "cancel:100:200:-1:-1");
         check(t.shutdowns == 0);
 
         t = new RawTest();
@@ -212,20 +231,20 @@
         check(t.route(t.event) == 0);
         SystemClock.now = 901;
         t.mHandler.advance(12000);
-        t.expect("down:100:100", "up:100:200", "cancel:100:901");
+        t.expect("down:100:100:-1:-1", "up:100:200:-1:550", "cancel:100:901:-1:-1");
         check(t.shutdowns == 0);
 
         t = new RawTest();
         t.pair();
         t.invalidatePrimerSide();
         t.mHandler.advance(11000);
-        t.expect("down:100:100", "up:100:450", "down:800:800", "cancel:800:800");
+        t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "down:800:800:100:-1", "cancel:800:800:100:-1");
         check(t.shutdowns == 0);
         t.up(11100);
         t.press(11200);
         t.up(11250);
-        t.expect("down:100:100", "up:100:450", "down:800:800", "cancel:800:800",
-                "down:11200:11200", "up:11200:11250");
+        t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "down:800:800:100:-1", "cancel:800:800:100:-1",
+                "down:11200:11200:-1:-1", "up:11200:11250:-1:11600");
 
         t = new RawTest();
         t.interactive = false;
@@ -242,7 +261,7 @@
         t.event.up = 10099;
         check(t.route(t.event) == 0);
         t.mHandler.advance(10150);
-        t.expect("down:100:100", "up:100:10099");
+        t.expect("down:100:100:-1:-1", "up:100:10099:-1:-1");
         check(t.shutdowns == 0);
     }
 }

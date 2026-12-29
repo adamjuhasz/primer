@@ -84,27 +84,35 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
 
     private val sideClick = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val raw = intent.action == "$packageName.SIDE_KEY"
+            val raw = intent.action == "$packageName.SIDE_KEY_V2"
             if ((raw || voiceEnabled) &&
                 (Build.VERSION.SDK_INT < 34 || sentFromUid != android.os.Process.SYSTEM_UID)) return
             val activity = reader ?: return
-            if (intent.`package` != packageName || !eligible(activity) || activity.waitForNarration()) {
+            val down = intent.getLongExtra("down", -1)
+            if (down >= 0 && down <= interruptedAt) return
+            val phase = intent.getStringExtra("phase")
+            if (intent.`package` != packageName || !eligible(activity) ||
+                activity.waitForNarration(cue = !raw || phase == "down")) {
                 cancelButtonGestures()
                 return
             }
-            if (rawProtocol != null && rawProtocol != raw) cancelButtonGestures()
+            if (rawProtocol != null && rawProtocol != raw) {
+                cancelButtonGestures()
+                return
+            }
             rawProtocol = raw
-            val down = intent.getLongExtra("down", -1)
-            if (down >= 0 && down <= interruptedAt) return
             when (intent.action) {
-                "$packageName.SIDE_KEY" -> {
-                    val event = ButtonEvent.from(intent.getStringExtra("phase"), down,
-                        intent.getLongExtra("at", -1), activity.activeSince)
-                    if (event.action == ButtonEvent.Action.CANCEL) cancelButtonGestures()
-                    else buttons.detector.onButtonEvent(event)
+                "$packageName.SIDE_KEY_V2" -> {
+                    val event = ButtonEvent.from(phase, down,
+                        intent.getLongExtra("at", -1), activity.activeSince,
+                        intent.getLongExtra("previousDown", Long.MIN_VALUE),
+                        intent.getLongExtra("continueUntil", Long.MIN_VALUE))
+                    // Policy cancel is per press. Advancing the page/focus cutoff
+                    // here would also swallow a fresh DOWN already in transit.
+                    buttons.detector.onButtonEvent(event)
                 }
                 "$packageName.SIDE_VOICE" -> if (voiceEnabled) legacyButton(activity,
-                    intent.getStringExtra("phase") ?: "cancel", intent.getLongExtra("first", -1),
+                    phase ?: "cancel", intent.getLongExtra("first", -1),
                     down, intent.getLongExtra("at", -1))
                 "$packageName.SIDE_CLICK" -> legacyButton(activity, "click", -1, down, intent.getLongExtra("up", -1))
             }
@@ -277,7 +285,7 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         reader = activity
         val filter = IntentFilter("$packageName.SIDE_CLICK")
         if (voiceEnabled) filter.addAction("$packageName.SIDE_VOICE")
-        if (Build.VERSION.SDK_INT >= 34) filter.addAction("$packageName.SIDE_KEY")
+        if (Build.VERSION.SDK_INT >= 34) filter.addAction("$packageName.SIDE_KEY_V2")
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(sideClick, filter, "android.permission.DUMP", main, Context.RECEIVER_EXPORTED)
         } else {

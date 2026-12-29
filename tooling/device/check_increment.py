@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 from check_clean_install import (LOCAL, RELEASE, SUPER_SIZE, SimulatedStorage, check_primer_verity,
                                  digest, extents, pinned_installer, require, sha, simulate)
-from haretic.increments.base import ARTWORK, PRIOR_SYSTEMS, VERSION, VERSIONS, VOICE_SYSTEM
+from haretic.increments.base import ARTWORK, KEY_SYSTEM, PRIOR_SYSTEMS, VERSION, VERSIONS, VOICE_SYSTEM
 
 STOCK_SHA = "4b45e42a83d2e534eff1d27bb004bf392ef88c1e56768c0f7f6189c57e86b545"
 AVB = LOCAL / "increments/host/android/external/avb"
@@ -51,7 +51,7 @@ def reviewed(stage, system_sha256):
     if stage in (4, 5):
         require(system_sha256 not in PRIOR_SYSTEMS)
     if stage == 5:
-        require(system_sha256 != VOICE_SYSTEM)
+        require(system_sha256 not in (VOICE_SYSTEM, KEY_SYSTEM))
     if stage in (3, 4, 5):
         result["product"] = ARTWORK
     return result

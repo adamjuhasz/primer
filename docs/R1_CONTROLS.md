@@ -26,7 +26,7 @@ Keep each short click and gap within **350 ms**. After a triple, wait one second
 - Triple-click to ask the writer for a fresh opening. The characters cycle through Maple the bear, Moss the dinosaur and Pip the bunny. The writer chooses a new setting and action each time.
 - A fresh opening or branch can order [**ten pages at once**](TEN_PAGE_WRITER.md). Primer prepares the other nine after the first picture and can draw three at once. When a reveal leaves five or fewer, it can refill to ten. A tap can take the first ready page while others are still drawing. The wheel only visits revealed pages.
 - Release after speaking and wait. A tap during the hold cancels listening. One or more taps after release during **Thinking** count once. A usable idea wins. If recognition fails on that same page, a tap can buy an ordinary continuation.
-- **On stage 4, still release before eight seconds.** Only the paired [stage 5 system and voice reader](../haretic/increments/voice/STAGE5.md) support renewed checks of a held second press. The system reserves a separate lone ten-second hold for shutdown. Stage 5 remains unverified on physical hardware. The [gesture API guide](BUTTON_GESTURES.md) explains how to change the bindings.
+- **On stage 4, still release before eight seconds.** Only the paired [stage 5 system and voice reader](../haretic/increments/voice/STAGE5.md) support renewed checks of a held second press. In 1750-primerlink, a single click normally takes about 0.4 seconds to confirm. The system reserves a separate lone ten-second hold for shutdown. Stage 5 remains unverified on physical hardware. The [gesture API guide](BUTTON_GESTURES.md) explains how to change the bindings.
 
 ## Leave the book, adjust brightness and return
 

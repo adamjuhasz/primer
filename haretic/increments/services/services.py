@@ -12,7 +12,7 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 PATCH = HERE.parent / "button/side-click.patch"
 VOICE_POLICY = "d05b12ba412621804062b2ed55d577123a77e8906916c7ae94d161a540f8c33f"
-RAW_POLICY = "55c99f016a1fce838bf763d923c45be0b188f16b8db2c7ed85ea94a48aceb0b3"
+RAW_POLICY = "3334808ed68b386eb4c1e18ab75fd44e93bcc9473a76b2639440ba9670a55051"
 REV = "deae936a3562542ec9cdba9b676e2d9b4d480539"
 DEVICE_REV = "7e62f5006a6c8f28a2ea5fb96ea5b70722fc7506"
 FEATURES = "permissions/r1-hardware.xml"
@@ -147,9 +147,11 @@ def dex_hashes(jar, button, *, watchdog=False, voice=False, raw=False):
         require(watchdog and not voice, "Raw button requires watchdog without voice relay")
         expected.remove(b"SIDE_CLICK")
         markers.append(b"SIDE_VOICE")
-        markers.extend([b"org.primer.book.SIDE_KEY", b"mtk-pmic-keys", b"mt6779-keypad",
-                        b"setShareIdentityEnabled", b"getScanCodeState"])
-        expected.update(markers[-5:])
+        linked = [b"org.primer.book.SIDE_KEY_V2", b"mtk-pmic-keys", b"mt6779-keypad",
+                  b"setShareIdentityEnabled", b"getScanCodeState", b"previousDown",
+                  b"continueUntil", b"confirm"]
+        markers.extend(linked)
+        expected.update(linked)
     found = set()
     hashes = {}
     with zipfile.ZipFile(jar) as archive:

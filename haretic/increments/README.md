@@ -112,7 +112,7 @@ forward recovery path separately before any installation.
 Review the [stage 5 services build](services/README.md#optional-fifth-comparison-for-raw-side-presses),
 DEX, profile and EROFS evidence before accepting RAW_SHA for the new raw
 system payload. The stage 5 builder and checker reject the nightly, button,
-watchdog and voice system payloads. Use the exact stage 3 product above.
+watchdog, voice and earlier 1700 system payloads. Use the exact stage 3 product above.
 On the Linux host, use a new output directory.
 
 ```sh
@@ -121,7 +121,7 @@ python3 haretic/increments/base.py "$STOCK" "$ANDROID" "$RAW_OUTPUT" \
 ```
 
 On the Mac, place images.json, super.img and vbmeta.img in a fresh directory.
-Set ARCHIVE to the new `haretic-20261229-1700-primerkey-r1_bvN.tar.xz` path
+Set ARCHIVE to the new `haretic-20261229-1750-primerlink-r1_bvN.tar.xz` path
 and EXPECTED to the archive digest reviewed before the independent check.
 
 ```sh
@@ -134,7 +134,7 @@ python3 tooling/device/check_increment.py "$ARCHIVE" --sha256 "$EXPECTED" \
 
 Validation additionally simulates the update from the 1000-primervoice
 installed version. Verify the exact running build independently. Earlier
-recovery archives predate 1700, so prepare and verify a forward recovery
+recovery archives predate 1750, so prepare and verify a forward recovery
 path before any installation. The simulation cannot establish physical boot,
 button behavior or data retention.
 

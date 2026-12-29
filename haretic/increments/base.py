@@ -18,7 +18,7 @@ import sys
 
 VERSION = 'haretic-20261228-0300-primerbase'
 VERSIONS = {1: VERSION, 2: 'haretic-20261228-0400-primerbtn', 3: 'haretic-20261228-0500-primeros',
-            4: 'haretic-20261229-1000-primervoice', 5: 'haretic-20261229-1700-primerkey'}
+            4: 'haretic-20261229-1000-primervoice', 5: 'haretic-20261229-1750-primerlink'}
 # Raw system payloads of the reviewed nightly, button and watchdog builds.
 # The 0900 return uses the same system payload as the watchdog build.
 PRIOR_SYSTEMS = frozenset({
@@ -26,6 +26,8 @@ PRIOR_SYSTEMS = frozenset({
     '905f0b2a059cb9d7789fa91dee8625b719a31814a472d00842b50ba5644411ca',
     '5c77201bc4865f0a2ad9ea6774e6de691979a229701b9e9d4d5f8adc5c9ee123',
 })
+# Unflashed 1700-primerkey EROFS must never be relabeled as 1750.
+KEY_SYSTEM = '9b629780c2bde2265b9897ff81ca505279171f8d571f559eaef539b590d47456'
 VOICE_SYSTEM = 'a63392334cbabd9cc4bdb09987c809e9c6e036ada821e63eb77fe0ac7eafa1e1'
 ARTWORK = '71eebdc7045584fe91cad22b855fe78568f92f018067092950973027dcc56e05'
 STOCK_VERSION = 'haretic-20261222-1654-nightly'
@@ -80,7 +82,7 @@ def replacements(stage, system, system_sha256, product):
     if stage in (4, 5):
         check(system_sha256 not in PRIOR_SYSTEMS, 'need a new reviewed system')
     if stage == 5:
-        check(system_sha256 != VOICE_SYSTEM, 'raw button requires a new reviewed system')
+        check(system_sha256 not in (VOICE_SYSTEM, KEY_SYSTEM), 'PrimerLink requires a new reviewed system')
     check((product is not None) == (stage in (3, 4, 5)), 'wrong artwork stage')
     result = {'system': (system, system_sha256)}
     if product is not None:

@@ -213,8 +213,8 @@ class BookActivity : Activity() {
     private var nextTapAt = 0L
     @Volatile private var turn = 0L
 
-    internal fun waitForNarration(): Boolean = activeReader() && reader.index in cache &&
-        narration.hold(SystemClock.uptimeMillis()) { surface.sound?.waitCue() }
+    internal fun waitForNarration(cue: Boolean = true): Boolean = activeReader() && reader.index in cache &&
+        if (cue) narration.hold(SystemClock.uptimeMillis()) { surface.sound?.waitCue() } else narration.busy
 
     internal fun voiceToken(): Long? = if (activeReader() && !narration.busy && !waiting && !surface.revealing &&
         !surface.sliderVisible && reader.index == visiblePage && reader.index in cache &&

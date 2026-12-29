@@ -108,6 +108,8 @@ def apply(api, session, archive, digest, version, work):
     else:
         check(version == voice.SOURCE and voice.sha(folder / "super.img") != voice.PINS["super.img"],
               "Stage 5 needs a new super image")
+        _, partitions = checks.inspect_super(api, pkg)
+        checks.reviewed(5, partitions["system"][1])
     disk = session.dev
     baseline = disk.unchanged()
     disk.order.clear()
@@ -123,7 +125,7 @@ def run(key_sha256, return_sha256, key_archive=None):
     os.umask(0o077)
     api = checks.pinned_installer()
     sim = simdata(api)
-    key = key_archive or checks.LOCAL / "increments/base5" / api.package.file_name(voice.SOURCE, False, False)
+    key = key_archive or checks.LOCAL / "increments/base5-linked" / api.package.file_name(voice.SOURCE, False, False)
     back = voice.OUTPUT / api.package.file_name(voice.RETURN, False, False)
     voice.inputs()
     with TemporaryDirectory() as work, TemporaryFile(dir=work) as storage:
@@ -139,16 +141,16 @@ def run(key_sha256, return_sha256, key_archive=None):
         if key_sha256 is not None:
             session = apply(api, session, key, key_sha256, voice.SOURCE, work)
         apply(api, session, back, return_sha256, voice.RETURN, work)
-    print("PASS HOST", "1000 -> 1700 -> 1800" if key_sha256 is not None else "1000 -> 1800 (return only)")
+    print("PASS HOST", "1000 -> 1750 -> 1800" if key_sha256 is not None else "1000 -> 1800 (return only)")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--key-sha256", help="Independently verified 1700 archive digest")
+    mode.add_argument("--key-sha256", help="Independently verified 1750 archive digest")
     mode.add_argument("--return-only", action="store_true", help="Test 1000 to 1800 without stage 5")
     parser.add_argument("--return-sha256", required=True)
-    parser.add_argument("--key-archive", type=Path, help="Absolute path if outside .local/increments/base5")
+    parser.add_argument("--key-archive", type=Path, help="Absolute path if outside .local/increments/base5-linked")
     args = parser.parse_args()
     if args.return_only and args.key_archive:
         parser.error("--key-archive requires --key-sha256")

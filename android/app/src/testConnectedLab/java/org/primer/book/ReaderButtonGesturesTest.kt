@@ -49,14 +49,15 @@ class ReaderButtonGesturesTest {
         cancelSpeech = { cancellations++ }
     )
 
-    private fun send(action: ButtonEvent.Action, down: Long, at: Long = down, now: Long = at): ButtonEvent {
+    private fun send(action: ButtonEvent.Action, down: Long, at: Long = down, now: Long = at,
+                     previous: Long = -1, until: Long = -1): ButtonEvent {
         clock.advance(now)
-        return ButtonEvent(action, down, at, session).also { reader.detector.onButtonEvent(it) }
+        return ButtonEvent(action, down, at, session, previous, until).also { reader.detector.onButtonEvent(it) }
     }
 
-    private fun tap(down: Long): ButtonEvent {
-        send(DOWN, down)
-        return send(UP, down, down + 50)
+    private fun tap(down: Long, previous: Long = -1): ButtonEvent {
+        send(DOWN, down, previous = previous)
+        return send(UP, down, down + 50, previous = previous, until = down + 400)
     }
 
     private fun noTurn() {
@@ -64,23 +65,44 @@ class ReaderButtonGesturesTest {
         assertTrue(resets.isEmpty())
     }
 
-    @Test fun singlePreparesAtReleaseAndAdvancesExactlyOnceAtConfirmation() {
+    @Test fun singlePreparesAtReleaseAndAdvancesExactlyOnceAtOsConfirmation() {
         val up = tap(100)
         val callback = clock.queued()
         assertEquals(listOf(up), prepared)
-        clock.advance(899)
+        clock.advance(549)
         noTurn()
-        clock.advance(900)
+        send(CONFIRM, 100, 550)
         callback.run()
         assertEquals(listOf(up), advances)
         assertTrue(speech.isEmpty() && resets.isEmpty())
     }
 
+    @Test fun batchedCancelAndNewPressAcceptOnlyTheFreshClick() {
+        tap(100)
+        send(CANCEL, 100, 475, now = 550)
+        send(DOWN, 500, now = 550)
+        send(CANCEL, 100, 475, now = 550)
+        val fresh = send(UP, 500, 550, until = 900)
+        send(CONFIRM, 500, 950)
+        assertEquals(1, cancellations)
+        assertEquals(listOf(fresh), advances)
+        assertTrue(speech.isEmpty())
+    }
+
+    @Test fun stalledHandlerCannotAdvanceWithoutOsConfirmation() {
+        tap(100)
+        clock.advance(2000)
+        noTurn()
+        send(CONFIRM, 100, 550, now = 2000)
+        noTurn()
+        assertTrue(speech.isEmpty())
+    }
+
     @Test fun doubleCancelsThePageAndClosesVoiceArmingWithoutStartingCapture() {
         val first = tap(100)
         val stale = clock.queued()
-        val down = send(DOWN, 500)
-        val up = send(UP, 500, 850, now = 1000)
+        val down = send(DOWN, 500, previous = 100)
+        val up = send(UP, 500, 850, now = 1000, previous = 100, until = 1200)
         stale.run()
         clock.advance(2000)
         assertEquals(listOf(first), prepared)
@@ -90,12 +112,12 @@ class ReaderButtonGesturesTest {
 
     @Test fun tripleResetsOnlyAtThirdReleaseAndIgnoresRapidFourthTap() {
         tap(100)
-        tap(200)
-        send(DOWN, 300)
+        tap(200, previous = 100)
+        send(DOWN, 300, previous = 200)
         noTurn()
-        val third = send(UP, 300, 350)
+        val third = send(UP, 300, 350, previous = 200, until = 700)
         assertEquals(listOf(third), resets)
-        tap(400)
+        tap(400, previous = 300)
         clock.advance(2000)
         assertEquals(listOf(third), resets)
         assertEquals(listOf("down", "click"), speech.map { it.phase })
@@ -105,8 +127,8 @@ class ReaderButtonGesturesTest {
     @Test fun unavailablePageStillAllowsAnExplicitTripleReset() {
         eligible = false
         val first = tap(100)
-        tap(200)
-        val third = tap(300)
+        tap(200, previous = 100)
+        val third = tap(300, previous = 200)
         clock.advance(2000)
         assertEquals(listOf(first), prepared)
         assertEquals(listOf(third), resets)
@@ -117,24 +139,24 @@ class ReaderButtonGesturesTest {
         eligible = false
         tap(100)
         eligible = true
-        clock.advance(900)
+        send(CONFIRM, 100, 550)
         noTurn()
         val next = tap(1000)
-        clock.advance(2000)
+        send(CONFIRM, 1000, 1450)
         assertEquals(listOf(next), advances)
     }
 
     @Test fun secondHoldOnlyTalksEvenWhenTheDelayedSingleWouldHaveFired() {
         tap(100)
-        val down = send(DOWN, 500)
+        val down = send(DOWN, 500, previous = 100)
         clock.advance(949)
         noTurn()
         assertEquals(listOf(Voice("down", 150, down)), speech)
-        val first = send(HELD, 500, 950, now = 1050)
-        val sample = send(HELD, 500, 1500)
-        val long = send(HELD, 500, 3500)
+        val first = send(HELD, 500, 950, now = 1050, previous = 100)
+        val sample = send(HELD, 500, 1500, previous = 100)
+        val long = send(HELD, 500, 3500, previous = 100)
         noTurn()
-        val up = send(UP, 500, 3600)
+        val up = send(UP, 500, 3600, previous = 100)
         clock.advance(5000)
         assertEquals(listOf(Voice("down", 150, down), Voice("start", 150, first),
             Voice("held", 150, sample), Voice("held", 150, long), Voice("finish", 150, up)), speech)
@@ -147,10 +169,10 @@ class ReaderButtonGesturesTest {
         send(UP, 100, 600)
         assertTrue(speech.isEmpty() && prepared.isEmpty())
         tap(1000)
-        tap(1100)
-        send(DOWN, 1200)
-        send(HELD, 1200, 1650)
-        send(UP, 1200, 1800)
+        tap(1100, previous = 1000)
+        send(DOWN, 1200, previous = 1100)
+        send(HELD, 1200, 1650, previous = 1100)
+        send(UP, 1200, 1800, previous = 1100)
         clock.advance(3000)
         assertEquals(listOf("down", "click"), speech.map { it.phase })
         noTurn()
@@ -158,7 +180,7 @@ class ReaderButtonGesturesTest {
 
     @Test fun staleSecondDownCancelsInsteadOfFallingThroughToSingle() {
         tap(100)
-        send(DOWN, 300, now = 651)
+        send(DOWN, 300, now = 651, previous = 100)
         clock.advance(1000)
         assertEquals(1, cancellations)
         assertTrue(speech.isEmpty())
@@ -174,34 +196,65 @@ class ReaderButtonGesturesTest {
         late.run()
         noTurn()
         assertEquals(1, cancellations)
-        clock.advance(1100)
+        send(CONFIRM, 300, 750)
         assertEquals(listOf(next), advances)
     }
 
     @Test fun focusChangeDiscardsLiveSpeechAndKeepsTheFirstNewClick() {
         tap(100)
-        send(DOWN, 200)
-        send(HELD, 200, 650)
+        send(DOWN, 200, previous = 100)
+        send(HELD, 200, 650, previous = 100)
         session = 700
-        send(UP, 200, 750)
+        send(UP, 200, 750, previous = 100)
         assertEquals(1, cancellations)
         assertEquals(listOf("down", "start"), speech.map { it.phase })
         noTurn()
         val fresh = tap(800)
-        clock.advance(1600)
+        send(CONFIRM, 800, 1250)
         assertEquals(listOf(fresh), advances)
         assertTrue(resets.isEmpty())
     }
 
     @Test fun explicitCancellationWhileTalkingCannotFinalizeOnLateUp() {
         tap(100)
-        send(DOWN, 200)
-        send(HELD, 200, 650)
-        send(CANCEL, 200, 700)
-        send(UP, 200, 800)
+        send(DOWN, 200, previous = 100)
+        send(HELD, 200, 650, previous = 100)
+        send(CANCEL, 200, 700, previous = 100)
+        send(UP, 200, 800, previous = 100)
         clock.advance(2000)
         assertEquals(1, cancellations)
         assertEquals(listOf("down", "start"), speech.map { it.phase })
+        noTurn()
+    }
+
+    @Test fun freshPressInTheOldWindowStartsANewSingleWithoutArmingVoice() {
+        val first = tap(100)
+        val fresh = tap(200)
+        send(CONFIRM, 100, 550)
+        noTurn()
+        send(CONFIRM, 200, 650)
+        assertEquals(listOf(first, fresh), prepared)
+        assertEquals(listOf(fresh), advances)
+        assertTrue(speech.isEmpty())
+    }
+
+    @Test fun wrongPredecessorCannotArmSpeechOrAdvanceThePage() {
+        tap(100)
+        send(DOWN, 200, previous = 99)
+        send(HELD, 200, 650, previous = 99)
+        send(UP, 200, 700, previous = 99)
+        clock.advance(2000)
+        assertTrue(speech.isEmpty())
+        noTurn()
+    }
+
+    @Test fun focusChangeCannotCarryAContinuationIntoTheNextSession() {
+        tap(100)
+        session = 160
+        send(DOWN, 200, previous = 100)
+        send(HELD, 200, 650, previous = 100)
+        clock.advance(3000)
+        assertTrue(speech.isEmpty())
         noTurn()
     }
 
@@ -210,15 +263,19 @@ class ReaderButtonGesturesTest {
         val trace = requireNotNull(javaClass.getResourceAsStream("/side-button.events"))
         trace.bufferedReader().useLines { lines ->
             lines.forEach { line ->
-                val (phase, down, at) = line.split(':')
+                val fields = line.split(':')
+                assertEquals(line, 5, fields.size)
+                val (phase, down, at, previous, until) = fields
                 clock.advance(at.toLong())
-                val event = ButtonEvent.from(phase, down.toLong(), at.toLong(), session)
+                if (phase == "confirm") noTurn()
+                val event = ButtonEvent.from(phase, down.toLong(), at.toLong(), session,
+                    previous.toLong(), until.toLong())
                 assertTrue(line, reader.detector.onButtonEvent(event))
             }
         }
         assertEquals(listOf("down", "start") + List(10) { "held" } + "finish", speech.map { it.phase })
         assertEquals(11400L, speech.last().event.run { eventTime - downTime })
-        noTurn()
+        assertTrue(resets.isEmpty())
         clock.advance(16000)
         assertEquals(listOf(15100L), advances.map { it.eventTime })
         assertEquals(0, cancellations)

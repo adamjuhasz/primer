@@ -37,7 +37,7 @@ the policy. PMIC behavior and any hardware reset limit remain unchanged.
 
 ## Receiver contract
 
-The foreground, registered-only broadcast `org.primer.book.SIDE_KEY` is
+The foreground, registered-only broadcast `org.primer.book.SIDE_KEY_V2` is
 package scoped to `org.primer.book`. Require shared sender identity
 [`getSentFromUid()`](https://developer.android.com/reference/android/content/BroadcastReceiver#getSentFromUid())
 equal to the system UID. Recheck focus, lock, activity and page session.
@@ -48,7 +48,20 @@ Never accept an out-of-order or stale hold as a new press.
 | down | Physical down time | Same as down |
 | held | Original down time | Current uptime at the physical state check |
 | up | Original down time | Physical release time |
+| confirm | Last short press down time | Confirmation time |
 | cancel | Affected press down time | Invalidation time |
+
+The 1750 protocol requires two more Long fields on every event.
+
+- `previousDown` is the immediate predecessor's down time, or −1 on a fresh press. Its value stays constant through hold, release and confirmation. The input thread uses this exact value to decide whether shutdown is armed.
+- `continueUntil` is the latest valid next down time on a short release, or −1 on every other event. The reader checks the link against its pending release in the current visit. It never infers a link from the gap.
+
+A single atomic pending press prevents confirmation racing a new down.
+The policy handler checks the physical key 50 ms after the continuation
+window closes. It can confirm only when the key is up and the session
+remains eligible. If the key is down or unavailable, allow an in-flight
+edge to claim the link and otherwise discard it 300 ms after the window.
+The reader's expiry timer can only cancel.
 
 All values use uptime milliseconds. Repeats do not deliver additional downs.
 The policy discards edges delayed by over 250 ms. Cancellation can revoke
@@ -76,14 +89,14 @@ python3 -m unittest haretic.tests.test_button_increment haretic.tests.test_voice
 
 The host harness applies the patches to a pinned cached source and compiles
 the changed methods with test doubles. Missing source skips that application
-check. The platform build passed on December 29. Supervised physical tests remain necessary.
+check. Supervised physical tests remain necessary.
 Confirm scan state and sender identity on this build, wake-only press, no
 competing power UI, continued speech beyond ten seconds, immediate release,
 cancel on interruption, normal touch and side press afterward, and a separate
 lone shutdown hold. Verify actual hardware hold limits before relying on
 extended speech. No host test can establish those limits.
 
-## Host evidence from 2026-12-29
+## Historical 1700 evidence from 2026-12-29
 
 The Linux builder reproduced the stage 4 services JAR, profile and ART boot classpath. The new stage changed 137 DEX records within PhoneWindowManager and nested classes. No JAR resource changes or framework resource ID, name or visibility changes were found. The [comparison](../dex/README.md) required an exact generated-class rename check for the focus hook. The focus callback's bridge and body were unchanged. The sleep hook also matched.
 
@@ -102,6 +115,6 @@ Inspection accounted for the removed shutdown Runnable, the old PrimerSide class
 
 The host routing tests include an 11.4-second held second press followed by a single click. The [shared trace](../../../android/app/src/testConnectedLab/resources/side-button.events) also drives the reader tests. A separate 61-second hold exercises repeated physical checks in the policy harness. A stalled handler can deliver a cancellation after the reader has confirmed a single. Test that risk under real load. Also verify that reading for over a minute with only side clicks refreshes the display timeout, that the correct internal key device owns each press, and that SystemUI stays out of the way when starting and finishing a hold. An injected POWER event bypasses the relay.
 
-## Installer package
+## Historical 1700 installer package
 
 The stock packer produced `haretic-20261229-1700-primerkey-r1_bvN.tar.xz` (1,465,522,188 bytes), SHA-256 `fcf794205053dfc3a69635f921236983df87f6a719f700912b96d44b1e61e6f0`. Follow the [independent verification commands](../README.md#stage-5-supervised-raw-button-trial) using that archive digest and the system digest above. The Mac independently unpacked the result and verified all logical payloads and boot metadata. Both update and clean simulations matched the stock order and byte counts. The Haretic installer writes both LK copies with the original binaries. This is a development-key build for supervised testing. See [the return package](RETURN.md) for host rehearsal results. No physical update was attempted.

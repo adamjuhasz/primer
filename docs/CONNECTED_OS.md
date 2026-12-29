@@ -16,7 +16,7 @@ The incremental delta adds the native registered-only side-click relay, enables 
 
 ## Single side click
 
-The existing registered-only power relay supplies completed short presses. The connected reader waits 750 ms after the first release arrives, allowing up to 350 ms between presses, 350 ms for the next press and 50 ms scheduling margin. A second broadcast cancels the pending action. A valid third click resets the story. Single clicks reuse the tap path, including branching, pacing, sound and animation. Focus, session, page, wait state and launcher slider checks prevent a delayed click from starting a request in a changed reader. A wake press stays wake-only. No OS policy change is required on a build that already supplies the relay.
+The [1750 button relay](BUTTON_GESTURES.md) lets Android group presses and explicitly confirm clicks. The older stage 4 registered-only power relay supplies completed short presses. On stage 4 the connected reader waits 750 ms after the first release arrives, allowing up to 350 ms between presses, 350 ms for the next press and 50 ms scheduling margin. A second broadcast cancels the pending action. A valid third click resets the story. Single clicks reuse the tap path, including branching, pacing, sound and animation. Focus, session, page, wait state and launcher slider checks prevent a delayed click from starting a request in a changed reader. A wake press stays wake-only. No OS policy change is required on a build that already supplies the relay.
 
 ## Swipe to the launcher
 

@@ -3,13 +3,14 @@ import argparse
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
-from check_increment import VERSIONS, checked_stock, pinned_installer, require, reviewed, sha, validate
+from check_increment import VERSIONS, checked_stock, inspect_super, pinned_installer, require, reviewed, sha, validate
 
 
 def pack(folder, stage=1, system_sha256=None):
     os.umask(0o077)
-    reviewed(stage, system_sha256)
+    expected = reviewed(stage, system_sha256)
     version = VERSIONS[stage]
     api = pinned_installer()
     stock = checked_stock(api)
@@ -28,6 +29,14 @@ def pack(folder, stage=1, system_sha256=None):
         require(meta.stat().st_size == 65536)
         props, _ = api.flow.avb_parse(meta.read_bytes())
         require(props.get('com.haretic.version') == version)
+    receipt = folder / 'SHA256SUMS'
+    if stage == 5:
+        require(not receipt.exists() and not receipt.is_symlink())
+        # Validate the actual payload before creating an archive or replacing its receipt.
+        source = SimpleNamespace(read=lambda key: Path(images[key]).read_bytes(),
+                                 open=lambda key: Path(images[key]).open("rb"))
+        _, partitions = inspect_super(api, source)
+        require(partitions["system"][1] == expected["system"])
     require(not archive.exists() and not archive.with_suffix('').exists())
     with archive.open('xb'):
         pass
@@ -39,7 +48,8 @@ def pack(folder, stage=1, system_sha256=None):
     except BaseException:
         archive.rename(archive.with_name(archive.name + '.incomplete'))
         raise
-    (folder / 'SHA256SUMS').write_text(f'{digest}  {archive.name}\n')
+    with receipt.open('x' if stage == 5 else 'w') as output:
+        output.write(f'{digest}  {archive.name}\n')
     print('HOST checks passed. No device actions.')
 
 

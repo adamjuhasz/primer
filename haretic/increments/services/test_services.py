@@ -59,6 +59,22 @@ class ServicesTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         s.dex_hashes(jar, button)
 
+    def test_linked_button_requires_every_wire_marker(self):
+        markers = (b"PhoneWindowManager; org.primer.book.SIDE_KEY_V2 mtk-pmic-keys mt6779-keypad "
+                   b"setShareIdentityEnabled getScanCodeState Lcom/android/server/wm/PrimerWatchdog; "
+                   b"Lcom/android/server/wm/RebootGuard; mPrimerWatchdog PrimerRecovery "
+                   b"primer-recovery-attempted previousDown continueUntil confirm")
+        with tempfile.TemporaryDirectory() as tmp:
+            jar = Path(tmp) / "services.jar"
+            for missing in (b"", b"_V2", b"previousDown", b"continueUntil", b"confirm"):
+                with self.subTest(missing=missing), zipfile.ZipFile(jar, "w") as z:
+                    z.writestr("classes.dex", b"dex\n039\0" + markers.replace(missing, b""))
+                if not missing:
+                    self.assertTrue(s.dex_hashes(jar, True, watchdog=True, raw=True))
+                else:
+                    with self.assertRaisesRegex(ValueError, "markers"):
+                        s.dex_hashes(jar, True, watchdog=True, raw=True)
+
     def test_disposable_restore(self):
         source = s.HERE.parents[2] / ".local/framework/PhoneWindowManager.java"
         if not source.exists():
@@ -152,7 +168,8 @@ class WatchdogBuildTest(unittest.TestCase):
             markers += b"org.primer.book.SIDE_VOICE mtk-pmic-keys mt6779-keypad setShareIdentityEnabled"
         if b"SIDE_KEY" in (self.root / s.POLICY).read_bytes():
             state = "raw"
-            markers = markers.replace(b"SIDE_CLICK", b"org.primer.book.SIDE_KEY")
+            markers = markers.replace(b"SIDE_CLICK", b"org.primer.book.SIDE_KEY_V2")
+            markers += b" previousDown continueUntil confirm"
             markers += b" mtk-pmic-keys mt6779-keypad setShareIdentityEnabled getScanCodeState"
         for name in outputs:
             path = cwd / name

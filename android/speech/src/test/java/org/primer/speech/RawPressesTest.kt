@@ -87,65 +87,66 @@ class RawPressesTest {
         keys = ButtonGestureDetector(listener, clock)
     }
 
-    private fun edge(phase: String?, down: Long, at: Long = down, now: Long = at, session: Long = 1): List<Event> {
+    private fun edge(phase: String?, down: Long, at: Long = down, now: Long = at, session: Long = 1,
+                     previous: Long = -1, until: Long = -1): List<Event> {
         events.clear()
         clock.advance(now)
-        keys.onButtonEvent(ButtonEvent.from(phase, down, at, session))
+        keys.onButtonEvent(ButtonEvent.from(phase, down, at, session, previous, until))
         return events.toList()
     }
 
     private fun secondDown(): Event {
         assertTrue(edge("down", 50).isEmpty())
-        assertEquals(listOf(Event("click", 100, 50, 100)), edge("up", 50, 100))
-        val event = edge("down", 450).single()
+        assertEquals(listOf(Event("click", 100, 50, 100)), edge("up", 50, 100, until = 450))
+        val event = edge("down", 450, previous = 50).single()
         assertEquals(Event("down", 100, 450, 450), event)
         return event
     }
 
     @Test fun threeClicksAndNoThirdHold() {
         secondDown()
-        assertEquals(listOf(Event("tap2", 100, 450, 800)), edge("up", 450, 800))
-        assertTrue(edge("down", 950).isEmpty())
-        assertEquals(listOf(Event("tap3", 100, 950, 990)), edge("up", 950, 990))
-        assertTrue(edge("down", 1000).isEmpty())
-        assertTrue(edge("up", 1000, 1100).isEmpty())
+        assertEquals(listOf(Event("tap2", 100, 450, 800)), edge("up", 450, 800, previous = 50, until = 1150))
+        assertTrue(edge("down", 950, previous = 450).isEmpty())
+        assertEquals(listOf(Event("tap3", 100, 950, 990)), edge("up", 950, 990, previous = 450, until = 1340))
+        assertTrue(edge("down", 1000, previous = 950).isEmpty())
+        assertTrue(edge("up", 1000, 1100, previous = 950, until = 1450).isEmpty())
         assertEquals(listOf(3), confirmed)
     }
 
     @Test fun delayedShortReleaseStillCountsOnce() {
         secondDown()
-        assertEquals(listOf(Event("tap2", 100, 450, 800)), edge("up", 450, 800, 1000))
-        assertEquals("cancel", edge("up", 450, 800, 1000).single().phase)
+        assertEquals(listOf(Event("tap2", 100, 450, 800)), edge("up", 450, 800, 1000, previous = 50, until = 1150))
+        assertEquals("cancel", edge("up", 450, 800, 1000, previous = 50, until = 1150).single().phase)
     }
 
     @Test fun staleOrMissingSecondDownRevokesThePendingSingleBeforeItsTimer() {
         for (phase in listOf("down", "held", "up")) {
             newTimeline()
             assertTrue(edge("down", 100).isEmpty())
-            assertEquals("click", edge("up", 100, 150).single().phase)
+            assertEquals("click", edge("up", 100, 150, until = 500).single().phase)
             // No valid second DOWN reached the detector before confirmation.
             val broken = when (phase) {
-                "down" -> edge(phase, 300, 300, 655)
-                "held" -> edge(phase, 300, 750, 755)
-                else -> edge(phase, 300, 400, 405)
+                "down" -> edge(phase, 300, 300, 655, previous = 100)
+                "held" -> edge(phase, 300, 750, 755, previous = 100)
+                else -> edge(phase, 300, 400, 405, previous = 100)
             }
             assertEquals("cancel", broken.single().phase)
             assertEquals(150L, broken.single().first)
-            assertTrue(edge("up", 300, 850).isEmpty())
+            assertTrue(edge("up", 300, 850, previous = 100).isEmpty())
             clock.advance(900)
             assertTrue(events.isEmpty())
             assertTrue(edge("down", 1000).isEmpty())
-            assertEquals("click", edge("up", 1000, 1050).single().phase)
+            assertEquals("click", edge("up", 1000, 1050, until = 1400).single().phase)
         }
     }
 
     @Test fun missingThirdDownRevokesTheDoubleInsteadOfResettingOnTheNextClick() {
         secondDown()
-        assertEquals("tap2", edge("up", 450, 500).single().phase)
-        assertEquals("cancel", edge("up", 550, 600).single().phase)
+        assertEquals("tap2", edge("up", 450, 500, previous = 50, until = 850).single().phase)
+        assertEquals("cancel", edge("up", 550, 600, previous = 450, until = 950).single().phase)
         assertTrue(edge("down", 650).isEmpty())
-        assertEquals(listOf(Event("click", 700, 650, 700)), edge("up", 650, 700))
-        clock.advance(1450)
+        assertEquals(listOf(Event("click", 700, 650, 700)), edge("up", 650, 700, until = 1050))
+        edge("confirm", 650, 1100)
         assertTrue(confirmed.isEmpty())
         assertEquals(Event("confirmed", 700, 650, 700), events.last())
     }
@@ -156,19 +157,19 @@ class RawPressesTest {
         fun deliver(event: Event) = gate.edge(event.phase, event.first, event.down, event.at, clock.uptimeMillis())
         assertEquals(WAIT, deliver(down))
         assertEquals(2950L, gate.deadline)
-        assertEquals(LISTEN, deliver(edge("held", 450, 900).single()))
+        assertEquals(LISTEN, deliver(edge("held", 450, 900, previous = 50).single()))
         repeat(100) {
             val at = 1450L + it * 1000L
-            assertEquals(WAIT, deliver(edge("held", 450, at).single()))
+            assertEquals(WAIT, deliver(edge("held", 450, at, previous = 50).single()))
             assertTrue(gate.started)
             assertEquals(at + 2500L, gate.deadline)
         }
-        assertEquals(FINALIZE, deliver(edge("up", 450, 101000).single()))
+        assertEquals(FINALIZE, deliver(edge("up", 450, 101000, previous = 50).single()))
         assertEquals(listOf(3450L), veryLong)
         assertEquals(105000L, gate.deadline)
         assertEquals("more bears", gate.accept("more bears", 104999))
         assertNull(gate.accept("more bears", 104999))
-        assertTrue(edge("up", 450, 101000).isEmpty())
+        assertTrue(edge("up", 450, 101000, previous = 50).isEmpty())
     }
 
     @Test fun noExpiredLeaseRevivalOrReplay() {
@@ -181,50 +182,72 @@ class RawPressesTest {
             assertFalse(gate.started)
         }
         secondDown()
-        edge("held", 450, 900)
-        assertEquals("cancel", edge("held", 450, 3200, 3400).single().phase)
-        assertTrue(edge("up", 450, 3450).isEmpty())
+        edge("held", 450, 900, previous = 50)
+        assertEquals("cancel", edge("held", 450, 3200, 3400, previous = 50).single().phase)
+        assertTrue(edge("up", 450, 3450, previous = 50).isEmpty())
     }
 
     @Test fun focusChangeAndStaleTimerCancel() {
         secondDown()
-        assertEquals("cancel", edge("held", 450, 900, session = 2).single().phase)
+        assertEquals("cancel", edge("held", 450, 900, session = 2, previous = 50).single().phase)
         newTimeline()
         secondDown()
-        assertEquals("cancel", edge("held", 450, 1251).single().phase)
+        assertEquals("cancel", edge("held", 450, 1251, previous = 50).single().phase)
     }
 
     @Test fun aMissingUpOrFocusChangeDoesNotEatTheNextClick() {
         for (session in listOf(1L, 3300L)) {
             newTimeline()
             secondDown()
-            assertEquals("start", edge("held", 450, 955).single().phase)
+            assertEquals("start", edge("held", 450, 955, previous = 50).single().phase)
             assertEquals("cancel", edge("down", 4000, session = session).single().phase)
-            assertEquals("click", edge("up", 4000, 4050, session = session).single().phase)
+            assertEquals("click", edge("up", 4000, 4050, session = session, until = 4400).single().phase)
         }
     }
 
     @Test fun aSecondDownAloneOrMissingFirstSampleCannotOpenTheMic() {
         secondDown()
-        assertEquals("cancel", edge("up", 450, 1260).single().phase)
+        assertEquals("cancel", edge("up", 450, 1260, previous = 50).single().phase)
         newTimeline()
         secondDown()
-        assertEquals("cancel", edge("held", 450, 1900).single().phase)
-        assertTrue(edge("held", 450, 2900).isEmpty())
+        assertEquals("cancel", edge("held", 450, 1900, previous = 50).single().phase)
+        assertTrue(edge("held", 450, 2900, previous = 50).isEmpty())
     }
 
     @Test fun malformedAndCanceledPressesCannotStart() {
         for (phase in listOf("cancel", "held", "up", "bad", null)) {
             newTimeline()
             secondDown()
-            assertEquals("cancel", edge(phase, 450, 875).single().phase)
+            assertEquals("cancel", edge(phase, 450, 875, previous = 50).single().phase)
+        }
+    }
+
+    @Test fun rawGateAcceptsAnOsLinkedLongerGap() {
+        edge("down", 50)
+        edge("up", 50, 100, until = 700)
+        val down = edge("down", 700, previous = 50).single()
+        val gate = DoubleHold(down.first, 1, 7, raw = true)
+        assertEquals(WAIT, gate.edge(down.phase, down.first, down.down, down.at, down.at))
+        val start = edge("held", 700, 1150, previous = 50).single()
+        assertEquals(LISTEN, gate.edge(start.phase, start.first, start.down, start.at, start.at))
+    }
+
+    @Test fun mismatchedHoldCannotStartCaptureOrConfirmTheClick() {
+        for (link in listOf(-1L, 49L)) {
+            newTimeline()
+            secondDown()
+            assertEquals("cancel", edge("held", 450, 900, previous = link).single().phase)
+            assertTrue(edge("up", 450, 950, previous = 50).isEmpty())
+            clock.advance(3000)
+            assertTrue(events.isEmpty())
+            assertTrue(confirmed.isEmpty())
         }
     }
 
     @Test fun coldFinalizeAndLegacyDeadlineArePreserved() {
         val down = secondDown()
-        val start = edge("held", 450, 900).single()
-        val up = edge("up", 450, 1000).single()
+        val start = edge("held", 450, 900, previous = 50).single()
+        val up = edge("up", 450, 1000, previous = 50).single()
         for (raw in listOf(true, false)) {
             val gate = DoubleHold(100, 1, 7, raw)
             fun deliver(event: Event) = gate.edge(event.phase, event.first, event.down, event.at, event.at, coldStart = true)

@@ -47,29 +47,42 @@ class ButtonGestureDetectorTest {
         override fun onCancel() { cancellations++ }
     }
     private var detector = ButtonGestureDetector(listener, clock)
-    private fun send(action: ButtonEvent.Action, down: Long, at: Long = down, session: Long = 1L): Boolean {
+    private fun send(action: ButtonEvent.Action, down: Long, at: Long = down, session: Long = 1L,
+                     previous: Long = -1, until: Long = -1): Boolean {
         clock.advance(at)
-        return detector.onButtonEvent(ButtonEvent(action, down, at, session))
+        return detector.onButtonEvent(ButtonEvent(action, down, at, session, previous, until))
     }
-    private fun tap(down: Long, up: Long) {
-        send(DOWN, down)
-        send(UP, down, up)
+    private fun tap(down: Long, up: Long, previous: Long = -1, until: Long = up + 350) {
+        send(DOWN, down, previous = previous)
+        send(UP, down, up, previous = previous, until = until)
     }
 
-    @Test fun singleIsProvisionalFor750MillisAfterRelease() {
+    @Test fun singleIsProvisionalUntilOsConfirmation() {
         tap(100, 450)
-        clock.advance(1199)
+        clock.advance(849)
         assertEquals(listOf("tap"), gestures)
-        clock.advance(1200)
+        send(CONFIRM, 100, 850)
         assertEquals(listOf("tap", "confirmed"), gestures)
         clock.advance(5000)
         assertEquals(listOf("tap", "confirmed"), gestures)
     }
 
+    @Test fun disablingMultiTapCannotBypassOsConfirmation() {
+        detector = ButtonGestureDetector(listener, clock, ButtonGestureDetector.Configuration(maxTapCount = 1))
+        tap(100, 150)
+        assertEquals(listOf("tap"), gestures)
+        assertFalse(send(DOWN, 200, previous = 100))
+        assertFalse(send(CONFIRM, 100, 550))
+        tap(1000, 1050)
+        assertEquals(listOf("tap", "tap"), gestures)
+        assertTrue(send(CONFIRM, 1000, 1450))
+        assertEquals(listOf("tap", "tap", "confirmed"), gestures)
+    }
+
     @Test fun fullGapAndFullShortPressStillCountAsATap() {
         tap(100, 150)
-        tap(500, 850)
-        tap(1200, 1550)
+        tap(500, 850, previous = 100)
+        tap(1200, 1550, previous = 500)
         assertEquals(listOf(3), confirmedCounts)
         clock.advance(3000)
         assertEquals(listOf("tap", "multi:2", "multi:3"), gestures)
@@ -78,10 +91,10 @@ class ButtonGestureDetectorTest {
 
     @Test fun doubleWaitsForPotentialThirdPress() {
         tap(100, 150)
-        tap(200, 250)
-        clock.advance(999)
+        tap(200, 250, previous = 100)
+        clock.advance(649)
         assertTrue(confirmedCounts.isEmpty())
-        clock.advance(1000)
+        send(CONFIRM, 200, 650, previous = 100)
         assertEquals(listOf(2), confirmedCounts)
         assertEquals(listOf("tap", "multi:2"), gestures)
     }
@@ -89,9 +102,9 @@ class ButtonGestureDetectorTest {
     @Test fun delayedInRangeDownStillReplacesPendingSingle() {
         tap(100, 150)
         clock.advance(850)
-        assertTrue(detector.onButtonEvent(ButtonEvent(DOWN, 500, 500, 1)))
-        assertTrue(detector.onButtonEvent(ButtonEvent(UP, 500, 550, 1)))
-        clock.advance(1500)
+        assertTrue(detector.onButtonEvent(ButtonEvent(DOWN, 500, 500, 1, 100, -1)))
+        assertTrue(detector.onButtonEvent(ButtonEvent(UP, 500, 550, 1, 100, 900)))
+        send(CONFIRM, 500, 950, previous = 100)
         assertEquals(listOf("tap", "multi:2"), gestures)
         assertEquals(listOf(2), confirmedCounts)
     }
@@ -106,21 +119,21 @@ class ButtonGestureDetectorTest {
     @Test fun rapidFourthPressDoesNotExtendTriple() {
         // Relative timing of a physical three-click burst, then one extra click.
         tap(1000, 1164)
-        tap(1285, 1449)
-        tap(1528, 1696)
-        tap(1750, 1800)
+        tap(1285, 1449, previous = 1000)
+        tap(1528, 1696, previous = 1285)
+        tap(1750, 1800, previous = 1528)
         clock.advance(3000)
         assertEquals(listOf("multi:2", "multi:3"), gestures.filter { it.startsWith("multi:") })
     }
 
     @Test fun secondDownCancelsSingleBeforeFirstPhysicalHoldSample() {
         tap(100, 150)
-        send(DOWN, 500)
-        clock.advance(949) // The single would have fired at 900.
+        send(DOWN, 500, previous = 100)
+        clock.advance(949)
         assertEquals(listOf("tap"), gestures)
-        send(HELD, 500, 950)
-        send(HELD, 500, 1500)
-        send(UP, 500, 1550)
+        send(HELD, 500, 950, previous = 100)
+        send(HELD, 500, 1500, previous = 100)
+        send(UP, 500, 1550, previous = 100)
         clock.advance(5000)
         assertEquals(listOf("tap", "long:1", "held:1", "up:1"), gestures)
     }
@@ -143,8 +156,8 @@ class ButtonGestureDetectorTest {
     }
 
     @Test fun longReleaseWithoutASampleIsNeitherTapNorHold() {
-        tap(100, 451)
-        tap(1000, 1800)
+        tap(100, 451, until = -1)
+        tap(1000, 1800, until = -1)
         clock.advance(5000)
         assertTrue(gestures.isEmpty())
     }
@@ -189,7 +202,7 @@ class ButtonGestureDetectorTest {
             }
         }, clock)
         tap(100, 150)
-        clock.advance(1000)
+        clock.advance(1600)
         assertEquals(listOf("tap"), gestures)
         assertEquals(1, cancellations)
     }
@@ -215,10 +228,10 @@ class ButtonGestureDetectorTest {
         val stale = clock.pendingTask()
         detector.cancel()
         tap(200, 250)
-        clock.advance(900)
+        clock.advance(650)
         stale.run()
         assertEquals(listOf("tap", "tap"), gestures)
-        clock.advance(1000)
+        send(CONFIRM, 200, 700)
         assertEquals(listOf("tap", "tap", "confirmed"), gestures)
     }
 
@@ -226,9 +239,9 @@ class ButtonGestureDetectorTest {
         tap(100, 150)
         detector.cancel()
         tap(200, 250)
-        clock.advance(900)
+        clock.advance(649)
         assertEquals(listOf("tap", "tap"), gestures)
-        clock.advance(1000)
+        send(CONFIRM, 200, 650)
         assertEquals(listOf("tap", "tap", "confirmed"), gestures)
     }
 
@@ -253,9 +266,9 @@ class ButtonGestureDetectorTest {
 
     @Test fun staleFirstSampleRevokesProvisionalTap() {
         tap(100, 150)
-        send(DOWN, 200)
+        send(DOWN, 200, previous = 100)
         clock.advance(1001)
-        assertFalse(detector.onButtonEvent(ButtonEvent(HELD, 200, 650, 1)))
+        assertFalse(detector.onButtonEvent(ButtonEvent(HELD, 200, 650, 1, 100, -1)))
         clock.advance(3000)
         assertEquals(listOf("tap"), gestures)
         assertEquals(1, cancellations)
@@ -272,7 +285,7 @@ class ButtonGestureDetectorTest {
     @Test fun rejectingDownSuppressesBothTapsAndHolds() {
         accept = false
         assertFalse(send(DOWN, 100))
-        send(UP, 100, 150)
+        send(UP, 100, 150, until = 500)
         assertFalse(send(DOWN, 1000))
         send(HELD, 1000, 1450)
         send(UP, 1000, 1500)
@@ -282,26 +295,158 @@ class ButtonGestureDetectorTest {
 
     @Test fun missingReleaseCancelsWithoutAnyMoreEvents() {
         tap(100, 150)
-        send(DOWN, 200)
-        send(HELD, 200, 650)
+        send(DOWN, 200, previous = 100)
+        send(HELD, 200, 650, previous = 100)
         val oldExpiry = clock.pendingTask()
-        send(HELD, 200, 1650)
+        send(HELD, 200, 1650, previous = 100)
         oldExpiry.run()
         clock.advance(4149)
         assertEquals(0, cancellations)
         clock.advance(4150)
         assertEquals(1, cancellations)
-        assertFalse(send(UP, 200, 4200))
+        assertFalse(send(UP, 200, 4200, previous = 100))
         assertEquals(listOf("tap", "long:1", "held:1"), gestures)
         assertEquals(1, cancellations)
     }
 
-    @Test fun configurationCannotClaimAContinuationOutsideTheSystemPowerWindow() {
-        assertThrows(IllegalArgumentException::class.java) {
-            ButtonGestureDetector.Configuration(multiTapTimeout = 351)
+    @Test fun osWindowControlsBothContinuationAndConfirmation() {
+        tap(100, 150, until = 750)
+        tap(750, 800, previous = 100, until = 900)
+        clock.advance(949)
+        assertTrue(confirmedCounts.isEmpty())
+        send(CONFIRM, 750, 950, previous = 100)
+        assertEquals(listOf(2), confirmedCounts)
+        assertEquals(listOf("tap", "multi:2"), gestures)
+    }
+
+    @Test fun freshDownCancelsPendingTapEvenInsideTheWindow() {
+        tap(100, 150)
+        tap(200, 250)
+        assertEquals(1, cancellations)
+        clock.advance(649)
+        assertEquals(listOf("tap", "tap"), gestures)
+        send(CONFIRM, 200, 650)
+        assertEquals(listOf("tap", "tap", "confirmed"), gestures)
+    }
+
+    @Test fun invalidLinksRevokeThePendingConfirmation() {
+        for ((gap, link) in listOf(0L to 0L, 101L to 0L, 50L to -1L)) {
+            val down = clock.uptimeMillis() + 100
+            val up = down + 50
+            tap(down, up, until = up + 100)
+            assertFalse(send(DOWN, up + gap, previous = down + link))
+            clock.advance(up + 1000)
         }
-        assertThrows(IllegalArgumentException::class.java) {
-            ButtonGestureDetector.Configuration(tapTimeout = 351)
+        assertEquals(listOf("tap", "tap", "tap"), gestures)
+        assertTrue(confirmedCounts.isEmpty())
+    }
+
+    @Test fun canceledOrExpiredPredecessorCannotBeReplayed() {
+        tap(100, 150)
+        detector.cancel()
+        assertFalse(send(DOWN, 200, previous = 100))
+        tap(300, 350)
+        send(CONFIRM, 300, 750)
+        assertFalse(send(DOWN, 1200, previous = 300))
+        assertEquals(listOf("tap", "tap", "confirmed"), gestures)
+    }
+
+    @Test fun thirdDownMustNameTheSecondDownAndCannotReplayTheFirst() {
+        tap(100, 150)
+        tap(200, 250, previous = 100)
+        assertFalse(send(DOWN, 300, previous = 100))
+        clock.advance(2000)
+        assertEquals(listOf("tap", "multi:2"), gestures)
+        assertTrue(confirmedCounts.isEmpty())
+    }
+
+    @Test fun missingConfirmationExpiresWithoutAdvancing() {
+        tap(100, 150)
+        clock.advance(1499)
+        assertEquals(0, cancellations)
+        clock.advance(1500)
+        assertEquals(1, cancellations)
+        assertFalse(send(CONFIRM, 100, 1501))
+        assertEquals(listOf("tap"), gestures)
+    }
+
+    @Test fun staleConfirmationCannotClearTheNewerTap() {
+        tap(100, 150)
+        tap(200, 250)
+        assertFalse(send(CONFIRM, 100, 550))
+        assertTrue(send(CONFIRM, 200, 650))
+        assertFalse(send(CONFIRM, 200, 651))
+        assertEquals(listOf("tap", "tap", "confirmed"), gestures)
+    }
+
+    @Test fun confirmationMustFollowTheWindowAndMatchTheLink() {
+        tap(100, 150)
+        tap(200, 250, previous = 100)
+        assertFalse(send(CONFIRM, 200, 650))
+        clock.advance(2000)
+        tap(2100, 2150)
+        assertFalse(send(CONFIRM, 2100, 2500))
+        clock.advance(4000)
+        tap(4100, 4150)
+        assertFalse(send(CONFIRM, 4100, 4550, until = 4600))
+        clock.advance(6000)
+        assertEquals(listOf("tap", "multi:2", "tap", "tap"), gestures)
+        assertTrue(confirmedCounts.isEmpty())
+    }
+
+    @Test fun wrongCookieOrDelayedConfirmationCannotAdvanceOrInvalidateTheCurrentPress() {
+        tap(100, 150)
+        assertFalse(send(CONFIRM, 100, 550, session = 2))
+        clock.advance(901)
+        assertFalse(detector.onButtonEvent(ButtonEvent(CONFIRM, 100, 550, 1, -1, -1)))
+        assertEquals(listOf("tap"), gestures)
+        assertTrue(send(CONFIRM, 100, 950))
+        assertEquals(listOf("tap", "confirmed"), gestures)
+    }
+
+    @Test fun staleConfirmationDuringAContinuationCannotAdvanceOrInterruptTheHold() {
+        tap(100, 150)
+        send(DOWN, 200, previous = 100)
+        assertFalse(send(CONFIRM, 100, 550))
+        assertTrue(send(HELD, 200, 650, previous = 100))
+        assertFalse(send(UP, 200, 700, previous = 100, until = 1050))
+        clock.advance(3000)
+        assertEquals(listOf("tap", "long:1"), gestures)
+        assertEquals(1, cancellations)
+    }
+
+    @Test fun shortDurationAloneCannotAuthorizeATap() {
+        send(DOWN, 100)
+        assertFalse(send(UP, 100, 150))
+        clock.advance(2000)
+        assertTrue(gestures.isEmpty())
+    }
+
+    @Test fun invalidPhaseMetadataCannotConfirmOrStartAHold() {
+        for (event in listOf(
+            ButtonEvent(DOWN, 200, 200, 1, 100, 550),
+            ButtonEvent(HELD, 200, 650, 1, -1, -1),
+            ButtonEvent(HELD, 200, 650, 1, 100, 900),
+            ButtonEvent(UP, 200, 250, 1, -1, 600),
+            ButtonEvent(UP, 200, 250, 1, 100, 250),
+            ButtonEvent(UP, 200, 250, 1, 100, 2251),
+            ButtonEvent(UP, 200, 250, 1, 100, Long.MAX_VALUE)
+        )) {
+            val localClock = Clock()
+            val keys = ButtonGestureDetector(listener, localClock)
+            localClock.advance(100)
+            keys.onButtonEvent(ButtonEvent(DOWN, 100, 100, 1, -1, -1))
+            localClock.advance(150)
+            keys.onButtonEvent(ButtonEvent(UP, 100, 150, 1, -1, 500))
+            if (event.action != DOWN) {
+                localClock.advance(200)
+                assertTrue(keys.onButtonEvent(ButtonEvent(DOWN, 200, 200, 1, 100, -1)))
+            }
+            localClock.advance(event.eventTime)
+            assertFalse(keys.onButtonEvent(event))
+            localClock.advance(3000)
         }
+        assertTrue(gestures.all { it == "tap" })
+        assertTrue(confirmedCounts.isEmpty())
     }
 }
