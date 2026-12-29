@@ -26,6 +26,17 @@ The clip shows no separate Haretic wordmark, Android launcher, status panel or p
 - **Android artwork.** The [Android animation](../haretic/increments/artwork/README.md) has a 74-frame intro, a 36-frame twinkle with a 36-frame pause, and a one-frame ending at 30 fps. The intro's final frame, both ends of the twinkle and the ending all match `Primer-Boot.png` byte for byte. The animation does not contain the giant fox. The long wait on the wordmark is a place to measure system startup, not a reason to lengthen the animation.
 - **Reader handoff.** The enrolled [Home activity](../android/app/src/stockLab/java/org/primer/book/HomeActivity.kt) centers the [adaptive app icon](../android/app/src/main/res/drawable/icon.xml) at its intrinsic size while waiting for a safe reader launch. The icon uses a 1024-square source. The [reader](../android/app/src/main/java/org/primer/book/PageView.kt) uses the correct 480×640 cover. The [opening animation](../android/app/src/main/java/org/primer/book/BookOpening.kt) begins as soon as the page is available. It can already be underway as the activity becomes visible. Both APKs have identical decoded artwork. Changing the icon shown on the launcher would miss the underlying handoff problem.
 
+## Timing on the restored system
+
+Two subsequent boots of 0900-restored give an independent check. The times below are monotonic Android event timestamps in seconds. They use a different clock from the video. Home already existed behind the animation on both boots.
+
+| Boot | Home launch | Boot animation done | Book activity created by system | Reader launch | Animation end to reader launch |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 13, previous reader | 25.087 | 28.267 | 30.217 | 31.241 | 2.974 s |
+| 14, startup brightness reader | 25.047 | 28.213 | 30.162 | 31.253 | 3.040 s |
+
+About 1.95 seconds elapsed before Android created the book activity, then about 1.0–1.1 seconds until its launch event. That interval is consistent with the prolonged icon in the clip. It does not isolate the cause of the wait. Changing which picture Home displays can remove the visual jump independently of the launch time.
+
 ## Retest criteria
 
 1. Keep the same full-screen 480×640 cover in Home and the reader until the first decoded page is ready. Check for a jump at the activity change and make sure the opening begins visibly at the book. Preserve the locked Home task, crash budget and interactive readiness. Add no artificial wait.

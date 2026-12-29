@@ -23,7 +23,9 @@ Swipe from near the left edge almost all the way across to the right. Within eig
 
 <img src="evidence/primer-slide-to-unlock.png" width="220" alt="The slide to unlock control near the bottom of the picture. Drag the round cream arrow to the right.">
 
-## Sleep and power
+## Brightness, sleep and power
+
+Primer sets the screen to **100% brightness** when the book first opens after a restart. For a dimmer screen, leave the book, adjust brightness in Android and reopen Primer. Your setting lasts until the next restart. Waking the screen does not reset it.
 
 For sleep, leave the R1 idle for **60 seconds**. A short press while awake can order a page. To request shutdown, wait for any new page or software update to finish, then **hold the side button continuously for 10 seconds**. There’s no confirmation menu.
 

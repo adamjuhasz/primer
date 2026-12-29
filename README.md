@@ -10,6 +10,7 @@ Primer is a picture book that opens at boot on a Rabbit R1 running a modified Ha
 
 | Action | Expected behavior on the supervised R1 |
 | --- | --- |
+| Start or restart | The [early R1 splash](docs/BOOT_REVIEW.md) still appears before the fox. Primer sets brightness to 100% when it first opens. |
 | Press once while asleep | Wake only. The display normally sleeps after 60 seconds of inactivity. |
 | Tap a picture or click once while reading | Continue the story. A tap on an earlier page starts a new branch. |
 | Double-click / triple-click while reading | Two quick clicks do nothing. Three start a new story. |
