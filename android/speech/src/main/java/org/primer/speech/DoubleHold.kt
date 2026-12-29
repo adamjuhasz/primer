@@ -1,5 +1,6 @@
 package org.primer.speech
 
+import primer.ButtonGestureDetector
 import primer.StoryWords
 
 /** One authenticated, completed short click on one visible page. All times use Android uptime. */
@@ -10,9 +11,9 @@ class DoubleHold(
     private val raw: Boolean = false
 ) {
     companion object {
-        internal const val DELIVERY_MS = 350L
-        internal const val LEASE_MS = 2500L
-        internal const val START_MS = 450L
+        internal const val DELIVERY_MS = ButtonGestureDetector.DELIVERY_MS
+        internal const val LEASE_MS = ButtonGestureDetector.LEASE_MS
+        internal const val START_MS = ButtonGestureDetector.FIRST_SAMPLE_MS
     }
     enum class Effect { WAIT, LISTEN, FINALIZE, DISCARD }
     private var state = Effect.WAIT
@@ -51,7 +52,7 @@ class DoubleHold(
 
     fun edge(phase: String?, first: Long, origin: Long, at: Long, now: Long,
              coldStart: Boolean = false): Effect {
-        if (firstUp <= focus || focus < 0 || firstUp != first || origin - first !in 1..350 ||
+        if (firstUp <= focus || focus < 0 || firstUp != first || origin - first !in 1..ButtonGestureDetector.SHORT_MS ||
             at < origin || now < at || now - at > DELIVERY_MS || (down != -1L && origin != down)) return discard()
         if (raw && (at < lastEdge || (phase == "held" && at == lastEdge))) return discard()
         lastEdge = at

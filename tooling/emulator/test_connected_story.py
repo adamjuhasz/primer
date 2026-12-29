@@ -18,11 +18,12 @@ class BatchHarnessTests(unittest.TestCase):
         branch = archive(0, 7, 9, 200123, 16)
         reset = archive(1, 1, 9, 80041)
         states = [dict(story='0', pages='0', pending='false', spendMicros='0', keyStored='false'),
-                  opening, opening, second, second, second, archive(0, 3, 7, 80041),
+                  opening, opening, opening, second, second, second, archive(0, 3, 7, 80041),
                   archive(0, 4, 6, 80041), archive(0, 5, 10, 120082), archive(0, 6, 9, 120082),
                   branch, branch, archive(0, 8, 8, 200123, 17), reset, reset, archive(1, 2, 8, 80041)]
         d = MagicMock(serial='emulator-5620')
-        d.run.side_effect = [None, 1, 1, 1, 2, 2, 1, 2, 3, 5, 6, 6, 7, 6, 5, 8, 8, 9]
+        d.run.side_effect = [None, 1, 1, 1, "slider", "slider", 1,
+                             2, 2, 1, 2, 3, 5, 6, 6, 7, 6, 5, 8, 8, 9]
         d.shell.return_value = 'page=1 unit=us writing-ten-pages=10'
         apk = MagicMock()
         apk.return_value.__enter__.return_value.read.return_value = b'offline fixture received'

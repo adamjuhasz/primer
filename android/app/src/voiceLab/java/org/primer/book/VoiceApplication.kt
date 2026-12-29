@@ -1,13 +1,11 @@
 package org.primer.book
 
 import android.app.Activity
-import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import org.primer.speech.DoubleHold
 import org.primer.speech.LocalSpeech
-import org.primer.speech.RawPresses
 import org.primer.speech.SecondPress
 
 /** Only this supervised APK has microphone permission and a recognizer. Main thread throughout. */
@@ -17,7 +15,6 @@ class VoiceApplication : ConnectedApplication() {
     private var capture: LocalSpeech.Input? = null
     private var hold: DoubleHold? = null
     private var book: BookActivity? = null
-    private val presses = RawPresses()
     private val secondPress = SecondPress()
     private var rawHold = false
     private val tapExpired = Runnable {
@@ -65,28 +62,7 @@ class VoiceApplication : ConnectedApplication() {
         book === target && hold === turn && turn.current(target.activeSince, target.voiceToken()) &&
             runCatching { lockedAndAwake() }.getOrDefault(false)
 
-    // Stage 5 sends physical edges only. The reader owns gesture timing and
-    // rejects events that outlive the activity or the authenticated press.
-    internal override fun rawKey(activity: BookActivity, event: Intent) {
-        val phase = event.getStringExtra("phase")
-        val down = event.getLongExtra("down", -1)
-        val at = event.getLongExtra("at", -1)
-        val session = activity.activeSince
-        val events = presses.edge(phase, down, at, SystemClock.uptimeMillis(), session)
-        if (phase == "cancel") {
-            clearRawKeys()
-            button(activity, "cancel", -1, down, at, true)
-            return
-        }
-        for (edge in events) {
-            button(activity, edge.phase, edge.first, edge.down, edge.at, true)
-        }
-    }
-
-    internal override fun clearRawKeys() {
-        presses.reset()
-        secondPress.reset()
-    }
+    internal override fun clearPressInterval() = secondPress.reset()
 
     internal override fun voiceEdge(activity: BookActivity, phase: String, first: Long, down: Long, at: Long, raw: Boolean) {
         secondPress.edge(phase, down, at, raw)

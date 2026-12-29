@@ -27,7 +27,7 @@ The [stage 5 patch](../haretic/increments/voice/STAGE5.md) and matching `voiceLa
 
 Stage 5 sends physical `down`, `held`, `up` and `cancel` events with Android uptime through the package-scoped `org.primer.book.SIDE_KEY` broadcast. Only the two internal R1 power inputs with scan code 116 qualify. The relay ignores injected events and checks dedicated lock task before delivery. The reader checks system sender identity, focus, wake state, page visit and event timing. The system discards edges delayed over 250 ms. The app rejects events older than 350 ms and invalid sequences.
 
-The reader recognizes the gesture. It waits for a physical check 450–800 ms into the second press before starting the mic. The system checks again about once a second. Each valid held message renews a 2.5-second deadline. The reader keeps the screen awake during this capture. There is no fixed total speech duration. Missing confirmation past the deadline ends capture without submission. Only a matching release can finish it.
+The reader's [button detector](BUTTON_GESTURES.md) recognizes the gesture. It waits for a physical check 450–800 ms into the second press before starting the mic. The system checks again about once a second. Each valid held message renews a 2.5-second deadline. The reader keeps the screen awake during this capture. There is no fixed total speech duration. Missing confirmation past the deadline ends capture without submission. Only a matching release can finish it.
 
 A qualifying second press in the same session on the same input never arms software shutdown. For shutdown, release, wait more than 350 ms and make a separate lone ten-second hold. Hardware reset limits remain unverified.
 

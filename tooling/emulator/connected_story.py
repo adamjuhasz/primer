@@ -111,6 +111,22 @@ def test(d):
     require(frame() == seed, 'Double click advanced')
     print('PASS_EMULATOR one opening and nine hidden pages, no wheel leak, double click cancels', flush=True)
 
+    # A launcher gesture interrupts a provisional click. Even a completed
+    # triple during the slider must never buy a new opening behind it.
+    press(d, 1)
+    d.shell('input', 'swipe', '52', '300', '448', '336', '260')
+    time.sleep(.2)
+    slider = frame()
+    require(slider != seed, 'Exit slider did not appear')
+    press(d, 3)
+    time.sleep(.9)
+    expect(d, story, 1, 9, 10, 1)
+    require(frame() == slider, 'Side clicks changed the launcher slider')
+    tap()
+    time.sleep(.2)
+    require(frame() == seed, 'Dismissed slider did not restore the same picture')
+    print('PASS_EMULATOR slider interrupts a click and blocks story reset', flush=True)
+
     # Two taps in one guarded shell deliberately hit the same swirl.
     d.shell('input tap 224 310; input tap 224 310')
     expect(d, story, 2, 8, 10, 1)

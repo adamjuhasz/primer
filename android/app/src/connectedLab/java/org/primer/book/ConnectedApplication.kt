@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.SystemClock
+import primer.ButtonEvent
 import primer.SideClicks
 import android.os.Handler
 import android.os.Looper
@@ -29,73 +30,123 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
     }
     private val cache get() = library.current
     private val resetting = AtomicBoolean()
+    private val main = Handler(Looper.getMainLooper())
     private var clicks = SideClicks()
     private var singleClick: Runnable? = null
     private fun cancelSingleClick() {
         singleClick?.let { main.removeCallbacks(it) }
         singleClick = null
     }
-    // Implemented only by voiceLab. A single or a triple still uses the original reducer.
+    // Only voiceLab can arm a microphone.
     internal open fun armVoice(activity: BookActivity, firstUp: Long, raw: Boolean) {}
     internal open fun voiceEdge(activity: BookActivity, phase: String, first: Long, down: Long, at: Long, raw: Boolean) {}
-    internal open fun rawKey(activity: BookActivity, event: Intent) {}
-    internal open fun clearRawKeys() {}
+    internal open fun clearPressInterval() {}
     internal open val voiceEnabled: Boolean get() = false
     internal open fun voiceStatus(): String = ""
 
-    private fun eligible(activity: BookActivity) = reader === activity && activity.activeReader() &&
+    private fun eligible(activity: BookActivity) = reader === activity && activity.acceptsSideButton() &&
         !resetting.get() && runCatching { lockedAndAwake() }.getOrDefault(false)
 
-    private fun resetButtons() {
-        cancelSingleClick()
-        clearRawKeys()
+    private var rawProtocol: Boolean? = null
+    // An event already on its way when the page changes belongs to the old visit.
+    private var interruptedAt = -1L
+    private val buttons = ReaderButtonGestures(
+        scheduler = ButtonHandler(main),
+        preparePage = { event ->
+            cancelVoice()
+            reader?.takeIf { it.activeSince == event.session }?.let {
+                prepareSideTap(it, event.eventTime, raw = true)
+            }
+        },
+        newStory = { event -> reader?.let { resetStory(it, event.session) } },
+        voice = { phase, firstUp, event ->
+            reader?.takeIf { it.activeSince == event.session }?.let {
+                voiceEdge(it, phase, firstUp, event.downTime, event.eventTime, raw = true)
+                if (phase == "click") cancelVoice()
+            }
+        },
+        cancelSpeech = ::clearSpeech
+    )
+
+    private fun clearSpeech() {
+        clearPressInterval()
         cancelVoice()
+    }
+
+    override fun cancelButtonGestures() {
+        interruptedAt = SystemClock.uptimeMillis()
+        cancelSingleClick()
+        buttons.detector.cancel()
+        clearSpeech()
         clicks = SideClicks()
+        rawProtocol = null
     }
 
     private val sideClick = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (voiceEnabled && (Build.VERSION.SDK_INT < 34 || sentFromUid != android.os.Process.SYSTEM_UID)) return
+            val raw = intent.action == "$packageName.SIDE_KEY"
+            if ((raw || voiceEnabled) &&
+                (Build.VERSION.SDK_INT < 34 || sentFromUid != android.os.Process.SYSTEM_UID)) return
             val activity = reader ?: return
-            if (intent.`package` != packageName || !eligible(activity)) {
-                resetButtons()
+            if (intent.`package` != packageName || !eligible(activity) || activity.waitForNarration()) {
+                cancelButtonGestures()
                 return
             }
+            if (rawProtocol != null && rawProtocol != raw) cancelButtonGestures()
+            rawProtocol = raw
             val down = intent.getLongExtra("down", -1)
+            if (down >= 0 && down <= interruptedAt) return
             when (intent.action) {
-                "$packageName.SIDE_KEY" -> if (voiceEnabled) rawKey(activity, intent)
-                "$packageName.SIDE_VOICE" -> if (voiceEnabled) button(activity,
+                "$packageName.SIDE_KEY" -> {
+                    val event = ButtonEvent.from(intent.getStringExtra("phase"), down,
+                        intent.getLongExtra("at", -1), activity.activeSince)
+                    if (event.action == ButtonEvent.Action.CANCEL) cancelButtonGestures()
+                    else buttons.detector.onButtonEvent(event)
+                }
+                "$packageName.SIDE_VOICE" -> if (voiceEnabled) legacyButton(activity,
                     intent.getStringExtra("phase") ?: "cancel", intent.getLongExtra("first", -1),
-                    down, intent.getLongExtra("at", -1), false)
-                "$packageName.SIDE_CLICK" -> button(activity, "click", -1, down, intent.getLongExtra("up", -1), false)
+                    down, intent.getLongExtra("at", -1))
+                "$packageName.SIDE_CLICK" -> legacyButton(activity, "click", -1, down, intent.getLongExtra("up", -1))
             }
         }
     }
 
-    internal fun button(activity: BookActivity, phase: String, first: Long, down: Long, at: Long, raw: Boolean) {
+    // Stage 4 and older send classified events. Never feed these into the raw detector.
+    private fun legacyButton(activity: BookActivity, phase: String, first: Long, down: Long, at: Long) {
         cancelSingleClick()
-        if (!eligible(activity) || activity.waitForNarration()) {
-            resetButtons()
-            return
-        }
         if (phase != "click" && phase != "down") clicks = SideClicks()
-        // A short second release arrives as a click, not a voice finish.
-        voiceEdge(activity, phase, first, down, at, raw)
+        voiceEdge(activity, phase, first, down, at, raw = false)
         if (phase != "click") return
         cancelVoice()
         val session = activity.activeSince
         val reset = clicks.click(session, down, at, SystemClock.uptimeMillis())
         if (clicks.pendingSingle) {
-            val advance = activity.pendingSideTap() ?: return
-            if (!running.busy()) armVoice(activity, at, raw)
-            singleClick = Runnable {
-                singleClick = null
-                cancelVoice()
-                if (reader === activity && !resetting.get() &&
-                    runCatching { lockedAndAwake() }.getOrDefault(false)) advance()
+            val advance = prepareSideTap(activity, at, raw = false) ?: return
+            singleClick = object : Runnable {
+                override fun run() {
+                    if (singleClick !== this) return
+                    singleClick = null
+                    advance()
+                }
             }.also { main.postDelayed(it, SideClicks.SINGLE_DELAY_MS) }
         }
-        if (!reset) return
+        if (reset) resetStory(activity, session)
+    }
+
+    private fun prepareSideTap(activity: BookActivity, at: Long, raw: Boolean): (() -> Unit)? {
+        val session = activity.activeSince
+        val advance = activity.pendingSideTap() ?: return null
+        if (!running.busy()) armVoice(activity, at, raw)
+        return {
+            if (activity.activeSince == session && eligible(activity)) {
+                cancelVoice()
+                advance()
+            }
+        }
+    }
+
+    private fun resetStory(activity: BookActivity, session: Long) {
+        if (activity.activeSince != session || !eligible(activity) || activity.waitForNarration()) return
         if (!resetting.compareAndSet(false, true)) return
         lookahead.clear()
         activity.beginStoryReset()
@@ -148,7 +199,6 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
     // queue a tap behind the rest of the batch.
     private val worker = Executors.newSingleThreadExecutor()
     private val cachedTurns = Executors.newSingleThreadExecutor()
-    private val main = Handler(Looper.getMainLooper())
     @Volatile private var reader: BookActivity? = null
     private val running = TurnRequests()
     @Volatile private var state = "offline"
@@ -223,13 +273,11 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
     override fun onActivityResumed(activity: Activity) {
         super.onActivityResumed(activity)
         if (activity !is BookActivity) return
+        cancelButtonGestures()
         reader = activity
-        clicks = SideClicks()
         val filter = IntentFilter("$packageName.SIDE_CLICK")
-        if (voiceEnabled) {
-            filter.addAction("$packageName.SIDE_VOICE")
-            filter.addAction("$packageName.SIDE_KEY")
-        }
+        if (voiceEnabled) filter.addAction("$packageName.SIDE_VOICE")
+        if (Build.VERSION.SDK_INT >= 34) filter.addAction("$packageName.SIDE_KEY")
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(sideClick, filter, "android.permission.DUMP", main, Context.RECEIVER_EXPORTED)
         } else {
@@ -240,7 +288,7 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
     override fun onActivityPaused(activity: Activity) {
         if (reader === activity) {
             lookahead.clear()
-            resetButtons()
+            cancelButtonGestures()
             unregisterReceiver(sideClick)
         }
         super.onActivityPaused(activity)

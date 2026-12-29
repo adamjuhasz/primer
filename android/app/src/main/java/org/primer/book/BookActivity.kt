@@ -85,6 +85,7 @@ internal interface ReaderLibrary {
     fun pages(): PageSource?
     fun exitToLauncher(activity: BookActivity): Boolean
     fun cancelVoice(): Boolean = false
+    fun cancelButtonGestures() { cancelVoice() }
     fun deferVoiceTap(at: Long): Boolean = false
 }
 
@@ -139,7 +140,7 @@ class BookActivity : Activity() {
     internal fun stillWaiting() = waiting
 
     internal fun interruptReader() {
-        (application as? ReaderLibrary)?.cancelVoice()
+        (application as? ReaderLibrary)?.cancelButtonGestures()
         cancelTurn()
         turn++
         resetSession = -1L
@@ -168,8 +169,11 @@ class BookActivity : Activity() {
     internal fun activeReader() = !exiting && book is GrowingStory && activeSince >= 0 && hasWindowFocus() && canRead &&
         reader.visible && reader.ready && reader.mode == Mode.PAGE && !isDestroyed && !isFinishing
 
+    // The launcher slider still needs activeReader() to complete its second swipe.
+    internal fun acceptsSideButton() = activeReader() && !surface.sliderVisible
+
     internal fun beginStoryReset() {
-        (application as? ReaderLibrary)?.cancelVoice()
+        (application as? ReaderLibrary)?.cancelButtonGestures()
         cancelTurn()
         surface.setWaiting(false)
         narration.stop()
@@ -189,7 +193,7 @@ class BookActivity : Activity() {
 
     internal fun storyChanged() {
         if (isDestroyed || isFinishing) return
-        (application as? ReaderLibrary)?.cancelVoice()
+        (application as? ReaderLibrary)?.cancelButtonGestures()
         cancelTurn()
         turn++
         waiting = false
@@ -258,6 +262,7 @@ class BookActivity : Activity() {
         val now = SystemClock.elapsedRealtime()
         if (!activeReader() || waiting || surface.revealing || surface.sliderVisible || now < nextTapAt) return
         val page = reader.index
+        (application as? ReaderLibrary)?.cancelButtonGestures()
         val token = ++turn
         val pending = TurnSwirl { success ->
             val active = token == turn && book === source && reader.index == page &&
@@ -467,7 +472,7 @@ class BookActivity : Activity() {
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         val action = Edition.key(keyCode) ?: return super.onKeyUp(keyCode, event)
-        (application as? ReaderLibrary)?.cancelVoice()
+        (application as? ReaderLibrary)?.cancelButtonGestures()
         if (surface.dismissSlider()) return true
         if (!event.isCanceled) act(action)
         return true
@@ -491,6 +496,7 @@ class BookActivity : Activity() {
         reader = reader.reduce(Event.ClockAdvance(now - lastClock)).reduce(navigation)
         lastClock = now
         if (reader.index != before) {
+            (application as? ReaderLibrary)?.cancelButtonGestures()
             cancelTurn()
             if (event == Event.WheelNext || event == Event.WheelPrevious) surface.setWaiting(false)
             visiblePage = -1

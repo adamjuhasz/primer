@@ -29,7 +29,7 @@ The [voice build](docs/PUSH_TO_TALK.md#build-and-check) transcribes short Englis
 
 ## Next supervised build in this checkout
 
-Run `make build-voice-lab` for the updated APK. It works with the older stage 4 voice relay and the [new stage 5 relay](haretic/increments/voice/STAGE5.md). Stage 5 lets the reader handle gestures and renew listening while the second press remains down. A lone ten-second hold still requests shutdown. **The physical test R1 still has the eight-second limit.**
+Run `make build-voice-lab` for the updated APK. It works with the older stage 4 voice relay and the [new stage 5 relay](haretic/increments/voice/STAGE5.md). Stage 5 lets the reader [handle gestures](docs/BUTTON_GESTURES.md) and renew listening while the second press remains down. A lone ten-second hold still requests shutdown. **The physical test R1 still has the eight-second limit.**
 
 - A reset starts a [fresh story](docs/SEED_STORIES.md) with Maple the bear, Moss the dinosaur or Pip the bunny. Each story has its own voice.
 - Muse Ember 1.1 writes [ten pages in a single response](docs/TEN_PAGE_WRITER.md). Primer draws the first page, prepares the other nine and can refill at five remaining. A speech suggestion or tap in history changes the continuation. Unused drafts can still incur charges.
