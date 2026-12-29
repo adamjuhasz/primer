@@ -18,7 +18,8 @@ class BatchPlanTest {
         "memory":{"story_so_far":"Found a ${objects[i]}.","remember":"","in_play":""}
     }""".toByteArray().json()
 
-    private fun batch() = """{"pages":[${(0..9).joinToString { page(it).toString() }}]}""".toByteArray().json()
+    private fun batch(size: Int = 10) =
+        """{"pages":[${(0 until size).joinToString { page(it).toString() }}]}""".toByteArray().json()
 
     private fun response(content: String, finish: String = "stop", model: String = BATCH_WRITER_MODEL) =
         """{"model":"$model","choices":[{"finish_reason":"$finish","message":{"content":${JsonPrimitive(content)}}}],"usage":{"cost":0.0000401}}""".toByteArray()
@@ -27,6 +28,45 @@ class BatchPlanTest {
                      openings: List<String> = emptyList()): BatchPlan =
         NextScene { _, _, _ -> response(content) }.planBatch("fake-secret", "Maple", previous,
             previous.size + 1, openings)
+
+    @Test fun sheetSizesDrivePromptSchemaAndExactResponseCount() {
+        for (size in listOf(8, 12, 16)) {
+            val content = batch(size).toString()
+            val writer = NextScene { _, body, _ ->
+                val request = requireNotNull(body).json()
+                val schema = request.getAsJsonObject("response_format").getAsJsonObject("json_schema")
+                    .getAsJsonObject("schema")
+                val pages = schema.getAsJsonObject("properties").getAsJsonObject("pages")
+                assertEquals(size, pages["minItems"].asInt)
+                assertEquals(size, pages["maxItems"].asInt)
+                val system = request.getAsJsonArray("messages")[0].asJsonObject["content"].asString
+                assertTrue(system.contains("Give us $size consecutive pages"))
+                assertTrue(system.contains("Give $size fresh, complete pages"))
+                assertEquals(schema.toString(), system.substringAfterLast('\n'))
+                response(content)
+            }
+            val plan = writer.planBatch("fake-secret", "Maple", emptyList(), 1, retry = true, batchSize = size)
+            assertEquals((0 until size).map { page(it) }, plan.pages.map { it.encode().json() })
+            assertEquals(size, StoryPage.decodeBatch(content.toByteArray()).size)
+            val mismatch = NextScene { _, _, _ -> response(batch().toString()) }
+            assertEquals(41.toBigInteger(), assertThrows(UnusableScene::class.java) {
+                mismatch.planBatch("fake-secret", "Maple", emptyList(), 1, batchSize = size)
+            }.micros)
+        }
+        assertEquals(10, StoryPage.decodeBatch(batch().toString().toByteArray()).size)
+    }
+
+    @Test fun unsupportedSizesFailBeforeTransportAndOnDisk() {
+        val writer = NextScene { _, _, _ -> throw AssertionError("Unexpected request") }
+        for (size in listOf(0, 9, 11, 15)) {
+            assertThrows(IllegalArgumentException::class.java) {
+                writer.planBatch("fake-secret", "Maple", emptyList(), 1, batchSize = size)
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                StoryPage.decodeBatch(batch(size).toString().toByteArray())
+            }
+        }
+    }
 
     @Test fun batchReceiptsCombineOnlySeparateChargesAndRetainTheWholeScript() {
         val content = batch().toString() + " ".repeat(3000)

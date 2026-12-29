@@ -93,7 +93,12 @@ internal class InferenceLog(
         check(!started && index >= 0 && part in stages)
         val model = body["model"].asString
         row.addProperty("model", model)
-        if (model == BATCH_WRITER_MODEL) row.addProperty("plannedPages", StoryPage.BATCH_SIZE)
+        if (model == BATCH_WRITER_MODEL) {
+            val schema = body["response_format"].asJsonObject["json_schema"].asJsonObject["schema"].asJsonObject
+            val count = schema["properties"].asJsonObject["pages"].asJsonObject["minItems"].asInt
+            require(StoryPage.supportedBatchSize(count))
+            row.addProperty("plannedPages", count)
+        }
         val only = body["provider"]?.asJsonObject?.get("only")
         row.addProperty("route", only?.asJsonArray?.single()?.asString ?: model.substringAfter(':', "auto"))
         if (part == "speak") {

@@ -22,11 +22,16 @@ Keep each short click and gap within **350 ms**. After a triple, wait one second
 
 ## Changes in the newer supervised reader
 
-- Wait until narration finishes to tap, scroll, click, reset or start speaking. An early tap can sound a soft cue. Try again afterward. The reader queues no turns during narration. Missing clips, errors and timeouts release the controls. The launcher exit remains available.
+These controls describe the checkout. The installed stage 4 caption reader still needs a tap or click for each turn and uses the swirl.
+
+- **Listen and watch.** After a new opening or a turn by tap, click or voice, the storyteller can keep reading. When a clip finishes, the next prepared picture appears automatically. The bottom-right corner lifts, the picture shows through the back, and the page tears across the top and flies away. Turning back with the wheel reverses the motion.
+- **Want to stay here?** Turn the wheel once in either direction while the storyteller is reading automatically. The voice finishes this page and the picture stays. Once it is quiet, tap or click once to continue, turn the wheel to browse, or suggest a change in the voice reader. A wheel visit reads just that picture. Tap or click to restart automatic reading.
+- Taps, side clicks, resets and voice gestures during narration are ignored. An early tap can sound a soft cue. Try again afterward. Missing clips, errors and timeouts stop automatic advance and release the controls. The launcher exit remains available.
 - Triple-click to ask the writer for a fresh opening. The characters cycle through Maple the bear, Moss the dinosaur and Pip the bunny. The writer chooses a new setting and action each time.
-- A fresh opening or branch can order [**ten pages at once**](TEN_PAGE_WRITER.md). Primer prepares the other nine after the first picture and can draw three at once. When a reveal leaves five or fewer, it can refill to ten. A tap can take the first ready page while others are still drawing. The wheel only visits revealed pages.
+- A fresh opening or branch can order [**eight pages at once**](R1_BOOK.md#preparing-eight-pages-at-a-time). Primer draws two sheets of four pictures each. Showing the first page can trigger another eight, then page nine can trigger eight more. Automatic turns can spend money without another tap. They use prepared pages or wait for a refill already underway. If no page arrives, check the receipts before retrying. The wheel only visits revealed pages.
+- For a new drawing, the squares swirl back into the old picture before the page tears away.
 - Release after speaking and wait. A tap during the hold cancels listening. One or more taps after release during **Thinking** count once. A usable idea wins. If recognition fails on that same page, a tap can buy an ordinary continuation.
-- **On stage 4, still release before eight seconds.** Only the paired [stage 5 system and voice reader](../haretic/increments/voice/STAGE5.md) support renewed checks of a held second press. In 1750-primerlink, a single click normally takes about 0.4 seconds to confirm. The system reserves a separate lone ten-second hold for shutdown. Stage 5 remains unverified on physical hardware. The [gesture API guide](BUTTON_GESTURES.md) explains how to change the bindings.
+- **On stage 4, still release before eight seconds.** Only the paired [stage 5 system and voice reader](../haretic/increments/voice/STAGE5.md) support renewed checks of a held second press. With the paired stage 5 relay, Android normally confirms a single click about 0.4 seconds after release. A second short click cancels the pending turn. A linked second press held down can start listening in voiceLab. The system reserves a separate lone ten-second hold for shutdown. Stage 5 remains unverified on physical hardware. The [gesture API guide](BUTTON_GESTURES.md) explains how to change the bindings.
 
 ## Leave the book, adjust brightness and return
 

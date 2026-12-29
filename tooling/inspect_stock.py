@@ -171,7 +171,7 @@ def inspect(apk, fault=False, connected=False, voice=False):
                     "Unexpected review, pricing lookup or test transport")
             # Each short ASCII DEX string has a one-byte length and a NUL terminator.
             for literal in (b"https://openrouter.ai/api/v1", b"black-forest-labs/flux-3-image-klein",
-                            b"deepseek/deepseek-v4.1-flash-1214", b"meta/muse-ember-1.1",
+                            b"deepseek/deepseek-v4.1-flash-1214", b"meta/muse-ember-1.1", b"meta/muse-image-2",
                             b"elevenlabs/eleven-v4-turbo",
                             b"/audio/speech", b"sarah", b"george", b"lily"):
                 require(bytes([len(literal)]) + literal + b"\0" in dex,

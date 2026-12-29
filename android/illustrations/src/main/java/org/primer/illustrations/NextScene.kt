@@ -119,9 +119,12 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
         return plan
     }
 
+    @JvmOverloads // Retain the ten-page Java evaluation contract.
     internal fun planBatch(key: String, hero: String, previous: List<StoryPage>, pageNumber: Int,
                            openings: List<String> = emptyList(), suggestion: String? = null,
-                           log: InferenceLog? = null, retry: Boolean = false): BatchPlan {
+                           log: InferenceLog? = null, retry: Boolean = false,
+                           batchSize: Int = StoryPage.BATCH_SIZE): BatchPlan {
+        require(StoryPage.supportedBatchSize(batchSize))
         require(key.isNotBlank() && hero in heroes)
         require(pageNumber > previous.size && (pageNumber == 1) == previous.isEmpty())
         require(previous.all { character(it.scene) == hero })
@@ -130,8 +133,9 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
         val start = if (recent.isEmpty()) "Begin in the middle of an unexpected, playful event."
             else "Continue from the latest page."
         val reserved = heroes.keys.filter { it != hero }.joinToString(" and ")
+        val count = if (batchSize == StoryPage.BATCH_SIZE) "ten" else batchSize.toString()
         val guidance = "Tell an original English picture book story for a three-year-old on your lap. " +
-            "$start Give us ten consecutive pages. Make it a pleasure to say aloud. " +
+            "$start Give us $count consecutive pages. Make it a pleasure to say aloud. " +
             "Let the picture tell us something the words leave out. Give every picture spoken words " +
             "and vary the delivery as needed. Let the rhythm change. Linger or leave room for quiet surprises. " +
             "Follow what matters to these friends. Let a small wish come true, " +
@@ -141,12 +145,12 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
             "Describe one clear visible action in a single short clause. " +
             "Invent friends freely. The names $reserved belong to other books and must not appear. " +
             "No dialogue, lettering or camera directions in pictures. No tags or directions in spoken words." +
-            if (retry) " Give ten fresh, complete pages with no repeated pictures or narration." else ""
+            if (retry) " Give $count fresh, complete pages with no repeated pictures or narration." else ""
         return requestScene(key, log, guidance, StoryPage.context(hero, recent, pageNumber), suggestion,
-            StoryPage.batchFormat(hero), batch = true) { content, cost ->
+            StoryPage.batchFormat(hero, batchSize), batch = true) { content, cost ->
             log?.checking("page")
             val pages = try {
-                StoryPage.decodeBatch(content.toByteArray()).also { batch ->
+                StoryPage.decodeBatch(content.toByteArray(), batchSize).also { batch ->
                     require(batch.all { page ->
                         val names = heroName.findAll(page.scene).map { it.value }.toSet()
                         names == setOf(hero) && !page.encode().decodeToString().contains(key)

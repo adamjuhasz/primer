@@ -32,12 +32,12 @@ def state(d):
     return fields
 
 
-def expect(d, story, visible, buffered, slots, batches, last=None):
-    """Count all paid slots, including inaccessible former continuations on branches."""
+def expect(d, story, visible, buffered, sheets, batches, last=None):
+    """Count all paid sheets, including inaccessible former continuations on branches."""
     expected = dict(story=str(story), pages=str(visible), pending='false', unknownPrices='0',
-                    spendMicros=str(slots * 8000 + batches * 41), buffered=str(buffered), keyStored='true',
+                    spendMicros=str(sheets * 8000 + batches * 41), buffered=str(buffered), keyStored='true',
                     readyFrom=str(last or visible), speechUnresolved='0', speechSkipped='0')
-    deadline = time.monotonic() + 16
+    deadline = time.monotonic() + 25
     while time.monotonic() < deadline:
         actual = state(d)
         if expected.items() <= actual.items() and int(actual.get('speechEstimateMicros', 0)) > 0:
@@ -66,18 +66,35 @@ def test(d):
 
     def wheel(direction):
         d.shell('input', 'keyevent', 'KEYCODE_DPAD_' + direction)
-        time.sleep(.4)
+        time.sleep(1.1)
 
     def finish_speech():
         # A 3.2-second synthetic silent clip exercises real MediaPlayer completion.
         time.sleep(3.7)
 
+    def timing():
+        return d.shell('content', 'query', '--user', '0', '--uri', 'content://org.primer.book.setup/timing')
+
     def verify_batch():
-        # The transport marks this after validating the exact system schema,
-        # Ember route and reasoning settings and generating ten structured pages.
-        timing = d.shell('content', 'query', '--user', '0', '--uri', 'content://org.primer.book.setup/timing')
-        require(re.search(r'\bwriting-ten-pages=\d+', timing), 'Missing validated batch: ' + timing)
-        print('PASS_EMULATOR one structured ten-page opening', timing, flush=True)
+        trace = timing()
+        require(re.search(r'\bwriting-eight-pages=\d+', trace), 'Missing validated batch: ' + trace)
+        print('PASS_EMULATOR structured eight-page opening', trace, flush=True)
+
+    def verify_flip():
+        # The 980 ms paper turn settles before narration. The paid-turn swirl
+        # would hold the old page for at least 1440 ms before decoding.
+        trace = timing()
+        offsets = dict(re.findall(r'\b(\w+)=(\d+)', trace))
+        require({'cached', 'decode', 'present'} <= offsets.keys() and
+                int(offsets['decode']) < 1440000 and
+                850000 <= int(offsets['present']) - int(offsets['decode']) < 2000000,
+                'Expected a cached paper turn: ' + trace)
+
+    def pause_after_page():
+        # The visible count changes after the paper turn. Pause immediately
+        # while the 3.2 s clip is playing, without jumping back a page.
+        wheel('UP')
+        finish_speech()
 
     def restart():
         verify(d)
@@ -94,22 +111,23 @@ def test(d):
         d.run('shell', '-T', 'content', 'write', '--user', '0', '--uri',
               'content://org.primer.book.setup/maple-credential', data=b'sk-or-v1-' + b'0'*64)
     story = int(before['story'])
-    if int(before['pages']) > 1:
+    if before['keyStored'] == 'true':
+        require(int(before['pages']) > 0 and before['pending'] == 'false', 'Incomplete fixture archive')
         finish_speech()
         press(d, 3)
         story += 1
-    start = expect(d, story, 1, 9, 10, 1)
-    if before['keyStored'] == 'false' or int(before['pages']) > 1:
-        verify_batch()
-    finish_speech()
+    start = expect(d, story, 1, 15, 4, 2)
+    verify_batch()
+    pause_after_page()
+    expect(d, story, 1, 15, 4, 2)
     seed = frame()
     wheel('DOWN')
     require(frame() == seed, 'Wheel exposed a hidden draft')
     press(d, 2)
     time.sleep(1.1)
-    expect(d, story, 1, 9, 10, 1)
+    expect(d, story, 1, 15, 4, 2)
     require(frame() == seed, 'Double click advanced')
-    print('PASS_EMULATOR one opening and nine hidden pages, no wheel leak, double click cancels', flush=True)
+    print('PASS_EMULATOR four sheets, one opening, fifteen hidden pages and no wheel leak', flush=True)
 
     # A launcher gesture interrupts a provisional click. Even a completed
     # triple during the slider must never buy a new opening behind it.
@@ -120,65 +138,67 @@ def test(d):
     require(slider != seed, 'Exit slider did not appear')
     press(d, 3)
     time.sleep(.9)
-    expect(d, story, 1, 9, 10, 1)
+    expect(d, story, 1, 15, 4, 2)
     require(frame() == slider, 'Side clicks changed the launcher slider')
     tap()
     time.sleep(.2)
     require(frame() == seed, 'Dismissed slider did not restore the same picture')
     print('PASS_EMULATOR slider interrupts a click and blocks story reset', flush=True)
 
-    # Two taps in one guarded shell deliberately hit the same swirl.
+    # Two taps in one guarded shell deliberately hit the same turn.
     d.shell('input tap 224 310; input tap 224 310')
-    expect(d, story, 2, 8, 10, 1)
+    expect(d, story, 2, 14, 4, 2)
+    verify_flip()
     second = frame()
     require(second != seed, 'Repeated tap did not change the picture')
-    d.shell('input tap 224 310; input keyevent KEYCODE_DPAD_UP')
+    tap()
     press(d, 3)
+    wheel('UP')
     finish_speech()
-    expect(d, story, 2, 8, 10, 1)
+    expect(d, story, 2, 14, 4, 2)
     require(frame() == second, 'Narration failed to gate tap, wheel or reset')
-    print('PASS_EMULATOR repeated taps advance once, narration blocks tap, wheel and reset', flush=True)
+    print('PASS_EMULATOR repeated taps advance once and wheel pauses narration without jumping', flush=True)
     press(d, 1)
     wheel('UP')
     finish_speech()
-    expect(d, story, 2, 8, 10, 1)
+    expect(d, story, 2, 14, 4, 2)
     require(frame() == seed, 'Delayed click followed the wheel')
     wheel('DOWN')
     finish_speech()
     require(frame() == second, 'Wheel did not return to the published page')
     press(d, 1)
-    expect(d, story, 3, 7, 10, 1)
-    finish_speech()
-    require(frame() != second, 'Single click did not advance')
-    for visible in range(4, 7):
-        tap()
-        if visible < 5:
-            expect(d, story, visible, 10 - visible, 10, 1)
-        else:
-            expect(d, story, visible, 15 - visible, 15, 2)
+    for visible in range(3, 9):
+        expect(d, story, visible, 16 - visible, 4, 2)
+    expect(d, story, 9, 15, 6, 3)
+    expect(d, story, 10, 14, 6, 3)
+    pause_after_page()
+    verify_flip()
+    expect(d, story, 10, 14, 6, 3)
+    require(frame() != second, 'Single click did not start autoplay')
+    print('PASS_EMULATOR autoplay reaches page 10, buying the third set only at page 9', flush=True)
+    for _ in range(2):
+        wheel('UP')
         finish_speech()
-    print('PASS_EMULATOR cached single click, wheel cancellation, five more drafts at threshold', flush=True)
-    wheel('UP')
-    finish_speech()
     parent = frame()
     tap()
-    branch = expect(d, story, 7, 9, 25, 3, last=16)
-    finish_speech()
+    branch = expect(d, story, 11, 15, 10, 5, last=25)
+    pause_after_page()
+    expect(d, story, 11, 15, 10, 5, last=25)
     sparse = frame()
     require(sparse != parent, 'Branch did not change picture')
     restart()
-    reopened = expect(d, story, 7, 9, 25, 3, last=16)
     finish_speech()
+    reopened = expect(d, story, 11, 15, 10, 5, last=25)
     require(frame() == sparse and reopened['speechEstimateMicros'] == branch['speechEstimateMicros'],
             'Sparse position or speech archive changed across boot')
     tap()
-    expect(d, story, 8, 8, 25, 3, last=17)
-    finish_speech()
+    expect(d, story, 12, 14, 10, 5, last=26)
+    pause_after_page()
     require(frame() != sparse, 'Restored branch did not use its own continuation')
     wheel('UP')
     finish_speech()
     require(frame() == sparse, 'Wrong cold branch parent')
-    print('PASS_EMULATOR cold restart at sparse slot 16 and cached tap to 17', flush=True)
+    print('PASS_EMULATOR cold restart at sparse slot 25 and cached tap to 26', flush=True)
     wheel('UP')
     finish_speech()
     require(frame() == parent, 'Branch lost its parent')
@@ -186,19 +206,19 @@ def test(d):
 
     press(d, 3)
     story += 1
-    reset = expect(d, story, 1, 9, 10, 1)
+    reset = expect(d, story, 1, 15, 4, 2)
     verify_batch()
-    finish_speech()
+    pause_after_page()
     saved = frame()
     require(saved != seed and reset['narrator'] != start['narrator'], 'No new character or voice')
     restart()
-    restored = expect(d, story, 1, 9, 10, 1)
     finish_speech()
+    restored = expect(d, story, 1, 15, 4, 2)
     require(frame() == saved and restored['narrator'] == reset['narrator'] and
             restored['speechEstimateMicros'] == reset['speechEstimateMicros'], 'Cold boot lost seed or voice')
     tap()
-    expect(d, story, 2, 8, 10, 1)
-    finish_speech()
+    expect(d, story, 2, 14, 4, 2)
+    pause_after_page()
     require(frame() != saved, 'Cold cache did not advance')
     verify(d)
     print('PASS_EMULATOR structured reset, narrator, cold persistence and cached turn after restart')

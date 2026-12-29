@@ -1,5 +1,7 @@
 # Ten pages in one response
 
+This evaluation uses ten pages per response. The [reader](R1_BOOK.md#preparing-eight-pages-at-a-time) now requests eight to match two four-picture sheets. The measured times and prices below belong to the original evaluation.
+
 HOST · 29 December 2026 · Supervised reader · Synthetic characters and requests only
 
 **Use Muse Ember 1.1 for the next supervised reader test.** It wrote ten pages in 5.17 seconds and the next ten in 6.03 seconds. Its upside-down dinosaur inside a bubble was fun to say out loud, the hum returned at the end, and the script made room for quiet. Both of our changes of direction showed up in the very next picture. The two model reviewers found the paper boat and duck a little abrupt. This is a small sample and nobody tested these stories with a child.

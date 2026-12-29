@@ -86,6 +86,7 @@ internal interface ReaderLibrary {
     fun exitToLauncher(activity: BookActivity): Boolean
     fun cancelVoice(): Boolean = false
     fun cancelButtonGestures() { cancelVoice() }
+    fun interruptPlayback(activity: BookActivity) { cancelButtonGestures() }
     fun deferVoiceTap(at: Long): Boolean = false
 }
 
@@ -106,16 +107,20 @@ internal interface GrowingStory : PageSource {
     fun createSound(): GenerationSound?
     fun createNarration(): PageNarration? = null
     fun hasIllustration(page: Int): Boolean = false
+    fun hasPreview(page: Int): Boolean = false
     fun markFrame(page: Int, stage: String): Boolean
     fun neighbor(page: Int, forward: Boolean): Int?
     fun turnTarget(page: Int): Int? = neighbor(page, true)
-    fun requestNext(from: Int, idea: String?, cancelled: CompletableFuture<Unit>,
+    fun requestNext(from: Int, idea: String?, automatic: Boolean, cancelled: CompletableFuture<Unit>,
                     current: () -> Boolean, done: (Boolean) -> Unit): Boolean
 }
 
 class BookActivity : Activity() {
     private var exiting = false
-    private val narration = NarrationSession()
+    private val narration = NarrationSession { page ->
+        if (page == visiblePage && page == reader.index && activeReader()) advance(null, automatic = true)
+    }
+    private var flipForward: Boolean? = null
     private var resetSession = -1L
     private var pendingTurn: TurnSwirl? = null
     private var visiblePage = -1
@@ -140,7 +145,8 @@ class BookActivity : Activity() {
     internal fun stillWaiting() = waiting
 
     internal fun interruptReader() {
-        (application as? ReaderLibrary)?.cancelButtonGestures()
+        flipForward = null
+        (application as? ReaderLibrary)?.interruptPlayback(this)
         cancelTurn()
         turn++
         resetSession = -1L
@@ -173,6 +179,7 @@ class BookActivity : Activity() {
     internal fun acceptsSideButton() = activeReader() && !surface.sliderVisible
 
     internal fun beginStoryReset() {
+        flipForward = null
         (application as? ReaderLibrary)?.cancelButtonGestures()
         cancelTurn()
         surface.setWaiting(false)
@@ -203,7 +210,7 @@ class BookActivity : Activity() {
         book = null
         narration.stop()
         narration.bind(null)
-        if (activeSince >= 0 && activeSince == resetSession && !surface.sliderVisible) narration.visit()
+        if (activeSince >= 0 && activeSince == resetSession && !surface.sliderVisible) narration.visit(autoplay = true)
         resetSession = -1L
         inputAt = 0L
         openWhenUnlocked()
@@ -256,32 +263,32 @@ class BookActivity : Activity() {
         if (voiceToken() == token) advance(idea, transcript)
     }
 
-    private fun advance(idea: String?, transcript: String? = null) {
+    private fun advance(idea: String?, transcript: String? = null, automatic: Boolean = false) {
         if (exiting || book == null) return
         val source = book as? GrowingStory ?: return act(Event.Tap)
         val now = SystemClock.elapsedRealtime()
-        if (!activeReader() || waiting || surface.revealing || surface.sliderVisible || now < nextTapAt) return
+        if (!activeReader() || waiting || surface.revealing || surface.sliderVisible || (!automatic && now < nextTapAt)) return
         val page = reader.index
+        val flip = automatic || (idea == null && source.hasPreview(page))
         (application as? ReaderLibrary)?.cancelButtonGestures()
         val token = ++turn
-        val pending = TurnSwirl { success ->
+        val pending = TurnSwirl(automatic) { success ->
             val active = token == turn && book === source && reader.index == page &&
                 activeReader() && !surface.sliderVisible
             pendingTurn?.let { main.removeCallbacks(it) }
             pendingTurn = null
             waiting = false
             if (active && success) source.turnTarget(page)?.let { act(Event.Follow(it)) }
-            // Keep the outgoing samples through decode, then unwind into the new page.
+            // Keep the outgoing samples through decode so the cloud can settle before the tear.
             if (!active || !success || reader.index == page) surface.setWaiting(false)
             if (active && !success) surface.showPaused()
         }
-        // Even a synchronous cache hit must wait for the first visible swirl frame.
-        if (source.requestNext(page, idea, pending.cancelled, { token == turn }) { success -> main.post { pending.result(success) } }) {
-            nextTapAt = now + 2000L
+        if (source.requestNext(page, idea, automatic, pending.cancelled, { token == turn }) { success -> main.post { pending.result(success) } }) {
+            if (!automatic) nextTapAt = now + 2000L
             pendingTurn = pending
             waiting = true
             narration.stop()
-            surface.setWaiting(true, transcript)
+            if (flip) pending.run() else surface.setWaiting(true, transcript)
         } else pending.cancel()
     }
 
@@ -353,7 +360,7 @@ class BookActivity : Activity() {
         // Only initial provisioning replaces a placeholder in place. A racing
         // cold open may have already decoded and presented the real page.
         if (reader.index in cache) return
-        if (narrate && activeSince >= 0 && !surface.sliderVisible) narration.visit() else narration.stop()
+        if (narrate && activeSince >= 0 && !surface.sliderVisible) narration.visit(autoplay = true) else narration.stop()
         cancelDecode()
         cache.clear()
         book?.let { reader = reader.copy(count = it.pageCount) }
@@ -458,6 +465,10 @@ class BookActivity : Activity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        if (surface.revealing) {
+            surface.finishReveal()
+            pageSettled()
+        }
         reader = reader.reduce(Event.MemoryTrim)
         cancelDecode()
         cache.keys.retainAll(setOf(reader.index))
@@ -480,10 +491,24 @@ class BookActivity : Activity() {
 
     internal fun act(event: Event) = section("Primer.input") {
         if (!canRead || book == null) return@section
+        if (pendingTurn?.automatic == true && (event == Event.WheelNext || event == Event.WheelPrevious)) {
+            // Narration has ended but the next sheet is late. A detent still
+            // means pause, even if a result is already queued on the UI thread.
+            cancelTurn()
+            turn++
+            surface.showPaused()
+            return@section
+        }
         if (pendingTurn != null && event == Event.WheelNext) return@section
         surface.finishOpening()
         val source = book as? GrowingStory
         val navigation = if (source != null && (event == Event.WheelNext || event == Event.WheelPrevious)) {
+            // Stop at the end of this narration and leave the page available
+            // for a spoken idea. The wheel never skips the current sentence.
+            if (narration.pauseAfterPage()) {
+                surface.showPaused()
+                return@section
+            }
             if (waitForNarration()) return@section
             val target = source.neighbor(reader.index, event == Event.WheelNext) ?: return@section
             Event.Follow(target)
@@ -500,7 +525,10 @@ class BookActivity : Activity() {
             cancelTurn()
             if (event == Event.WheelNext || event == Event.WheelPrevious) surface.setWaiting(false)
             visiblePage = -1
-            if (source != null && !waiting && hasWindowFocus() && !surface.sliderVisible) narration.visit() else narration.stop()
+            flipForward = if (source != null && !waiting) event != Event.WheelPrevious else null
+            if (source != null && !waiting && hasWindowFocus() && !surface.sliderVisible) {
+                narration.visit(autoplay = event is Event.Follow)
+            } else narration.stop()
             turn++
             inputAt = SystemClock.elapsedRealtimeNanos()
             Edition.trace("accepted ns=$inputAt page=${reader.index}")
@@ -560,6 +588,10 @@ class BookActivity : Activity() {
 
     private fun present(index: Int, image: Bitmap, placeholder: Boolean = false) {
         reader = reader.reduce(Event.DecodeSucceeded(index))
+        val direction = flipForward
+        flipForward = null
+        if (direction != null && !placeholder && surface.showFlip(image, direction)) return
+        if (surface.revealing) return
         surface.show(image, Mode.PAGE, animateArrival = !placeholder && book is GrowingStory && !waiting)
         if (!surface.revealing) pageSettled()
     }

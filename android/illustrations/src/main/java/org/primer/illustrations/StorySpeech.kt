@@ -20,7 +20,7 @@ internal class StorySpeech(
 ) {
     companion object {
         private val voices = listOf("sarah", "george", "lily")
-        private val network = ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS, ArrayBlockingQueue(MapleBook.BUFFER)).apply {
+        private val network = ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS, ArrayBlockingQueue(MapleBook.MAX_WINDOW)).apply {
             allowCoreThreadTimeOut(true)
         }
         // While scrubbing, the last requested page is the only one still visible.

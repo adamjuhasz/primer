@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Shader
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -54,6 +55,35 @@ fun normalize(bytes: ByteArray, progress: (String) -> Unit = {}): ByteArray {
         }
     } finally {
         bitmap.recycle()
+    }
+}
+
+internal fun splitSheet(bytes: ByteArray, layout: SheetLayout): List<ByteArray> {
+    require(bytes.size in 1..MAX_IMAGE)
+    val source = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
+    val sheet = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+        require(!info.isAnimated && info.mimeType in setOf("image/jpeg", "image/png", "image/webp", "image/avif"))
+        layout.checkDimensions(info.size.width, info.size.height)
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+    try {
+        val page = Bitmap.createBitmap(480, 640, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(page)
+            val target = Rect(0, 0, page.width, page.height)
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+            return List(layout.cells) { index ->
+                val crop = layout.crop(index, sheet.width, sheet.height)
+                val rect = Rect(crop.left, crop.top, crop.right, crop.bottom)
+                canvas.drawColor(Color.WHITE)
+                canvas.drawBitmap(sheet, rect, target, paint)
+                page.jpeg().also(::validate)
+            }
+        } finally {
+            page.recycle()
+        }
+    } finally {
+        sheet.recycle()
     }
 }
 

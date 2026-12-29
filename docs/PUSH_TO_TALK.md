@@ -13,13 +13,13 @@ A short double-click stays quiet. Three short clicks start another story. A sing
 
 ## In the newer voice reader
 
-The reader waits for narration to finish before accepting a new voice gesture or page change. An early tap can sound a quiet cue. Try again once the voice stops.
+During autoplay, turn the wheel once to pause after this page. The reader waits for narration to finish before accepting a new voice gesture or page change. An early tap can sound a quiet cue. Try again once the voice stops.
 
 **Release to submit. No tap is required.** Once the reader receives the second press, a tap during that hold cancels the idea without buying a page. This includes the brief wait for **Listening**. Repeated taps during the canceled hold do nothing until release or the last confirmed hold expires. A tap just after release or during **Thinking** waits for the result. Repeated taps count once. The app allows up to 350 ms for a release message already in transit and checks the physical event times.
 
 - A usable idea wins and requests one new branch from the current picture. A rejected online writing result stops that turn.
 - If recognition finishes without a usable idea or times out, a waiting tap can request one ordinary continuation while the same page is still eligible. With no tap, expect **Try again**.
-- A fresh branch can buy its first page and up to nine more, with as many as three drawings underway at once. When a turn leaves five or fewer prepared pages the reader can refill to ten. [Story storage and charges](R1_BOOK.md) explains which work can continue after you leave.
+- A fresh branch can order eight pages on two sheets of four. The reader prepares one more set ahead. Autoplay can trigger repeated paid refills without another tap. [Story storage and charges](R1_BOOK.md) explains which work can continue after you leave.
 
 ## Optional stage 5 button relay
 

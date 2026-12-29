@@ -13,18 +13,20 @@ class BatchHarnessTests(unittest.TestCase):
                         speechUnresolved='0', speechSkipped='0', speechEstimateMicros='800',
                         keyStored='true', narrator=('sarah', 'george')[story])
 
-        opening = archive(0, 1, 9, 80041)
-        second = archive(0, 2, 8, 80041)
-        branch = archive(0, 7, 9, 200123, 16)
-        reset = archive(1, 1, 9, 80041)
+        opening = archive(0, 1, 15, 32082)
+        second = archive(0, 2, 14, 32082)
+        tenth = archive(0, 10, 14, 48123)
+        branch = archive(0, 11, 15, 80205, 25)
+        reset = archive(1, 1, 15, 32082)
         states = [dict(story='0', pages='0', pending='false', spendMicros='0', keyStored='false'),
-                  opening, opening, opening, second, second, second, archive(0, 3, 7, 80041),
-                  archive(0, 4, 6, 80041), archive(0, 5, 10, 120082), archive(0, 6, 9, 120082),
-                  branch, branch, archive(0, 8, 8, 200123, 17), reset, reset, archive(1, 2, 8, 80041)]
+                  opening, opening, opening, opening, second, second, second,
+                  *[archive(0, n, 16 - n, 32082) for n in range(3, 9)],
+                  archive(0, 9, 15, 48123), tenth, tenth, branch, branch, branch,
+                  archive(0, 12, 14, 80205, 26), reset, reset, archive(1, 2, 14, 32082)]
         d = MagicMock(serial='emulator-5620')
         d.run.side_effect = [None, 1, 1, 1, "slider", "slider", 1,
-                             2, 2, 1, 2, 3, 5, 6, 6, 7, 6, 5, 8, 8, 9]
-        d.shell.return_value = 'page=1 unit=us writing-ten-pages=10'
+                             2, 2, 1, 2, 10, 8, 25, 25, 26, 25, 8, 30, 30, 31]
+        d.shell.return_value = 'page=1 unit=us writing-eight-pages=10 cached=200 decode=35000 present=1020000'
         apk = MagicMock()
         apk.return_value.__enter__.return_value.read.return_value = b'offline fixture received'
         state = MagicMock(side_effect=states)
@@ -36,10 +38,10 @@ class BatchHarnessTests(unittest.TestCase):
         self.assertEqual(d.boot.call_count, 2)
 
     def test_old_per_page_receipts_fail_the_new_opening(self):
-        state = dict(story='0', pages='1', buffered='9', pending='false', spendMicros='80410',
+        state = dict(story='0', pages='1', buffered='15', pending='false', spendMicros='80410',
                      unknownPrices='0', readyFrom='1', speechUnresolved='0', speechSkipped='0',
                      speechEstimateMicros='800', keyStored='true', narrator='sarah')
         with patch.object(reader, 'state', return_value=state), patch.object(reader.time, 'sleep'), \
-                patch.object(reader.time, 'monotonic', side_effect=[0, 1, 20]):
-            with self.assertRaisesRegex(RuntimeError, '80041'):
-                reader.expect(None, 0, 1, 9, 10, 1)
+                patch.object(reader.time, 'monotonic', side_effect=[0, 1, 26]):
+            with self.assertRaisesRegex(RuntimeError, '32082'):
+                reader.expect(None, 0, 1, 15, 4, 2)

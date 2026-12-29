@@ -109,17 +109,21 @@ internal class StoryPage private constructor(private val data: JsonObject) {
             })
         }
 
-        fun batchFormat(hero: String) = JsonObject().apply {
+        fun supportedBatchSize(size: Int) = size == BATCH_SIZE || size == 8 || size == 12 || size == 16
+
+        fun batchFormat(hero: String, batchSize: Int = BATCH_SIZE) = JsonObject().apply {
+            require(supportedBatchSize(batchSize))
             addProperty("type", "json_schema")
             add("json_schema", JsonObject().apply {
                 addProperty("name", "pages")
                 addProperty("strict", true)
                 add("schema", fields("pages" to JsonObject().apply {
                     addProperty("type", "array")
-                    addProperty("description", "Ten new picture-book pages in reading order, starting at the requested page. " +
+                    val count = if (batchSize == BATCH_SIZE) "Ten" else batchSize.toString()
+                    addProperty("description", "$count new picture-book pages in reading order, starting at the requested page. " +
                         "Each page shows a distinct moment. Do not include prior pages or an ending slide.")
-                    addProperty("minItems", BATCH_SIZE)
-                    addProperty("maxItems", BATCH_SIZE)
+                    addProperty("minItems", batchSize)
+                    addProperty("maxItems", batchSize)
                     add("items", fields(
                         "illustration" to string("A single drawable moment. Name $hero and describe the action and setting in a short English clause. " +
                             "Use words and commas only. No captions or camera instructions.", 240),
@@ -142,12 +146,13 @@ internal class StoryPage private constructor(private val data: JsonObject) {
             })
         }
 
-        fun decodeBatch(bytes: ByteArray): List<StoryPage> {
+        fun decodeBatch(bytes: ByteArray, expectedSize: Int? = null): List<StoryPage> {
             require(bytes.size in 1..64 * 1024)
             val batch = bytes.json()
             require(batch.keySet() == setOf("pages"))
             val pages = batch["pages"].asJsonArray
-            require(pages.size() == BATCH_SIZE)
+            require(supportedBatchSize(pages.size()))
+            require(expectedSize == null || pages.size() == expectedSize)
             return pages.map { decode(it.toString().toByteArray(), single = false, batch = true) }
         }
 

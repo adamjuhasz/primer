@@ -19,10 +19,11 @@ import javax.net.ssl.HttpsURLConnection
 private const val MODEL = "black-forest-labs/flux-3-image-klein"
 private const val ROUTE = "black-forest-labs"
 private const val RESOLUTION = "768"
+internal const val SHEET_MODEL = "meta/muse-image-2"
 // Three simultaneous downloads share the old single-response allowance.
 // Leave room in each JSON envelope for Base64 padding and provider metadata.
 private const val MAX_BODY = 4 * 1024 * 1024
-private const val MAX_IMAGE = (MAX_BODY - 16 * 1024) / 4 * 3
+internal const val MAX_IMAGE = (MAX_BODY - 16 * 1024) / 4 * 3
 private val deadlines = Executors.newSingleThreadScheduledExecutor()
 
 internal fun bounded(input: InputStream, limit: Int): ByteArray {
@@ -143,9 +144,45 @@ class Router(private val transport: (String, ByteArray?, String?) -> ByteArray =
         return submit(key, prompt, null, normalize)
     }
 
-    private fun submit(key: String, prompt: String, reference: ByteArray?, normalize: (ByteArray) -> ByteArray, log: InferenceLog? = null): Receipt {
+    internal fun drawSheet(
+        key: String, scenes: List<String>, layout: SheetLayout, reference: ByteArray?, log: InferenceLog? = null
+    ): Receipt {
+        require(scenes.size == layout.cells && scenes.all(NextScene::isGenerated))
+        val hero = character(scenes.first())
+        require(scenes.all { character(it) == hero })
+        val prompt = buildString {
+            if (layout.cells == 4) {
+                append("Four separate full-bleed picture book pages in one precise two by two grid. ")
+                append("Four equal portrait panels, straight cuts exactly halfway across and halfway down. ")
+            } else {
+                append("Create ${layout.cells} separate full-bleed picture book pages in one precise grid. ")
+                append("Use ${layout.columns} columns and ${layout.rows} rows of equal portrait panels. ")
+            }
+            append("No gutters, borders, lettering or labels. Keep all objects inside their own panel. ")
+            if (reference == null) {
+                append("Original tactile cut-paper picture book. $hero is ${heroes.getValue(hero)}. ")
+                append("Use soft luminous colors and delicate paper texture throughout. ")
+            } else {
+                append("Use the reference for $hero's character design and cut-paper texture only. ")
+            }
+            append("Rebuild the entire background, pose and camera angle for each event. ")
+            append("Show one large readable action, a clear silhouette and a simple setting in each panel.")
+            val positions = listOf("Top left", "Top right", "Bottom left", "Bottom right")
+            for ((index, scene) in scenes.withIndex()) {
+                val position = if (layout.cells == 4) positions[index]
+                    else "Row ${index / layout.columns + 1}, column ${index % layout.columns + 1}"
+                append(" $position: ${scene.trimEnd('.')}.")
+            }
+        }
+        return submit(key, prompt, reference, { it }, log, layout)
+    }
+
+    private fun submit(
+        key: String, prompt: String, reference: ByteArray?, normalize: (ByteArray) -> ByteArray,
+        log: InferenceLog? = null, layout: SheetLayout? = null
+    ): Receipt {
         val body = JsonObject().apply {
-            addProperty("model", MODEL)
+            addProperty("model", if (layout == null) MODEL else SHEET_MODEL)
             addProperty("prompt", prompt)
             if (reference != null) {
                 validate(reference)
@@ -157,12 +194,12 @@ class Router(private val transport: (String, ByteArray?, String?) -> ByteArray =
                 add("input_references", JsonArray().apply { add(part) })
             }
             addProperty("n", 1)
-            addProperty("aspect_ratio", "3:4")
-            addProperty("resolution", RESOLUTION)
+            addProperty("aspect_ratio", layout?.aspectRatio ?: "3:4")
+            addProperty("resolution", if (layout == null) RESOLUTION else "2K")
             addProperty("output_format", "jpeg")
             addProperty("response_format", "b64_json")
             add("provider", JsonObject().apply {
-                add("only", JsonArray().apply { add(ROUTE) })
+                add("only", JsonArray().apply { add(if (layout == null) ROUTE else "meta") })
                 addProperty("allow_fallbacks", false)
                 addProperty("data_collection", "deny")
             })

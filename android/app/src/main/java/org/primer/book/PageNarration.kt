@@ -2,16 +2,19 @@ package org.primer.book
 
 internal interface PageNarration {
     val busy: Boolean
-    fun play(page: Int)
+    /** Only a natural playback completion can trigger the next page. */
+    fun play(page: Int, completed: () -> Unit)
     fun stop()
     fun release()
 }
 
 /** Main-thread state. Only a new visit can arm speech. Resume and redraw cannot. */
-internal class NarrationSession {
+internal class NarrationSession(private val next: (Int) -> Unit = {}) {
     private var player: PageNarration? = null
     private var pending = false
     private var presented: Int? = null
+    private var visitId = 0L
+    private var autoplay = false
 
     private var nextCue = 0L
     val busy get() = player != null && (pending || player?.busy == true)
@@ -27,13 +30,21 @@ internal class NarrationSession {
     }
 
     fun bind(next: PageNarration?) {
+        visitId++
         player?.release()
         player = next
     }
 
-    fun visit() {
+    fun visit(autoplay: Boolean = false) {
         stop()
+        this.autoplay = autoplay
         pending = true
+    }
+
+    fun pauseAfterPage(): Boolean {
+        if (!autoplay || !busy) return false
+        autoplay = false
+        return true
     }
 
     fun present(page: Int) {
@@ -44,10 +55,18 @@ internal class NarrationSession {
         if (presented != page) return
         pending = false
         presented = null
-        player?.play(page)
+        val ticket = visitId
+        player?.play(page) {
+            if (autoplay && visitId == ticket) {
+                autoplay = false
+                next(page)
+            }
+        }
     }
 
     fun stop() {
+        visitId++
+        autoplay = false
         pending = false
         presented = null
         player?.stop()

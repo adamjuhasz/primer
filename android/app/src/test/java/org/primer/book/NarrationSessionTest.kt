@@ -8,9 +8,65 @@ class NarrationSessionTest {
         val played = mutableListOf<Int>()
         var releases = 0
         override var busy = false
-        override fun play(page: Int) { played.add(page); busy = true }
+        var finish = {}
+        override fun play(page: Int, completed: () -> Unit) {
+            played.add(page)
+            busy = true
+            val visit = played.size
+            finish = {
+                if (visit == played.size) busy = false
+                completed()
+            }
+        }
         override fun stop() { busy = false }
         override fun release() { releases++ }
+    }
+
+    @Test fun naturalCompletionAdvancesOnceOnlyAfterTheSettledFrame() {
+        val pages = mutableListOf<Int>()
+        val session = NarrationSession { pages += it }
+        val player = Fake()
+        session.bind(player)
+        for (index in 0 until 32) {
+            session.visit(autoplay = true)
+            session.drawn(index)
+            assertEquals(index, player.played.size)
+            session.present(index)
+            session.drawn(index)
+            session.drawn(index)
+            assertEquals(index, pages.size)
+            assertEquals(index + 1, player.played.size)
+            player.finish()
+            player.finish()
+        }
+        assertEquals((0 until 32).toList(), pages)
+    }
+
+    @Test fun staleCompletionFocusLossWheelPauseAndUnarmedVisitsStayOnPage() {
+        val player = Fake()
+        val session = NarrationSession { error("interrupted visit advanced") }
+        session.bind(player)
+        fun visit(auto: Boolean = true) {
+            session.visit(auto)
+            session.present(7)
+            session.drawn(7)
+        }
+        visit()
+        val previous = player.finish
+        visit()
+        previous()
+        assertEquals(true, session.pauseAfterPage())
+        assertEquals(false, session.pauseAfterPage())
+        player.finish()
+        visit()
+        session.stop()
+        player.finish()
+        visit()
+        session.bind(null)
+        player.finish()
+        session.bind(player)
+        visit(false)
+        player.finish()
     }
 
     @Test fun earlyTapsGiveOneQuietCueAndCompletionAcceptsTheNextTapImmediately() {

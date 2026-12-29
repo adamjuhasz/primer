@@ -26,18 +26,19 @@ internal class StoryNarrator(
         main.postDelayed(timeout, millis)
     }
 
-    override fun play(page: Int) {
+    override fun play(page: Int, completed: () -> Unit) {
         if (released) return
         stop()
         busy = true
-        arm(6000L)
+        // A very short first narration can catch up with speech queued for the next panel.
+        arm(18_000L)
         val ticket = visit
         try {
             load(page) { file ->
                 main.post {
                     if (visit != ticket) return@post
                     visit++ // consume even an empty result
-                    if (file != null) prepare(file) else stop()
+                    if (file != null) prepare(file, completed) else stop()
                 }
             }
         } catch (_: Exception) {
@@ -45,7 +46,7 @@ internal class StoryNarrator(
         }
     }
 
-    private fun prepare(file: File) {
+    private fun prepare(file: File, completed: () -> Unit) {
         try {
             arm(3000L)
             val audio = MediaPlayer()
@@ -54,7 +55,12 @@ internal class StoryNarrator(
                 .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                 .build())
-            audio.setOnCompletionListener { if (player === it) stop() }
+            audio.setOnCompletionListener {
+                if (player === it) {
+                    stop()
+                    completed()
+                }
+            }
             audio.setOnErrorListener { failed, _, _ ->
                 if (player === failed) stop()
                 true

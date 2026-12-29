@@ -1,7 +1,7 @@
 package org.primer.book
 
 /** One main-thread turn. The result and the first animation frame can arrive in either order. */
-internal class TurnSwirl(private val finish: (Boolean) -> Unit) : Runnable {
+internal class TurnSwirl(val automatic: Boolean = false, private val finish: (Boolean) -> Unit) : Runnable {
     companion object {
         const val RETURN_MS = 560L
         const val MIN_MS = 2_000L
