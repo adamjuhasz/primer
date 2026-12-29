@@ -428,3 +428,8 @@ The stage 5 DEX audit initially blocked a changed focus hook. The only differenc
 ## 2026-12-29 UTC · Public repository boundary
 
 - Publish the source, history, synthetic fixture signer and app assets. Keep SDKs, local profiles, private credentials, raw audition files, firmware, build caches and physical backups outside Git. Retain upstream attribution without selecting a new license for the owner's work. Document the host image and audio test prerequisites for a fresh checkout.
+
+## 2026-12-29 UTC · Incremental builder cache
+
+- Keep a private, self-contained services workspace in SFO3 Spaces Standard. Preserve the cold Mac snapshot as a separate fallback. Wait until all compilers have finished and compare the compressed tar stream with the source. Transfer the large objects directly between the builder and Spaces. Keep account credentials on the Mac, pass per-object signed requests over SSH and revoke temporary grants. Send the manifest last and verify every object by reading it back against a separate digest.
+- The [warm verifier](../haretic/increments/services/CACHE.md) starts at the completed stage 5 state. It checks existing source and compiled results before further changes and has no compile mode. The original cold build and fresh stage 4 preconditions remain in place.

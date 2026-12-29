@@ -1,5 +1,7 @@
 # Isolated services comparison
 
+For a completed stage 5 workspace, use the [private cache restore and verification procedure](CACHE.md). The steps below start from the earlier cold archive.
+
 HOST only. Use a new disposable, verified Dec 27 cold restore in /work on the
 original x86-64 Linux builder configuration. Keep nsjail enabled. Do not
 apply the connected delta. The first build restores frameworks/base to

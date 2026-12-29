@@ -127,6 +127,8 @@ The original and connected ZIPs contain the same 80 top-level APK/APEX paths. Pr
 
 ## Restore the connected checkpoint
 
+For new incremental Android services work, see the [stage 5 Spaces checkpoint](../haretic/increments/services/CACHE.md). The two Mac layers below recover the older connected build.
+
 The Mac holds two private sets of parts outside Git. The folder names below are relative to the repository. Both RESTORE.txt files assume a fresh, isolated Linux workspace and a non-root build user. The local signing key is separate. Do not upload the repository, account credentials, device backup or signing directory.
 
 | Layer | Parts | Compressed bytes | SHA-256 of SHA256SUMS |

@@ -267,6 +267,30 @@ class WatchdogBuildTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             raw.run(self.android, self.result, True)
 
+    def test_warm_restore_matches_sources_reports_live_outputs_and_ninja_history(self):
+        self.prepare_raw()
+        with patch("builtins.print"):
+            raw.run(self.android, self.result, True)
+        self.compile.reset_mock()
+        report = self.result / "raw.json"
+        pin = s.sha(report.read_bytes())
+        log = self.android / "out/.ninja_log"
+        log.write_text("# ninja log v5\n")
+        raw.verify_warm(self.android, self.result, pin)
+        with self.assertRaisesRegex(ValueError, "digest"):
+            raw.verify_warm(self.android, self.result, "0" * 64)
+        for path in (log, report, self.comparison, self.result / "voice.json",
+                     self.result / "raw/services.jar.prof", self.live / "oat/arm64/services.vdex",
+                     self.root / s.POLICY, self.root / s.ATM):
+            with self.subTest(path=path):
+                previous = path.read_bytes()
+                path.write_bytes(b"" if path == log else b"{}")
+                with self.assertRaises(ValueError):
+                    raw.verify_warm(self.android, self.result, pin)
+                path.write_bytes(previous)
+        raw.verify_warm(self.android, self.result, pin)
+        self.compile.assert_not_called()
+
     def test_raw_requires_verified_predecessor(self):
         self.prepare_raw()
         for path in (self.comparison, self.result / "watchdog.json", self.result / "voice.json",

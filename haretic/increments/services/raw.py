@@ -1,6 +1,7 @@
 """Optional fifth HOST services comparison after voice.py. No image assembly."""
 import argparse
 import json
+import os
 from pathlib import Path
 
 if __package__:
@@ -18,15 +19,12 @@ VOICE = ("192f315d5d3a2de8a8f42fff9726f53229bdb8ed5905b41b5a291c0d707fb3dd",
 BUTTON_POLICY = "b091071f3e9fe9a83b14eaed134be0cdc632dde90bfa81b59e8f598c122a91ea"
 
 
-def preflight(android, result):
+def check_history(android, result, state):
     root = android / "frameworks/base"
     s.check_dependency(android / "packages/apps/FaceUnlock")
-    s.verify(root, "voice")
+    s.verify(root, state)
     s.require(s.feature_input(android) == s.UPSTREAM_FEATURES, "Refusing stripped hardware features")
     s.require(result.resolve() == result and result.is_dir(), "Missing services results")
-    for name in ("raw", "raw.json"):
-        path = result / name
-        s.require(not path.exists() and not path.is_symlink(), f"Existing {path}")
 
     stages = {}
     policies = {"baseline": s.sha(s.git(root, "show", "HEAD:" + s.POLICY)),
@@ -47,12 +45,35 @@ def preflight(android, result):
         path = result / name
         s.require(path.is_file() and not path.is_symlink() and json.loads(path.read_text()) == expected,
                   f"Invalid {name}")
-    live = android / "out/target/product/r1/system/framework"
-    previous = stages["voice"][1]
-    s.require(s.inspect_outputs(live, "voice", s.VOICE_POLICY) == previous, "Live voice outputs differ")
     for patch, digest in ((voice.PATCH, voice.PATCH_HASH), (PATCH, PATCH_HASH)):
         s.require(patch.resolve() == patch and s.sha(patch.read_bytes()) == digest, f"Unexpected {patch.name}")
-    s.git(root, "apply", "--check", "--whitespace=error", PATCH)
+    return stages["voice"][1]
+
+
+def verify_warm(android, result, report_sha256):
+    """Verify a completed restore without modifying the checkout or running Soong."""
+    previous = check_history(android, result, "raw")
+    path = result / "raw.json"
+    s.require(path.is_file() and not path.is_symlink(), "Missing raw report")
+    report = path.read_bytes()
+    s.require(s.sha(report) == report_sha256, "Unexpected raw report digest")
+    current = s.inspect_outputs(result / "raw", "raw", s.RAW_POLICY)
+    expected = voice.comparison(("voice", previous), ("raw", current), {PATCH.name: PATCH_HASH})
+    s.require(json.loads(report) == expected, "Invalid raw report")
+    live = android / "out/target/product/r1/system/framework"
+    s.require(s.inspect_outputs(live, "raw", s.RAW_POLICY) == current, "Live raw outputs differ")
+    log = android / "out/.ninja_log"
+    s.require(log.resolve() == log and log.is_file() and log.stat().st_size, "Missing Ninja history")
+
+
+def preflight(android, result):
+    previous = check_history(android, result, "voice")
+    for name in ("raw", "raw.json"):
+        path = result / name
+        s.require(not path.exists() and not path.is_symlink(), f"Existing {path}")
+    live = android / "out/target/product/r1/system/framework"
+    s.require(s.inspect_outputs(live, "voice", s.VOICE_POLICY) == previous, "Live voice outputs differ")
+    s.git(android / "frameworks/base", "apply", "--check", "--whitespace=error", PATCH)
     return previous
 
 
@@ -73,11 +94,20 @@ def run(android, result, build):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build", action="store_true", help="modify disposable restore and compile")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--build", action="store_true", help="modify disposable restore and compile")
+    modes.add_argument("--verify-warm", metavar="RAW_REPORT_SHA256",
+                       help="only verify an already built stage 5 workspace against a trusted report")
     args = parser.parse_args()
     android = Path("/work/android")
     s.check_builder(android)
-    run(android, Path("/work/services-results"), args.build)
+    result = Path("/work/services-results")
+    if args.verify_warm is not None:
+        os.environ["GIT_OPTIONAL_LOCKS"] = "0"
+        verify_warm(android, result, args.verify_warm)
+        print("Warm stage 5 services verification passed")
+        return
+    run(android, result, args.build)
 
 
 if __name__ == "__main__":
