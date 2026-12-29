@@ -470,7 +470,7 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
         while (!cancelled.isDone && current()) {
             val change = synchronized(this) {
                 if (cancelled.isDone) return null
-                offerCached(parent)?.let { return it }
+                offerCached(parent) { current() && !cancelled.isDone }?.let { return it }
                 // An uncertain charge must never turn the SAME tap into another POST.
                 check(waitingFor?.failed?.get() != true)
                 val job = filling ?: return null
@@ -483,12 +483,15 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
         return null
     }
 
-    @Synchronized private fun offerCached(parent: Int): Int? {
+    @Synchronized private fun offerCached(parent: Int, current: () -> Boolean): Int? {
         val path = tail(index)
         if (path.size < 2 || path.first() != parent || !isVisible(parent)) return null
         val next = path[1]
         readPage(next)
-        index = Index(pages, next)
+        val offered = Index(pages, next)
+        // Disk verification may outlive the visit. Leave the draft hidden for the next tap.
+        if (!current()) return null
+        index = offered
         return next
     }
 
@@ -644,7 +647,8 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
             early.calls.cancel()
             lead = null
         }
-        if (suggestion == null) offerCached(parent)?.let { progress("cached"); return it }
+        if (suggestion == null) offerCached(parent, ready)?.let { progress("cached"); return it }
+        check(ready())
         val unfinished = draftParent(count)
         if (unfinished != null && (suggestion != null || unfinished != parent ||
                 !Files.notExists(file(count, "directed").toPath()))) {

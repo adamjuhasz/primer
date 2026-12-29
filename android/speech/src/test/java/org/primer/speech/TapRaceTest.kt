@@ -5,6 +5,52 @@ import org.junit.Test
 import org.primer.speech.DoubleHold.Effect
 
 class TapRaceTest {
+    @Test fun cancellationKeepsLaterTapsInsideTheSamePressOutOfTheStory() {
+        for (raw in listOf(false, true)) {
+            val press = SecondPress()
+            press.edge("click", 50, 100, raw)
+            assertFalse(press.contains(160))
+            press.edge("down", 200, 200, raw)
+            press.edge("start", 200, 650, raw)
+            val turn = recording(raw)
+            assertTrue(turn.deferTap(800))
+            turn.discard() // no UP by tapDeadline
+            assertTrue(press.contains(1200))
+            if (raw) press.edge("held", 200, 1650, true)
+            assertTrue(press.contains(2900))
+            press.edge("finish", 200, 3100, raw)
+            assertTrue(press.contains(3099))
+            assertFalse(press.contains(3100))
+            assertFalse(press.contains(3101))
+        }
+    }
+
+    @Test fun shortDoubleOrLostReleaseCannotBlockFutureTapsIndefinitely() {
+        for (raw in listOf(false, true)) {
+            val press = SecondPress()
+            press.edge("down", 200, 200, raw)
+            press.edge("click", 200, 310, raw)
+            assertFalse(press.contains(320))
+            press.edge("down", 1200, 1200, raw)
+            assertTrue(press.contains(1400))
+            assertFalse(press.contains(if (raw) 3700 else 9200))
+            press.reset()
+            assertFalse(press.contains(1400))
+        }
+    }
+
+    @Test fun tapBeforeFirstHeldMessageCannotStartRecordingOrOrderAPage() {
+        for (raw in listOf(false, true)) for (at in listOf(250L, 670L)) {
+            val turn = DoubleHold(100, 1, 42, raw)
+            assertFalse(turn.deferTap(150))
+            assertEquals(Effect.WAIT, turn.edge("down", 100, 200, 200, 210))
+            assertTrue(turn.deferTap(at))
+            assertFalse(turn.started)
+            assertEquals(Effect.DISCARD, turn.edge("start", 100, 200, 650, 750))
+            assertNull(turn.accept("more bears", 900))
+        }
+    }
+
     private fun recording(raw: Boolean) = DoubleHold(100, 1, 42, raw).apply {
         assertFalse(deferTap(175))
         assertEquals(Effect.WAIT, edge("down", 100, 200, 200, 210))

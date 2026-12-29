@@ -378,3 +378,7 @@ The owner removed the USD 10 allowance. Remove cumulative and per-call threshold
 ## 2026-12-29 UTC · References between four-page sheets
 
 Keep the active reader on single pictures. If introducing a four-page refill, carry forward the native bottom-right crop plus a short written description of any essential prop. Start each seed with text only. Use immediate single pictures after an interruption. In [matched and chained continuations](SHEET_TRIAL.md) the crop cut reference bytes by 75.3% and reduced a distraction for Klein. No uniform timing benefit emerged. In the [blind test](PANEL_MEMORY.md) whole sheets carried the correct object category 12/12 times, crops 11/12. One tiny detail accounted for the gap. The original uncertainty about finding the last panel does not justify ruling out whole sheets. Choosing crops mainly reduces data and stale props. Muse gave strong value, FLUX 3.1 clear action and Klein weak four-panel movement. The art and timing samples are too small to switch providers automatically.
+
+## 2026-12-29 UTC · Taps and interrupted turns
+
+Keep the interval of the second button press separate from the microphone session. A tap can end the recording before the button is released. A second tap during that same hold must not spend on a new page. A short second press also ends on a click event, so forward that event to the interval tracker. Physical release bounds the interval even if recognition or feedback lasts longer. Recheck the visit and cancellation after disk verification before offering a cached page.

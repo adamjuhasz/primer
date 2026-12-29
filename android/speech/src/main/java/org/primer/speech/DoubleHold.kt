@@ -25,6 +25,13 @@ class DoubleHold(
     // Touch dispatch can overtake the registered receiver carrying physical UP.
     // Only an UP which already happened at the first tap can use this grace.
     fun deferTap(at: Long, now: Long = at): Boolean {
+        // The second DOWN cancelled the pending single. A touch during the
+        // hold threshold (or while the first HELD is in transit) cancels
+        // speech as well. Never reinterpret this overlap as a page request.
+        if (state == Effect.WAIT && down >= 0L) {
+            discard()
+            return true
+        }
         if (!started) return false
         // A delayed touch that predates a delivered release must still cancel.
         // Consume it here so cancellation cannot become an ordinary paid tap.
@@ -87,4 +94,33 @@ class DoubleHold(
         state = Effect.DISCARD
         return state
     }
+}
+
+/** A canceled microphone session can end before the second physical press does.
+ * Keep the button interval independent of capture and transient feedback. */
+class SecondPress {
+    private var origin = -1L
+    private var endExclusive = -1L
+
+    fun reset() {
+        origin = -1L
+        endExclusive = -1L
+    }
+
+    // Called only for authenticated gesture events, after raw classification.
+    fun edge(phase: String, down: Long, at: Long, raw: Boolean) {
+        when (phase) {
+            "down" -> {
+                origin = down
+                endExclusive = down + if (raw) DoubleHold.LEASE_MS else 8000L
+            }
+            "start", "held" -> if (raw && down == origin && at in down until endExclusive) {
+                endExclusive = at + DoubleHold.LEASE_MS
+            }
+            "click", "finish" -> if (down == origin) endExclusive = minOf(endExclusive, at)
+            else -> reset()
+        }
+    }
+
+    fun contains(tap: Long) = origin >= 0 && tap in origin until endExclusive
 }

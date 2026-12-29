@@ -78,11 +78,10 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
             resetButtons()
             return
         }
-        if (phase != "click") {
-            if (phase != "down") clicks = SideClicks()
-            voiceEdge(activity, phase, first, down, at, raw)
-            return
-        }
+        if (phase != "click" && phase != "down") clicks = SideClicks()
+        // A short second release arrives as a click, not a voice finish.
+        voiceEdge(activity, phase, first, down, at, raw)
+        if (phase != "click") return
         cancelVoice()
         val session = activity.activeSince
         val reset = clicks.click(session, down, at, SystemClock.uptimeMillis())

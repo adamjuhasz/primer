@@ -8,6 +8,7 @@ import android.os.SystemClock
 import org.primer.speech.DoubleHold
 import org.primer.speech.LocalSpeech
 import org.primer.speech.RawPresses
+import org.primer.speech.SecondPress
 
 /** Only this supervised APK has microphone permission and a recognizer. Main thread throughout. */
 class VoiceApplication : ConnectedApplication() {
@@ -17,6 +18,7 @@ class VoiceApplication : ConnectedApplication() {
     private var hold: DoubleHold? = null
     private var book: BookActivity? = null
     private val presses = RawPresses()
+    private val secondPress = SecondPress()
     private var rawHold = false
     private val tapExpired = Runnable {
         val target = book
@@ -83,9 +85,12 @@ class VoiceApplication : ConnectedApplication() {
 
     internal override fun clearRawKeys() {
         presses.reset()
+        secondPress.reset()
     }
 
     internal override fun voiceEdge(activity: BookActivity, phase: String, first: Long, down: Long, at: Long, raw: Boolean) {
+        secondPress.edge(phase, down, at, raw)
+        if (phase == "click") return
         val turn = hold ?: return
         if (raw != rawHold || !eligible(activity, turn)) {
             cancelVoice()
@@ -145,7 +150,7 @@ class VoiceApplication : ConnectedApplication() {
     }
 
     override fun deferVoiceTap(at: Long): Boolean {
-        val turn = hold ?: return false
+        val turn = hold ?: return secondPress.contains(at)
         val first = !turn.tapped
         if (!turn.deferTap(at, SystemClock.uptimeMillis())) return false
         if (!turn.started) {

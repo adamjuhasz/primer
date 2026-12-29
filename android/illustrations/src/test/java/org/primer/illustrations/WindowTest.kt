@@ -291,6 +291,29 @@ class WindowTest {
         }
     }
 
+    @Test fun cachedOfferRechecksCancellationAndVisitAfterVerification() {
+        val book = seed()
+        book.fill(0)
+        for (cancel in listOf(true, false)) {
+            val cancelled = java.util.concurrent.CompletableFuture<Unit>()
+            var checks = 0
+            val offered = book.awaitCached(0, cancelled) {
+                // The first check admits the turn. At the final check the visit
+                // has changed, or cancellation races the callback itself.
+                if (++checks == 1) true else {
+                    if (cancel) cancelled.complete(Unit)
+                    cancel
+                }
+            }
+            assertNull(offered)
+            assertFalse(book.isVisible(1))
+            assertNull(book.turnTarget(0))
+            assertEquals(1, book.visibleLimit)
+        }
+        assertEquals(1, book.awaitCached(0) { true })
+        assertPurchases(11)
+    }
+
     @Test fun wheelThenTapCanReplaceAStalledForegroundPostWithoutBillReuse() {
         val book = seed()
         book.seen(book.tap(0))
