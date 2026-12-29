@@ -21,6 +21,7 @@ selector or higher-priority animation elsewhere could override these paths.
 Check the actual loader and competing files before integration.
 
 HOST Mac inventory confirmed the paths and link. The synthetic layout test
-and existing branding test passed with Python 3.14 and JDK 17. Product
-repacking, runtime selection and playback remain NOT_RUN. Output is a raw
-filesystem experiment only.
+and existing branding test passed with Python 3.14 and JDK 17. Stage 3
+repacked the product filesystem. A [recorded restart](../../../docs/BOOT_REVIEW.md)
+showed the Android fox animation on the R1. The early R1 mark and reader
+handoff still need work. Shutdown playback remains unverified.
