@@ -15,7 +15,7 @@ import primer.content.PageSource
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-class ConnectedApplication : ReaderApplication(), ReaderLibrary {
+open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
     override fun exitToLauncher(activity: BookActivity) = activity.openSystemLauncher()
     @Volatile private var lastTurn: TurnTiming? = null
     private val lookahead = NextPageGate()
@@ -34,22 +34,39 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         singleClick?.let { main.removeCallbacks(it) }
         singleClick = null
     }
+    // Implemented only by voiceLab. A single or a triple still uses the original reducer.
+    internal open fun armVoice(activity: BookActivity, firstUp: Long) {}
+    internal open fun voiceEdge(activity: BookActivity, event: Intent) {}
+    internal open val voiceEnabled: Boolean get() = false
+
     private val sideClick = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (voiceEnabled && (Build.VERSION.SDK_INT < 34 || sentFromUid != android.os.Process.SYSTEM_UID)) return
+            val edge = voiceEnabled && intent.action == "$packageName.SIDE_VOICE"
             cancelSingleClick()
             val activity = reader ?: return
-            if (intent.action != "$packageName.SIDE_CLICK" || intent.`package` != packageName ||
+            if ((!edge && intent.action != "$packageName.SIDE_CLICK") || intent.`package` != packageName ||
                 !activity.activeReader() || resetting.get() || !runCatching { lockedAndAwake() }.getOrDefault(false)) {
+                cancelVoice()
                 clicks = SideClicks()
                 return
             }
+            if (edge) {
+                // Keep the first click for a normal second release, including a possible triple.
+                if (intent.getStringExtra("phase") != "down") clicks = SideClicks()
+                voiceEdge(activity, intent)
+                return
+            }
+            cancelVoice()
             val session = activity.activeSince
             val reset = clicks.click(session, intent.getLongExtra("down", -1),
                 intent.getLongExtra("up", -1), SystemClock.uptimeMillis())
             if (clicks.pendingSingle) {
                 val advance = activity.pendingSideTap() ?: return
+                if (!running.get()) armVoice(activity, intent.getLongExtra("up", -1))
                 singleClick = Runnable {
                     singleClick = null
+                    cancelVoice()
                     if (reader === activity && !resetting.get() &&
                         runCatching { lockedAndAwake() }.getOrDefault(false)) advance()
                 }.also { main.postDelayed(it, SideClicks.SINGLE_DELAY_MS) }
@@ -121,8 +138,8 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
             override fun neighbor(page: Int, forward: Boolean) = archive.neighbor(page, forward)
             override fun turnTarget(page: Int) = archive.turnTarget(page)
             override fun pageVisible(page: Int) = presented(archive, page)
-            override fun requestNext(from: Int, done: (Boolean) -> Unit) =
-                archive === cache && archive.isVisible(from) && submit(archive.count, from, done)
+            override fun requestNext(from: Int, idea: String?, current: () -> Boolean, done: (Boolean) -> Unit) =
+                archive === cache && archive.isVisible(from) && submit(archive.count, from, idea, current, done)
         }
     }
 
@@ -161,6 +178,7 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         reader = activity
         clicks = SideClicks()
         val filter = IntentFilter("$packageName.SIDE_CLICK")
+        if (voiceEnabled) filter.addAction("$packageName.SIDE_VOICE")
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(sideClick, filter, "android.permission.DUMP", main, Context.RECEIVER_EXPORTED)
         } else {
@@ -172,6 +190,7 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         if (reader === activity) {
             lookahead.clear()
             cancelSingleClick()
+            cancelVoice()
             unregisterReceiver(sideClick)
             clicks = SideClicks()
         }
@@ -206,8 +225,10 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         })
     }
 
-    private fun submit(page: Int, from: Int, done: (Boolean) -> Unit): Boolean {
+    private fun submit(page: Int, from: Int, idea: String? = null, current: () -> Boolean = { true },
+                       done: (Boolean) -> Unit): Boolean {
         if (resetting.get() || !running.compareAndSet(false, true)) return false
+        if (idea != null) lookahead.clear()
         val source = cache
         val activity = reader
         val session = activity?.activeSince ?: -1L
@@ -220,7 +241,7 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
                 timing.mark("worker")
                 check(vault.saved())
                 val ready = {
-                    source === cache && !resetting.get() && (from < 0 ||
+                    source === cache && !resetting.get() && (idea == null || current()) && (from < 0 ||
                         (reader === activity && session >= 0 && activity?.activeSince == session)) && lockedAndAwake()
                 }
                 val progress: (String) -> Unit = { stage ->
@@ -228,6 +249,7 @@ class ConnectedApplication : ReaderApplication(), ReaderLibrary {
                     timing.mark(stage)
                 }
                 if (from < 0) source.advance(0, vault::load, ready, progress)
+                else if (idea != null) timing.page = source.voiceTurnFrom(from, idea, vault::load, ready, progress)
                 else timing.page = source.turnFrom(from, vault::load, ready, progress)
                 timing.mark("ready")
                 if (source === cache) state = "complete"

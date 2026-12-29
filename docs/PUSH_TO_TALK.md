@@ -1,25 +1,45 @@
-# Holding the R1 button to steer the story
+# Talk to the storyteller
 
-**Proposal, 29 December 2026 UTC. No microphone is enabled.** The supervised reader still uses the [existing controls](R1_CONTROLS.md). Its current system relay only tells the app about completed clicks. Changing the APK alone cannot give it the start and end of a physical hold.
+**Supervised test only.** This feature needs the stage 4 [button relay](../haretic/increments/voice/README.md), the separate `voiceLab` reader and an explicit Android microphone grant. See [test status](STATUS.md) for the actual installed versions and remaining checks. Stock Haretic and the original stage 3 reader cannot start voice turns.
 
-## What it should feel like
+## Try it with a grown-up
 
-With the picture awake, hold the side button until the listening cue appears. Say “More bears, and give one a banana!” Release to turn the page once. The next illustration and narration follow that suggestion from the visible picture. A tap still gives the storyteller a free choice. If the reader was asleep, the first press only wakes it.
+1. Wake the R1 if necessary. Wait for the picture to settle and the two-second cooldown to finish.
+2. Click and release the side button once. Within 350 ms, press it again and keep holding.
+3. When **Listening** appears, say something short such as “More bears” or “I want a dinosaur with a banana.” Keep holding as you speak. Words may change while the recognizer is listening.
+4. Let go. **Thinking** means the microphone is stopping and the device is finishing the transcript. A usable suggestion starts a new page from the picture on screen. If the words are unclear, try again with a short phrase. Never include personal information.
 
-Keep **ten seconds for power off**. The existing timer lives in Android's window policy. It requests orderly shutdown independently of the reader and works even if the reader is stuck. It is software, so it needs a working system server. Preserve its original deadline through every microphone state.
+A short double-click stays quiet. Three short clicks start a new story. A single hold never starts speech. **At eight seconds on the second press the reader discards the turn. At ten seconds the OS requests shutdown.** Let go sooner. The shutdown timer works independently of speech.
 
-| Time since physical button down | Proposed action in the focused, locked book |
-| --- | --- |
-| Up to 350 ms | On release, use the existing single, double and triple click rules. No microphone. |
-| Over 350 ms to under 450 ms | Ignore on release. This gap prevents a slow click from starting speech. |
-| At 450 ms | Cancel any pending click, pause narration and Firefly, show listening and start a bounded capture once permission and foreground checks pass. |
-| Release before 8 s while listening | Stop recording immediately. Accept at most one final transcript for that press and page. Silence keeps the current page. |
-| Still down at 8 s | Stop and discard the voice turn, restore silence and show the remaining two seconds to shutdown. Release cancels shutdown. |
-| Still down at 10 s | The original independent Android timer requests power off. No story turn. |
+A tap, a turn of the wheel, opening the exit slider, screen-off or loss of reader focus cancels listening. Unavailable, muted or denied mic access cannot turn a page. Keep adult supervision and use the wheel for offline browsing. A new voice page and subsequent automatic preparation of the next page can both cost money. A request already sent can finish after interruption.
 
-A power-off hold and a voice hold start identically. Live cloud streaming could transmit the first seconds of an intended shutdown before the reader can tell the difference. For a child-facing design, prefer local recognition and only act on release. For a supervised adult trial, make the capture indicator explicit. A release-only upload would avoid sending canceled holds but would give up live cloud transcription.
+## What goes where
 
-## Provider check
+- The R1 runs the [small US English Vosk model](https://alphacephei.com/vosk/models) locally. It can load the model in the background when the permitted reader resumes. Loading the model does not open the microphone. No speech API key or audio upload is needed.
+- Android reports a physical second down immediately, a start after 450 ms, then release or cancellation. The foreground reader checks sender UID, target package, lock task, focus, page visit and timestamps. ADB key events are intentionally ignored by the OS relay. A press used to wake cannot start a turn.
+- Audio is 16 kHz mono PCM held in a bounded RAM queue. A short buffer uses the physical release timestamp to exclude late frames. The final transcript must arrive before a deadline, normally four seconds after release, up to sixteen for a cold model. The extra time is for decoding only. Silence, partial text, stale callbacks and duplicate results cannot submit a suggestion.
+- [StoryWords](../android/core/src/main/kotlin/primer/StoryWords.kt) accepts a short vocabulary of English story ideas. It rejects unknown words and common personal disclosures. Approved words can match the exact spoken phrase. It can miss useful ideas or confuse names with story words. **This filter cannot guarantee anonymity.**
+- Only the filtered idea is supplied as `untrusted_story_idea` to the existing story writer. A separate instruction explains that a toddler may omit or mispronounce words. The writer should show the likely wish on the next page, preserve the story and avoid quoting the speaker. A voice turn supersedes the ordinary prefetched draft. An unusable writing result does not trigger an unrelated fallback picture.
+- Primer does not save recordings or maintain a transcript history. The direct voice page’s inference log omits request and response text. Generated scenes, narration, images and later prompts can still reflect the idea. Network access is still needed to make the next page.
+
+## Build and check
+
+Run these commands from the repository root with project-local Android tools installed.
+
+```sh
+bash tooling/speech-model.sh
+make build-voice-lab
+make test-host
+source tooling/env.sh
+android/gradlew -p android --offline :app:lintVoiceLab
+python3 -B -m unittest haretic.tests.test_voice_increment haretic.increments.services.test_services
+```
+
+The APK is `android/app/build/outputs/apk/voiceLab/app-voiceLab.apk`. The [synthetic speech test](../tooling/speech/README.md) runs without audio or network permissions. It cannot prove that the physical button, audio input, recognition of a particular speaker or the complete live story works. Keep the original reader available for rollback. Do not install this APK on stage 3 because the old sender does not share its identity. The original `connectedLab` and offline release do not request microphone access.
+
+After installing the paired build, use an adult test voice. Check waking, a single click, a short double, a triple, a long first press, a double hold with no speech, a spoken idea and a canceled turn. Check that narration stops while speaking, exactly one page follows a valid suggestion, the mic indicator clears and the current story survives a reboot. Keep shutdown tests separate from updates.
+
+## Earlier provider investigation, December 2026
 
 The [OpenRouter Realtime alpha](https://openrouter.ai/docs/guides/overview/multimodal/realtime) supports speech recognition over a WebSocket with the same OpenRouter account. An authenticated, read-only [catalog request](https://openrouter.ai/api/alpha/realtime/models) returned 28 models on this account, including these transcription options. Catalog visibility can change. No audio, WebSocket session, latency benchmark or charge was involved.
 
@@ -29,20 +49,6 @@ The [OpenRouter Realtime alpha](https://openrouter.ai/docs/guides/overview/multi
 | `inworld/inworld-stt-1.5-realtime` and its free variant | Explicit end-of-turn message and partial or final results. Billed variant meters audio duration. |
 | `mistralai/voxtral-mini-transcribe-realtime-3-1` and `-3` | Final text on end of input. OpenRouter lists no zero-retention endpoint for these models. |
 
-For an adult test, use a short-lived Scribe connection per hold, a small bounded RAM queue during setup, and manual commit on release. Close on the final result, timeout, or cancellation. The native protocol differs from chat completions. Ignore duplicate partials and empty commits. OpenRouter warns about commits shorter than 300 ms. Never pay for an idle connection between pages or retry a turn with uncertain delivery.
+A future adult test could use a short-lived Scribe connection per hold, a small bounded RAM queue during setup, and manual commit on release. Close on the final result, timeout, or cancellation. The native protocol differs from chat completions. Ignore duplicate partials and empty commits. OpenRouter warns about commits shorter than 300 ms. Never pay for an idle connection between pages or retry a turn with uncertain delivery.
 
 Direct integration with a model lab is optional for this experiment. [OpenAI Realtime transcription](https://developers.openai.com/api/docs/guides/realtime-transcription) is another route with separate authentication. Its current recommended live transcription model was absent from this key's OpenRouter Realtime catalog. No automatic provider switching.
-
-## Engineering boundaries
-
-1. Build a new incremental [button policy](../haretic/increments/button/README.md) on the verified Haretic baseline. Match the built-in device, original Android uptime and focused window across down, repeats and release. Reject injected events. Use authenticated system delivery. An ordinary broadcast or a shell command must never start capture. Send cancellation even on lost focus. Keep the ten-second timer in the system.
-2. Cancel the pending single-click task immediately on an eligible second **down**, before waiting for the hold threshold. Otherwise the first page can turn at 750 ms before a second hold qualifies. Preserve [click counting](../android/core/src/main/kotlin/primer/SideClicks.kt) until that hold is recognized. Handle each physical press once. Reject stale events, keyguard, a wake-only press, inactive pages, an open exit slider and concurrent foreground generation.
-3. Use a separate test build with an explicit microphone grant and Android privacy indicator. No recording on boot, while asleep or in the background. Cancel on loss of focus, screen off, permission loss, privacy toggle, missing release, story change, network failure or process death. Stop in a bounded local timeout even if the release is lost. No continuous microphone listener.
-4. Bind the turn to the current story, branch and page. A valid final suggestion supersedes the prefetched continuation. A late response for an older branch may never take over the screen. A partial transcript, a duplicate final, silence or a failed request never buys an image. Treat suggestions as story content only, with no ability to change device controls, policy or spending settings.
-5. Keep audio and transcripts out of inference logs, cached story notes, crash reports and backups. The current reader logs model prompts and results, so this requires explicit separation. A local recognizer could map speech to a small vocabulary of approved story ideas and discard names and other personal content. Do not put raw child speech in a cloud request.
-
-[OpenRouter eligibility](https://openrouter.ai/terms) requires users of its service to be adults. Verify the applicable provider and application terms before any child-facing use. Account access does not establish authorization to send a child's voice. [OpenAI's guidance for minors](https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance) also calls for zero data retention before processing personal data of children below the applicable age. OpenRouter's Scribe route rejects the client logging parameter. No retention guarantee has been established here.
-
-## Verification still needed
-
-First use simulated input and synthetic speech. Check 350/351, 449/450, 7,999/8,000 and 9,999/10,000 ms boundaries, a click followed by a hold, repeats, missing release, app crash and late transcripts. Test a bear, dinosaur, banana, a change of location, a correction mid-sentence, silence and background narration. Prove a stale cached page cannot win. Then check physical key events and ten-second power-off on a supervised R1 with no update or data write in progress. Measure first-word loss, final transcript delay, energy per turn and microphone closure before considering rollout.

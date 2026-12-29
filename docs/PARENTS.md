@@ -35,6 +35,6 @@ For sleep, leave the R1 idle for **60 seconds**. A short press while awake can o
 - **No sound?** Check media volume. Some pages have no recording.
 - **Unexpected content?** Stop reading and tell the owner which page it was. Clearing app data can erase stories and charge records.
 
-The reader sends story text and the previous illustration to online services. Pictures, audio and request history stay saved on the R1. The reader doesn’t use the camera or microphone.
+The reader sends story text and the previous illustration to online services. Pictures, audio and request history stay saved on the R1. The standard reader uses neither the camera nor the microphone. In the optional [voice test](PUSH_TO_TALK.md), click once and hold the second press. Wait for **Listening**, say a short story idea and release before eight seconds. Recognition runs locally. Filtered words go to the online storyteller and may appear in saved pages. Avoid names and personal details.
 
 [Controls and remaining hardware checks](R1_CONTROLS.md) · [Story storage and charges](R1_BOOK.md)

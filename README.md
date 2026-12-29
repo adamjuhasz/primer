@@ -14,6 +14,7 @@ Primer is a picture book that opens at boot on a Rabbit R1 running a modified Ha
 | Press once while asleep | Wake only. The display normally sleeps after 60 seconds of inactivity. |
 | Tap a picture or click once while reading | Continue the story. A tap on an earlier page starts a new branch. |
 | Double-click / triple-click while reading | Two quick clicks do nothing. Three start a new story. |
+| [Voice test only](docs/PUSH_TO_TALK.md) · Click, then hold the second press | Wait for **Listening**, say a story idea and release before eight seconds. |
 | Turn the wheel up / down | Browse previous / next saved pages offline. |
 | **Hold the side button continuously for 10 seconds** | Request an orderly power-off. Wait for any update to finish first. |
 | Swipe almost the full width from left to right, then slide the arrow right | Leave the book. Tap the Primer fox in the app drawer to return. |

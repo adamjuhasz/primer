@@ -83,3 +83,29 @@ name may differ. Review every caller and any corresponding generated class
 or R8 dispatch branch manually. Swapped call sites, captured fields, dispatch
 IDs or referenced names may change behavior. Never globally suppress numeric
 suffixes or synthetic classes. No hints affect the comparison result.
+
+## Optional voice increment
+
+Use this additional comparison only for the delta from the pinned stage 3
+watchdog JAR. Earlier comparison findings remain in force. Supply the actual
+framework APK used for the new compilation. Preserve the source and build
+provenance and the services marker checks independently.
+
+```sh
+source tooling/env.sh
+python3 -m unittest haretic.increments.dex.test_voice -v
+python3 haretic/increments/dex/voice.py "$VOICE/services.jar" \
+  --framework "$VOICE_FRAMEWORK_RES_APK" > .local/increments/voice-delta.json
+```
+
+Both REVIEW and BLOCKED exit 1. Invalid inputs or tool errors can leave no
+report. Check the JSON status before interpreting a result. The comparator
+expects a newly added PhoneWindowManager$PrimerSide with methods, changed
+input, focus and sleep hooks, an unchanged trackPrimerPowerHold body,
+unchanged framework ID mappings and JAR resources, and no delta outside the
+PhoneWindowManager family. Compiler drift, even in synthetic classes, needs
+individual review. Inspect the new class with Inventory.java using
+`'-Dinspect=Lcom/android/server/policy/PhoneWindowManager$PrimerSide;'`.
+Check its callers, helper methods, gesture timings, shutdown callbacks and
+new external references separately. A REVIEW report cannot establish runtime
+safety or authorize deployment.

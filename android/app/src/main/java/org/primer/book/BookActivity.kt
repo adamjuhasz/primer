@@ -78,6 +78,7 @@ private object Storage {
 internal interface ReaderLibrary {
     fun pages(): PageSource?
     fun exitToLauncher(activity: BookActivity): Boolean
+    fun cancelVoice(): Boolean = false
 }
 
 /** Optional extension. Offline editions continue to use the original reducer unchanged. */
@@ -89,7 +90,7 @@ internal interface GrowingStory : PageSource {
     fun markFrame(page: Int, stage: String): Boolean
     fun neighbor(page: Int, forward: Boolean): Int?
     fun turnTarget(page: Int): Int? = neighbor(page, true)
-    fun requestNext(from: Int, done: (Boolean) -> Unit): Boolean
+    fun requestNext(from: Int, idea: String?, current: () -> Boolean, done: (Boolean) -> Unit): Boolean
 }
 
 class BookActivity : Activity() {
@@ -117,6 +118,7 @@ class BookActivity : Activity() {
     }
 
     internal fun interruptReader() {
+        (application as? ReaderLibrary)?.cancelVoice()
         cancelTurn()
         turn++
         resetSession = -1L
@@ -146,6 +148,7 @@ class BookActivity : Activity() {
         reader.visible && reader.ready && reader.mode == Mode.PAGE && !isDestroyed && !isFinishing
 
     internal fun beginStoryReset() {
+        (application as? ReaderLibrary)?.cancelVoice()
         cancelTurn()
         surface.setWaiting(false)
         narration.stop()
@@ -165,6 +168,7 @@ class BookActivity : Activity() {
 
     internal fun storyChanged() {
         if (isDestroyed || isFinishing) return
+        (application as? ReaderLibrary)?.cancelVoice()
         cancelTurn()
         turn++
         waiting = false
@@ -182,7 +186,19 @@ class BookActivity : Activity() {
 
     private var waiting = false
     private var nextTapAt = 0L
-    private var turn = 0L
+    @Volatile private var turn = 0L
+
+    internal fun voiceToken(): Long? = if (activeReader() && !waiting && !surface.revealing &&
+        !surface.sliderVisible && reader.index == visiblePage && reader.index in cache &&
+        SystemClock.elapsedRealtime() >= nextTapAt) turn else null
+
+    internal fun voiceCue(text: String?) {
+        if (text != null) {
+            narration.stop()
+            surface.sound?.stop()
+        }
+        surface.voiceCue(text)
+    }
 
     internal fun pendingSideTap(): (() -> Unit)? {
         if (!activeReader() || waiting || surface.revealing || surface.sliderVisible ||
@@ -198,6 +214,15 @@ class BookActivity : Activity() {
     }
 
     internal fun pageTap() {
+        if ((application as? ReaderLibrary)?.cancelVoice() == true) return
+        advance(null)
+    }
+
+    internal fun voiceTurn(token: Long, idea: String) {
+        if (voiceToken() == token) advance(idea)
+    }
+
+    private fun advance(idea: String?) {
         if (exiting || book == null) return
         val source = book as? GrowingStory ?: return act(Event.Tap)
         val now = SystemClock.elapsedRealtime()
@@ -217,7 +242,7 @@ class BookActivity : Activity() {
             if (active && !success) surface.showPaused()
         }
         // Even a synchronous cache hit must wait for the first visible swirl frame.
-        if (source.requestNext(page) { success -> main.post { pending.result(success) } }) {
+        if (source.requestNext(page, idea, { token == turn }) { success -> main.post { pending.result(success) } }) {
             pendingTurn = pending
             waiting = true
             narration.stop()
@@ -412,6 +437,7 @@ class BookActivity : Activity() {
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         val action = Edition.key(keyCode) ?: return super.onKeyUp(keyCode, event)
+        (application as? ReaderLibrary)?.cancelVoice()
         if (surface.dismissSlider()) return true
         if (!event.isCanceled) act(action)
         return true

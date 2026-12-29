@@ -60,7 +60,7 @@ internal class StorySpeech(
     }
 
     /** Called only from a newly reserved drawing, never on playback or archive recovery. */
-    fun start(n: Int, script: String, key: () -> String, ready: () -> Boolean) {
+    fun start(n: Int, script: String, key: () -> String, ready: () -> Boolean, directed: Boolean = false) {
         if (script.isBlank()) return
         val voice = assignVoice()
         val path = audio(n)
@@ -88,7 +88,7 @@ internal class StorySpeech(
                     if (!slot.createNewFile()) return@runCatching null
                     slot.writeSafely("pending".toByteArray())
                     storage.syncDirectory()
-                    val log = InferenceLog(dir, n, "speak")
+                    val log = InferenceLog(dir, n, "speak", voiceActive = if (directed) ready else null)
                     try {
                         val mp3 = router.speak(token, voice, script, log)
                         log.checking("archive")
@@ -99,6 +99,11 @@ internal class StorySpeech(
                         storage.syncDirectory()
                         log.finish(estimate, null)
                         path
+                    } catch (error: VoiceCanceledBeforeSend) {
+                        log.finish(java.math.BigInteger.ZERO, error)
+                        slot.writeSafely("skipped".toByteArray())
+                        storage.syncDirectory()
+                        null
                     } catch (error: Exception) {
                         log.finish(null, error)
                         throw error

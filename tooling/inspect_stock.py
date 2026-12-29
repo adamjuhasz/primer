@@ -12,9 +12,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from haretic.inspect_apks import FALSE, OUTPUT, TOOLS, TRUE, check_filter, check_return_icon, dump, manifest, require
 
 
-def check_manifest(apk, fault, connected):
+def check_manifest(apk, fault, connected, voice=False):
     root = manifest(apk)
     require(root.get("package") == "org.primer.book", "Unexpected package")
+    if voice:
+        mic = [p for p in root.findall("uses-permission")
+               if p.attrib == {"android:name": "android.permission.RECORD_AUDIO"}]
+        require(connected and not fault and len(mic) == 1, "Only voiceLab expects the microphone")
+        root.remove(mic[0])
     if connected:
         permissions = root.findall("uses-permission")
         require(len(permissions) == 1 and
@@ -25,6 +30,8 @@ def check_manifest(apk, fault, connected):
             "Unexpected permission or manifest declaration")
     app = root.find("application")
     expected = "ConnectedApplication" if connected else "StockFaultApplication" if fault else "StockApplication"
+    if voice:
+        expected = "VoiceApplication"
     require(app.get("android:name") == "org.primer.book." + expected, "Wrong application")
     require(app.get("android:testOnly") == TRUE, "Stock APK must be test-only")
     for name in ("debuggable", "allowBackup", "usesCleartextTraffic",
@@ -86,8 +93,8 @@ def check_manifest(apk, fault, connected):
             "Incorrect admin policy resource")
 
 
-def inspect(apk, fault=False, connected=False):
-    check_manifest(apk, fault, connected)
+def inspect(apk, fault=False, connected=False, voice=False):
+    check_manifest(apk, fault, connected, voice)
     signature = subprocess.check_output([TOOLS / "apksigner", "verify", "--print-certs", apk],
                                         text=True)
     require(re.findall(r"^Signer #\d+ certificate DN: (.*)$", signature, re.M)
@@ -114,8 +121,19 @@ def inspect(apk, fault=False, connected=False):
                 require((wav.getnchannels(), wav.getsampwidth(), wav.getframerate(),
                          wav.getnframes()) == (1, 2, 44100, 396900) and
                         len(wav.readframes(396900)) == 793800, "Expected nine seconds of mono PCM16")
-        require(not any(name.startswith("lib/") for name in names), "Unexpected native library")
+        native = {"lib/arm64-v8a/libvosk.so", "lib/arm64-v8a/libjnidispatch.so"} if voice else set()
+        require({name for name in names if name.startswith("lib/")} == native, "Unexpected native libraries")
         assets = {"assets/TEST.der", "assets/demo.primer"}
+        if voice:
+            model = "assets/vosk-model-small-en-us-0.15.zip"
+            assets.add(model)
+            require(hashlib.sha256(archive.read(model)).hexdigest() ==
+                    "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498",
+                    "Unexpected speech model")
+            dex = archive.read("classes.dex")
+            require(all(marker in dex for marker in (b"getSentFromUid", b".SIDE_VOICE",
+                    b"untrusted_story_idea", b"Lorg/vosk/Recognizer;", b"Landroid/media/AudioRecord;")),
+                    "Incomplete voice reader")
         require({name for name in names if name.startswith("assets/")} == assets, "Unexpected assets")
         require(archive.read("assets/TEST.der") == Path("contracts/TEST.der").read_bytes() and
                 archive.read("assets/demo.primer") == Path("fixtures/packs/demo.primer").read_bytes(),
@@ -163,6 +181,13 @@ if __name__ == "__main__":
         lab = OUTPUT / "stockLab/app-stockLab.apk"
         fault = OUTPUT / "stockFault/app-stockFault.apk"
         connected = OUTPUT / "connectedLab/app-connectedLab.apk"
+        if sys.argv[1:] == ["--voice"]:
+            voice = OUTPUT / "voiceLab/app-voiceLab.apk"
+            require(inspect(voice, connected=True, voice=True) == inspect(connected, connected=True),
+                    "Reader signer mismatch")
+            print(f"PASS_HOST {voice} sha256={hashlib.sha256(voice.read_bytes()).hexdigest()}")
+            sys.exit(0)
+        require(not sys.argv[1:], "Unknown inspection option")
         require(inspect(lab) == inspect(fault, fault=True) == inspect(connected, connected=True),
                 "Stock signing certificates differ")
         for apk in (lab, fault, connected):

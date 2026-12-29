@@ -91,3 +91,37 @@ removed telephony and Wi-Fi Direct services even with an unchanged Java tree.
 Only camera flash and compass should be unavailable through this file.
 The full services.jar and profile must match the official release at the
 baseline. The change to Java optimization does not guarantee this match.
+
+## Optional fourth comparison for a supervised voice trial
+
+After the successful watchdog build, preserve the checkout and all three
+saved result directories. Keep [the relay patch](../voice/README.md) beside
+the services directory. Run these commands as builder on the same disposable
+Linux restore from the services directory. No earlier command enables this
+experiment.
+
+```sh
+flock -n /work/.sync.lock python3 voice.py
+flock -n /work/.sync.lock python3 voice.py --build
+```
+
+The first command checks the stage 3 source, restored product features,
+FaceUnlock, earlier reports, reviewed JAR and profile hashes, live watchdog
+outputs, patch hash and applicability. The second repeats those checks before
+changing PhoneWindowManager in place. The common builder verifies the patched
+policy digest and watchdog files before and after compilation. The new DEX
+must include the watchdog, click, voice, sender identity and keypad markers.
+Keep the saved outputs in `/work/services-results/voice/` and the adjacent
+`voice.json` for review. Preserve logs on failure. Never retry from a partially
+modified checkout.
+
+Run the local fixture tests from the repository root with JDK 17.
+
+```sh
+source tooling/env.sh
+python3 -B -m unittest haretic.increments.services.test_services haretic.tests.test_button_increment haretic.tests.test_watchdog_increment haretic.tests.test_voice_increment -v
+```
+
+The compiler in these builder tests is a fake. The optional comparison produces
+no images, changes no packaging allowlists and never contacts a device. Review
+framework compatibility and preoptimization separately before image work.

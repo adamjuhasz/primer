@@ -1,0 +1,238 @@
+--- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
++++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+@@ -1394,42 +1394,168 @@
+         }
+     }
+ 
+-    // Observe physical clicks only. Haretic still handles power and wake.
+-    private long mPrimerDownTime = -1;
+-    private int mPrimerDevice;
+-
+-    private void notifyPrimerSideClick(KeyEvent event, boolean awake) {
+-        final String book = "org.primer.book";
++    // Handler-owned state. Snapshot the input before the event is recycled.
++    private static final String PRIMER_BOOK = "org.primer.book";
++    private volatile Object mPrimerSession = new Object();
++    private volatile long mPrimerPressed = -1;
++    private final PrimerSide mPrimerSide = new PrimerSide();
++
++    private void invalidatePrimerSide() {
++        mPrimerPressed = -1;
++        mPrimerSession = new Object();
++        mHandler.post(() -> {
++            if (mPrimerSide.session != mPrimerSession) mPrimerSide.reset();
++        });
++    }
++
++    private boolean primerActive(WindowState focus, Object session) {
++        return session == mPrimerSession && focus != null && focus == mDefaultDisplayFocus
++                && PRIMER_BOOK.equals(focus.getOwningPackage()) && !mDeviceGoingToSleep
++                && mDefaultDisplay.getState() == Display.STATE_ON
++                && mDefaultDisplayPolicy.isAwake() && mDefaultDisplayPolicy.isScreenOnFully()
++                && !mKeyguardDelegate.isShowing() && !mKeyguardDelegate.isInputRestricted();
++    }
++
++    private void notifyPrimerSide(KeyEvent event, boolean awake) {
++        final Object session = mPrimerSession;
+         final WindowState focus = mDefaultDisplayFocus;
+-        final int device = event.getDeviceId();
++        final InputDevice input = event.getDevice();
++        if (!awake || !primerActive(focus, session) || event.isCanceled()
++                || input == null || input.isVirtual() || input.isExternal()
++                || event.getDeviceId() < 0 || event.getScanCode() != 116
++                || (!"mtk-pmic-keys".equals(input.getName())
++                    && !"mt6779-keypad".equals(input.getName()))
++                || (event.getFlags() & (KeyEvent.FLAG_FALLBACK | KeyEvent.FLAG_VIRTUAL_HARD_KEY)) != 0) {
++            invalidatePrimerSide();
++            return;
++        }
++        final int action = event.getAction();
++        final int repeats = event.getRepeatCount();
++        final boolean held = event.isLongPress();
+         final long down = event.getDownTime();
+-        final boolean active = awake && device >= 0 && event.getRepeatCount() == 0
+-                && !event.isCanceled() && !event.isLongPress()
+-                && focus != null && book.equals(focus.getOwningPackage())
+-                && mDefaultDisplay.getState() == Display.STATE_ON
+-                && mDefaultDisplayPolicy.isScreenOnFully()
+-                && !mKeyguardDelegate.isShowing() && !mKeyguardDelegate.isInputRestricted();
+-        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+-            mPrimerDownTime = active ? down : -1;
+-            mPrimerDevice = device;
+-            return;
+-        }
+-        final boolean matched = mPrimerDownTime == down && mPrimerDevice == device;
+-        mPrimerDownTime = -1;
+-        final long up = event.getEventTime();
+-        if (!active || !matched || down < 0 || up < down || up - down > 350) {
+-            return;
+-        }
+-        // The reader counts clicks in one focus session using the original uptime.
+-        mHandler.post(() -> {
+-            if (mDefaultDisplayFocus != focus) return;
+-            final Intent click = new Intent(book + ".SIDE_CLICK")
+-                    .setPackage(book)
+-                    .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY | Intent.FLAG_RECEIVER_FOREGROUND)
+-                    .putExtra("down", down)
+-                    .putExtra("up", up);
+-            mContext.sendBroadcastAsUser(click, UserHandle.CURRENT);
+-        });
++        final long at = event.getEventTime();
++        // The handler can be stalled while a release is already queued behind start.
++        if (action != KeyEvent.ACTION_DOWN || repeats == 0) {
++            mPrimerPressed = action == KeyEvent.ACTION_DOWN ? down : -1;
++        }
++        mHandler.post(() -> mPrimerSide.edge(session, focus, input, action, repeats, held, down, at));
++    }
++
++    private final class PrimerSide {
++        private Object session;
++        private WindowState focus;
++        private InputDevice input;
++        private int clicks;
++        private long lastUp = -1;
++        private long down = -1;
++        private long quietUntil;
++        private boolean candidate;
++        private boolean listening;
++        private final Runnable start = this::startVoice;
++        private final Runnable cap = this::reset;
++
++        private void send(Intent event) {
++            event.setPackage(PRIMER_BOOK).addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY
++                    | Intent.FLAG_RECEIVER_FOREGROUND);
++            mContext.sendBroadcastAsUser(event, UserHandle.CURRENT, null,
++                    BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle());
++        }
++
++        private void voice(String phase, long at) {
++            send(new Intent(PRIMER_BOOK + ".SIDE_VOICE").putExtra("phase", phase)
++                    .putExtra("first", lastUp).putExtra("down", down).putExtra("at", at));
++        }
++
++        private void reset() {
++            // A canceled press can also interrupt a pending single or a possible triple.
++            if (clicks > 0) voice("cancel", SystemClock.uptimeMillis());
++            clear();
++        }
++
++        private void clear() {
++            mHandler.removeCallbacks(start);
++            mHandler.removeCallbacks(cap);
++            candidate = listening = false;
++            clicks = 0;
++            lastUp = down = -1;
++            session = focus = null;
++            input = null;
++        }
++
++        private boolean sameDevice(InputDevice other) {
++            return other != null && other.getId() == input.getId()
++                    && other.getGeneration() == input.getGeneration();
++        }
++
++        private void startVoice() {
++            if (!candidate || listening || mPrimerPressed != down) return;
++            if (!primerActive(focus, session) || ActivityManager.isUserAMonkey()
++                    || !sameDevice(InputDevice.getDevice(input.getId()))
++                    || SystemClock.uptimeMillis() > down + 450 + 250) {
++                reset();
++                return;
++            }
++            listening = true;
++            voice("start", down + 450);
++        }
++
++        private void edge(Object token, WindowState window, InputDevice device, int action,
++                int repeats, boolean held, long origin, long at) {
++            if (token != mPrimerSession) return;
++            final long now = SystemClock.uptimeMillis();
++            if (session != token) reset();
++            if (!primerActive(window, token) || ActivityManager.isUserAMonkey()
++                    || origin < 0 || at < origin || at > now || now - at > 250
++                    || origin < quietUntil || (input != null && (!sameDevice(device)
++                            || window != focus))) {
++                reset();
++                return;
++            }
++            if (action == KeyEvent.ACTION_DOWN) {
++                if (repeats > 0 && down == origin) return;
++                if (repeats != 0 || held || origin != at || down >= 0 || origin <= lastUp) {
++                    reset();
++                    return;
++                }
++                session = token;
++                focus = window;
++                input = device;
++                down = origin;
++                if (down - lastUp > 350) clicks = 0;
++                if (clicks == 1) {
++                    candidate = true;
++                    voice("down", down);
++                    mHandler.postAtTime(start, down + 450);
++                    mHandler.postAtTime(cap, down + 8000);
++                }
++                return;
++            }
++            if (action != KeyEvent.ACTION_UP || down != origin || repeats != 0 || held) {
++                reset();
++                return;
++            }
++            final long duration = at - down;
++            if (duration <= 350 && !listening) {
++                mHandler.removeCallbacks(start);
++                mHandler.removeCallbacks(cap);
++                candidate = false;
++                send(new Intent(PRIMER_BOOK + ".SIDE_CLICK")
++                        .putExtra("down", down).putExtra("up", at));
++                down = -1;
++                lastUp = at;
++                if (++clicks == 3) {
++                    quietUntil = at + 1000;
++                    clear();
++                }
++                return;
++            }
++            if (listening && duration >= 450 && duration < 8000 && now < down + 8000) {
++                voice("finish", at);
++                clear();
++                return;
++            }
++            reset();
++        }
+     }
+ 
+     private void interceptPowerKeyUp(KeyEvent event, boolean canceled) {
+@@ -5111,6 +5237,7 @@
+             mDisplayFoldController.onDefaultDisplayFocusChanged(
+                     newFocus != null ? newFocus.getOwningPackage() : null);
+         }
++        if (mDefaultDisplayFocus != newFocus) invalidatePrimerSide();
+         mDefaultDisplayFocus = newFocus;
+         if (newFocus != null && newFocus.getBaseType() >= FIRST_APPLICATION_WINDOW
+                 && newFocus.getBaseType() <= LAST_APPLICATION_WINDOW) {
+@@ -5689,6 +5816,7 @@
+         final boolean isInjected = (policyFlags & WindowManagerPolicy.FLAG_INJECTED) != 0;
+         if (keyCode == KeyEvent.KEYCODE_POWER && !isInjected) {
+             trackPrimerPowerHold(event, isKeyGestureTriggered);
++            notifyPrimerSide(event, interactive && !isKeyGestureTriggered);
+         }
+         final boolean longPress = (event.getFlags() & KeyEvent.FLAG_LONG_PRESS) != 0;
+ 
+@@ -6076,8 +6204,6 @@
+                 // Any activity on the power button stops the accessibility shortcut
+                 result &= ~ACTION_PASS_TO_USER;
+                 isWakeKey = false; // wake-up will be handled separately
+-                notifyPrimerSideClick(event, interactiveAndAwake && !isInjected
+-                        && !isKeyGestureTriggered);
+                 if (down) {
+                     interceptPowerKeyDown(event, interactiveAndAwake, isKeyGestureTriggered);
+                 } else {
+@@ -6728,6 +6854,7 @@
+     @Override
+     public void startedGoingToSleepGlobal(@PowerManager.GoToSleepReason int reason) {
+         mDeviceGoingToSleep = true;
++        invalidatePrimerSide();
+     }
+ 
+     @Override

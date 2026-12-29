@@ -256,3 +256,22 @@ REAL_R1 · Verified the idle Haretic R1 on USB 122, owner and previous APK 73a5b
 ## 2026-12-27 UTC · Evaluated prompts installed
 
 REAL_R1 · Same USB 122 Haretic test unit. Verified idle, trusted digest, backup .local/r1-session/before-pacing.apk, owner and policy. Applied the signed test update using temporary test-admin removal, in-place replacement and re-enrollment. Installed SHA-256 4ca1adabb6ef58e22a9eb01864fca67838b1991a5123ad4eed3058955359c87d. Verified owner, Home, LOCKED and focused BookActivity. Eight pages on story 0, stored credential, USD 0.068020 recorded and no pending request before and after. No firmware change or automatic story turn. The earlier USB side-button helper expired. The new output was evaluated on the host. See .local/pacing/install.log.
+
+## 2026-12-29 UTC · Synthetic speech on restored Haretic
+
+REAL_R1 · USB 194, sole R1 matched saved hardware identity, owner, slot A, 0900-restored boot digest a6ed5428ff06a16ad29d112f8990e10c458ef0e8258209f4f47aab4f059f14e6, reader 6bd896c7122ac0d6b62ce916c56f63c10e4948ad4ec32aaa61a604a8d753a881, USB power, 95% at start, two cached pages, no pending charge. Checked both cameras closed, no light lab, manual brightness 255. Ran only locally signed, self-targeting synthetic tests with REORDER_TASKS, no INTERNET or RECORD_AUDIO. No mic or camera usage.
+
+The guarded helper under `.local/voice-build` rechecked transport and package pins and used the following commands for each temporary install or removal. Only the test APK was uninstalled. Device owner was removed temporarily for package changes. The deployed reader and data were retained.
+
+```sh
+adb -t 194 shell dpm remove-active-admin --user 0 org.primer.book/org.primer.policy.PrimerAdmin
+adb -t 194 install --no-incremental -t .local/voice-build/synthetic4.apk
+adb -t 194 shell am instrument -w -e class org.primer.speech.DecoderTest org.primer.speech.test/androidx.test.runner.AndroidJUnitRunner
+adb -t 194 uninstall org.primer.speech.test
+adb -t 194 shell dpm set-device-owner --user 0 org.primer.book/org.primer.policy.PrimerAdmin
+```
+
+- Initial owner output check rejected a valid empty-owner variant before install. Re-enrolled and verified LOCKED. First unpaced synthetic dinosaur with banana and silence passed, 10,943 ms cold including setup. Timed reruns passed with silence and three distinct phrases. Limiting OpenBLAS threads did not help and was removed. The first timed runs were screen-off, despite an immediate wake check.
+- At 01:12:25 UTC, while setting up another run, explicit `am start -W -n org.primer.book/.ReturnToPrimerActivity` during re-enrollment overlapped a task removal. Android logged a system_server NullPointerException at ActivityTaskSupervisor.moveHomeRootTaskToFrontIfNeeded from LockTaskController. The kernel uptime and transport persisted, Android boot count changed from 14 to 15 and Primer returned LOCKED automatically. This happened before any voice firmware or reader update. Rechecked the already installed synthetic APK and camera state. Changed cleanup to wait for the enrolled Home task and omit the trampoline.
+- With Primer locked, `adb -t 194 shell input keyevent KEYCODE_SLEEP` and `KEYCODE_WAKEUP` established a fresh awake interval. Ran `.local/backup-r1/.venv/bin/python -I -B -u .local/voice-build/awake.py 194 test`. The 5a52978e31a657f0546824b151cc497ee60a30e1b8bff1d34610386d4d41181d test APK reported awake=true throughout. Cold model load took 6,947 ms. Two 2,050 ms directions produced first usable partials at 3,259 and 3,214 ms and finals 2,440 and 2,289 ms after simulated release. “More bears” and “make it rain” finished 2,303 and 2,194 ms after release. Silence was ignored. All five assertions passed. This is too late for a useful live preview on short phrases. The test includes pacing and the simulated 350 ms rolling buffer. It excludes physical capture and online generation.
+- Removed the pinned test package, re-enrolled and verified boot count 15, unchanged saved story, original reader hash, Home and LOCKED. No additional package remained. Local logs include smoke2, timed1, timed3, timed4, timed5, timed6 and timed7. Actual gesture, speech accuracy with children, live app integration and physical release cutoff remain unverified.

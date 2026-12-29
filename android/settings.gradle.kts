@@ -10,3 +10,4 @@ include(":app", ":core", ":content", ":policy")
 include(":probe")
 
 include(":illustrations")
+include(":speech")

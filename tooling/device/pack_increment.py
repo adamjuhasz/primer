@@ -14,12 +14,20 @@ def pack(folder, stage=1, system_sha256=None):
     api = pinned_installer()
     stock = checked_stock(api)
     recorded = json.loads((folder / 'images.json').read_text())
+    require(set(recorded) == {filename for _, filename, _ in api.package.IMAGES})
     images = {}
     for key, filename, _ in api.package.IMAGES:
         source = folder / filename if key in ('vbmeta', 'super') else Path(stock._file(key))
-        require(sha(source) == recorded[filename])
+        require(source.is_file() and not source.is_symlink() and sha(source) == recorded[filename])
         images[key] = str(source)
     archive = folder / api.package.file_name(version, False, False)
+    match = api.package.NAME.fullmatch(archive.name)
+    require(match and match['version'] == version)
+    if stage == 4:
+        meta = Path(images['vbmeta'])
+        require(meta.stat().st_size == 65536)
+        props, _ = api.flow.avb_parse(meta.read_bytes())
+        require(props.get('com.haretic.version') == version)
     require(not archive.exists() and not archive.with_suffix('').exists())
     with archive.open('xb'):
         pass

@@ -7,7 +7,7 @@ from unittest.mock import patch
 import zipfile
 
 from haretic.increments.services import services as s
-from haretic.increments.services import watchdog
+from haretic.increments.services import voice, watchdog
 
 
 class ServicesTest(unittest.TestCase):
@@ -147,6 +147,9 @@ class WatchdogBuildTest(unittest.TestCase):
         if state == "watchdog":
             markers += (b"Lcom/android/server/wm/PrimerWatchdog; Lcom/android/server/wm/RebootGuard; "
                         b"mPrimerWatchdog PrimerRecovery primer-recovery-attempted")
+        if b"SIDE_VOICE" in (self.root / s.POLICY).read_bytes():
+            state = "voice"
+            markers += b"org.primer.book.SIDE_VOICE mtk-pmic-keys mt6779-keypad setShareIdentityEnabled"
         for name in outputs:
             path = cwd / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -201,3 +204,63 @@ class WatchdogBuildTest(unittest.TestCase):
         (self.root / s.WM / "FallbackTest.java").write_text("unexpected")
         with self.assertRaisesRegex(ValueError, "mismatched paths"):
             s.verify(self.root, "watchdog")
+
+    def prepare_voice(self):
+        with patch("builtins.print"):
+            watchdog.run(self.android, self.result, True)
+        self.compile.reset_mock()
+        self.mock("feature_input", return_value=s.UPSTREAM_FEATURES)
+        pins = {name: tuple(s.sha((self.result / name / file).read_bytes()) for file in s.OUTPUTS[:2])
+                for name in voice.ACCEPTED}
+        mocked = patch.object(voice, "ACCEPTED", pins)
+        self.addCleanup(mocked.stop)
+        mocked.start()
+
+    def test_opt_in_voice_build(self):
+        self.prepare_voice()
+        previous = (self.result / "watchdog.json").read_bytes()
+        with patch("builtins.print"):
+            voice.run(self.android, self.result, False)
+            self.compile.assert_not_called()
+            s.verify(self.root, "watchdog")
+            self.assertFalse((self.result / "voice").exists())
+            voice.run(self.android, self.result, True)
+        self.compile.assert_called_once()
+        s.verify(self.root, "voice")
+        self.assertEqual((self.result / "watchdog.json").read_bytes(), previous)
+        report = json.loads((self.result / "voice.json").read_text())
+        self.assertEqual(report["watchdog"], json.loads(previous)["watchdog"])
+        self.assertEqual(report["voice"]["policy"], s.VOICE_POLICY)
+        self.assertEqual(report["inputs"], {"side-voice.patch": voice.PATCH_HASH})
+        self.assertEqual(report["changed"], list(s.OUTPUTS))
+        with self.assertRaises(ValueError):
+            voice.run(self.android, self.result, True)
+
+    def test_voice_refuses_unverified_inputs(self):
+        self.prepare_voice()
+        for path in (self.comparison, self.result / "watchdog.json", self.live / "services.jar.prof",
+                     self.result / "baseline/services.jar.prof", self.result / "button/services.jar.prof",
+                     self.result / "watchdog/services.jar.prof", self.result / "watchdog/oat/arm64/services.vdex",
+                     self.root / s.ATM, self.root / s.POLICY):
+            with self.subTest(path=path):
+                previous = path.read_bytes()
+                path.write_bytes(b"{}")
+                with self.assertRaises(ValueError):
+                    voice.run(self.android, self.result, True)
+                path.write_bytes(previous)
+        with patch.object(voice, "PATCH", s.PATCH), self.assertRaisesRegex(ValueError, "voice patch"):
+            voice.run(self.android, self.result, True)
+        with patch.object(s, "feature_input", return_value=s.COLD_FEATURES), self.assertRaises(ValueError):
+            voice.run(self.android, self.result, True)
+        (self.result / "voice").symlink_to(self.result / "missing")
+        with self.assertRaisesRegex(ValueError, "Existing"):
+            voice.run(self.android, self.result, True)
+        self.compile.assert_not_called()
+        s.verify(self.root, "watchdog")
+
+    def test_voice_rejects_stale_jar(self):
+        self.prepare_voice()
+        self.compile.side_effect = None
+        with patch("builtins.print"), self.assertRaisesRegex(ValueError, "markers"):
+            voice.run(self.android, self.result, True)
+        self.assertFalse((self.result / "voice.json").exists())

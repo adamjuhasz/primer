@@ -13,14 +13,16 @@ import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 from check_clean_install import (LOCAL, RELEASE, SUPER_SIZE, SimulatedStorage, check_primer_verity,
                                  digest, extents, pinned_installer, require, sha, simulate)
-from haretic.increments.base import ARTWORK, VERSION, VERSIONS
+from haretic.increments.base import ARTWORK, PRIOR_SYSTEMS, VERSION, VERSIONS
 
 STOCK_SHA = "4b45e42a83d2e534eff1d27bb004bf392ef88c1e56768c0f7f6189c57e86b545"
 AVB = LOCAL / "increments/host/android/external/avb"
 PREFIX = 405504
+RESTORED = "haretic-20261228-0900-restored"
 
 
 def descriptors(blob):
@@ -46,7 +48,9 @@ def reviewed(stage, system_sha256):
         return {}
     require(re.fullmatch("[0-9a-f]{64}", system_sha256 or ""))
     result = {"system": system_sha256}
-    if stage == 3:
+    if stage == 4:
+        require(system_sha256 not in PRIOR_SYSTEMS)
+    if stage in (3, 4):
         result["product"] = ARTWORK
     return result
 
@@ -172,11 +176,15 @@ def update(api, stock, pkg):
     return sim
 
 
-def compare_operations(api, stock, pkg):
+def compare_operations(api, stock, pkg, stage=1):
     for mode in ("update", "clean"):
         a, b = [update(api, stock, target) if mode == "update" else simulate(api, target)
                 for target in (stock, pkg)]
         require(a.order == b.order and a.counts == b.counts)
+        if stage == 4 and mode == "update":
+            restored = update(api, SimpleNamespace(version=RESTORED), pkg)
+            require(restored.order == b.order and restored.counts == b.counts)
+            print("PASS HOST simulated update from", RESTORED, "to", pkg.version)
         print("PASS HOST simulated", mode, "same order and byte counts", b.order)
     print("Simulation only. Update skips userdata and metadata. Clean erases them. Both write both LK copies.")
 
@@ -229,7 +237,7 @@ def validate(archive, expected, stage=1, system_sha256=None):
         for name, (size, payload, tree) in actual[1].items():
             print("PASS HOST", name, size, "payload SHA256", payload, "tree SHA256", tree)
         verify_images(folder)
-        compare_operations(api, stock, candidate)
+        compare_operations(api, stock, candidate, stage)
 
 
 if __name__ == "__main__":

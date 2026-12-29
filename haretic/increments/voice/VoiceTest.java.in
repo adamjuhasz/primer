@@ -1,0 +1,242 @@
+class VoiceTest extends SideClick {
+    static class SystemClock {
+        static long now;
+        static long uptimeMillis() { return now; }
+    }
+    static class InputDevice {
+        static InputDevice current;
+        static InputDevice getDevice(int id) { return current; }
+        int id, generation;
+        String name = "mt6779-keypad";
+        boolean external, virtual;
+        int getId() { return id; }
+        int getGeneration() { return generation; }
+        String getName() { return name; }
+        boolean isVirtual() { return virtual; }
+        boolean isExternal() { return external; }
+    }
+    static class KeyEvent extends SideClick.KeyEvent {
+        static final int ACTION_UP = 1, FLAG_FALLBACK = 2, FLAG_VIRTUAL_HARD_KEY = 4;
+        int scan = 116, flags;
+        int getScanCode() { return scan; }
+        int getFlags() { return flags; }
+        int getDeviceId() { return InputDevice.current.id; }
+        InputDevice getDevice() { return InputDevice.current; }
+    }
+    static class BroadcastOptions {
+        boolean share;
+        static BroadcastOptions makeBasic() { return new BroadcastOptions(); }
+        BroadcastOptions setShareIdentityEnabled(boolean enabled) { share = enabled; return this; }
+        boolean toBundle() { return share; }
+    }
+    final java.util.List<String> events = new java.util.ArrayList<>();
+    final Context mContext = new Context();
+    class Context {
+        void sendBroadcastAsUser(Intent event, UserHandle user, String permission, boolean share) {
+            if (!share || user != UserHandle.CURRENT || event.flags != 3
+                    || !"org.primer.book".equals(event.target)) throw new AssertionError();
+            var data = event.extras;
+            if (event.action.equals("org.primer.book.SIDE_CLICK")) {
+                events.add("click:" + data.get("down") + ":" + data.get("up"));
+            } else if (event.action.equals("org.primer.book.SIDE_VOICE")) {
+                events.add(data.get("phase") + ":" + data.get("first") + ":"
+                        + data.get("down") + ":" + data.get("at"));
+            } else throw new AssertionError(event.action);
+        }
+    }
+    boolean mDeviceGoingToSleep;
+    final Schedule mHandler = new Schedule();
+    static class Schedule {
+        final java.util.TreeMap<Long, java.util.List<Runnable>> queue = new java.util.TreeMap<>();
+        void postAtTime(Runnable r, long t) {
+            queue.computeIfAbsent(t, ignored -> new java.util.ArrayList<>()).add(r);
+        }
+        void removeCallbacks(Runnable r) { queue.values().forEach(tasks -> tasks.remove(r)); }
+        void post(Runnable r) { postAtTime(r, SystemClock.now); }
+        void advance(long now) {
+            while (!queue.isEmpty() && queue.firstKey() <= now) {
+                SystemClock.now = Math.max(SystemClock.now, queue.firstKey());
+                queue.pollFirstEntry().getValue().forEach(Runnable::run);
+            }
+            SystemClock.now = now;
+        }
+    }
+
+@METHOD@
+    boolean interactive = true, isInjected, isKeyGestureTriggered;
+    int keyCode = KeyEvent.KEYCODE_POWER;
+    final KeyEvent event = new KeyEvent();
+    void route(KeyEvent event) {
+@HOOK@
+    }
+    VoiceTest() {
+        SystemClock.now = 0;
+        InputDevice.current = new InputDevice();
+    }
+    void edge(int action, long down, long at) {
+        mHandler.advance(at);
+        event.action = action;
+        event.down = down;
+        event.up = at;
+        route(event);
+        mHandler.advance(at);
+    }
+    void press(long t) { edge(0, t, t); }
+    void up(long t) { edge(1, event.down, t); }
+    void first() { press(100); up(450); }
+    void pair() { first(); press(800); }
+    void expect(String... sequence) {
+        if (!events.equals(java.util.List.of(sequence))) throw new AssertionError(events.toString());
+    }
+    static final String CLICK = "click:100:450", DOWN = "down:450:800:800", START = "start:450:800:1250";
+
+    public static void main(String[] args) {
+        VoiceTest t = new VoiceTest();
+        t.pair();
+        t.expect(CLICK, DOWN);
+        t.up(1150);
+        t.press(1300);
+        t.up(1320);
+        t.press(1500);
+        t.mHandler.advance(2200);
+        t.expect(CLICK, DOWN, "click:800:1150", "click:1300:1320");
+
+        // A lone long press never opens the reader microphone.
+        t = new VoiceTest();
+        t.press(100);
+        t.mHandler.advance(10100);
+        t.expect();
+        if (t.shutdowns != 1) throw new AssertionError();
+
+        for (int release : new int[] {351, 449, 450, 7999, 8000, 9999}) {
+            t = new VoiceTest();
+            t.pair();
+            t.up(800 + release);
+            t.mHandler.advance(11000);
+            if (release < 450) t.expect(CLICK, DOWN, "cancel:450:800:" + (800 + release));
+            else if (release < 8000) t.expect(CLICK, DOWN, START, "finish:450:800:" + (800 + release));
+            else t.expect(CLICK, DOWN, START, "cancel:450:800:8800");
+            if (t.shutdowns != 0) throw new AssertionError();
+        }
+        t = new VoiceTest();
+        t.pair();
+        t.event.repeats = 1;
+        t.event.held = true;
+        t.edge(0, 800, 1350);
+        t.mHandler.advance(10799);
+        t.expect(CLICK, DOWN, START, "cancel:450:800:8800");
+        if (t.shutdowns != 0) throw new AssertionError();
+        t.mHandler.advance(10800);
+        if (t.shutdowns != 1) throw new AssertionError();
+
+        for (int i = 0; i < 11; i++) {
+            t = new VoiceTest();
+            t.first();
+            switch (i) {
+                case 0 -> t.interactive = false;
+                case 1 -> t.isInjected = true;
+                case 2 -> t.isKeyGestureTriggered = true;
+                case 3 -> t.showing = true;
+                case 4 -> t.event.scan = 143;
+                case 5 -> InputDevice.current.name = "usb";
+                case 6 -> InputDevice.current.external = true;
+                case 7 -> InputDevice.current.virtual = true;
+                case 8 -> t.event.flags = KeyEvent.FLAG_FALLBACK;
+                case 9 -> t.mDefaultDisplayFocus = new WindowState();
+                case 10 -> t.event.canceled = true;
+            }
+            t.press(800);
+            t.mHandler.advance(1300);
+            if (i == 1) t.expect(CLICK); // Injected keys never enter the physical relay.
+            else t.expect(CLICK, "cancel:450:-1:800");
+        }
+        t = new VoiceTest();
+        t.first();
+        t.press(801);
+        t.mHandler.advance(1300);
+        t.expect(CLICK);
+
+        t = new VoiceTest();
+        t.pair();
+        t.mHandler.advance(1300);
+        t.mDefaultDisplayFocus = null;
+        t.invalidatePrimerSide();
+        t.up(1500);
+        t.expect(CLICK, DOWN, START, "cancel:450:800:1300");
+
+        t = new VoiceTest();
+        t.pair();
+        InputDevice.current = new InputDevice();
+        InputDevice.current.generation++;
+        t.mHandler.advance(1300);
+        t.expect(CLICK, DOWN, "cancel:450:800:1250");
+
+        t = new VoiceTest();
+        t.pair();
+        SystemClock.now = 1550; // Stalled policy thread misses start.
+        t.mHandler.advance(1550);
+        t.expect(CLICK, DOWN, "cancel:450:800:1550");
+
+        t = new VoiceTest();
+        t.first();
+        SystemClock.now = 1051;
+        t.event.action = 0;
+        t.event.down = t.event.up = 800;
+        t.route(t.event);
+        t.mHandler.advance(1500);
+        t.expect(CLICK, "cancel:450:-1:1051");
+
+        // A release has reached input policy but is still queued behind the start timer.
+        for (long release : new long[] {350, 449, 450, 510}) {
+            t = new VoiceTest();
+            t.pair();
+            SystemClock.now = 800 + release;
+            t.event.action = KeyEvent.ACTION_UP;
+            t.event.up = SystemClock.now;
+            t.route(t.event);
+            t.mHandler.advance(11000);
+            if (release == 350) t.expect(CLICK, DOWN, "click:800:1150");
+            else t.expect(CLICK, DOWN, "cancel:450:800:" + (800 + release));
+            if (t.shutdowns != 0) throw new AssertionError();
+        }
+
+        // A canceled third press interrupts the reader's pending triple. A new pair
+        // must reach the app as a pair, even within the old 350 ms click window.
+        t = new VoiceTest();
+        t.pair();
+        t.up(900);
+        t.press(950);
+        t.event.canceled = true;
+        t.up(1000);
+        t.event.canceled = false;
+        t.press(1050);
+        t.up(1100);
+        t.press(1150);
+        t.up(1200);
+        t.expect(CLICK, DOWN, "click:800:900", "cancel:900:950:1000",
+                "click:1050:1100", "down:1100:1150:1150", "click:1150:1200");
+
+        // Focus changes between short presses also revoke a pending single.
+        t = new VoiceTest();
+        t.first();
+        t.invalidatePrimerSide();
+        t.mHandler.advance(500);
+        t.expect(CLICK, "cancel:450:-1:450");
+
+        t = new VoiceTest();
+        t.pair();
+        t.mHandler.advance(1300);
+        t.mDeviceGoingToSleep = true;
+        t.invalidatePrimerSide();
+        t.mHandler.advance(10800);
+        t.expect(CLICK, DOWN, START, "cancel:450:800:1300");
+        if (t.shutdowns != 1) throw new AssertionError();
+
+        t = new VoiceTest();
+        InputDevice.current.name = "mtk-pmic-keys";
+        InputDevice.current.id = 4;
+        t.pair();
+        t.edge(1, 799, 1400);
+        t.expect(CLICK, DOWN, START, "cancel:450:800:1400");
+    }
+}

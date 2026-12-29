@@ -11,6 +11,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 PATCH = HERE.parent / "button/side-click.patch"
+VOICE_POLICY = "d05b12ba412621804062b2ed55d577123a77e8906916c7ae94d161a540f8c33f"
 REV = "deae936a3562542ec9cdba9b676e2d9b4d480539"
 DEVICE_REV = "7e62f5006a6c8f28a2ea5fb96ea5b70722fc7506"
 FEATURES = "permissions/r1-hardware.xml"
@@ -84,7 +85,7 @@ def verify(root, state):
     extra = git(root, "ls-files", "--others", "-z")
     changed = set((diff + extra).decode().split("\0")) - {""}
     expected = {"cold": set(COLD), "baseline": set(), "button": {POLICY},
-                "watchdog": {POLICY, *WATCHDOG_HASHES}}[state]
+                "watchdog": {POLICY, *WATCHDOG_HASHES}, "voice": {POLICY, *WATCHDOG_HASHES}}[state]
     require(changed == expected, f"{state} mismatched paths {sorted(changed ^ expected)}")
     if state == "cold":
         for name, digest in COLD.items():
@@ -98,13 +99,15 @@ def verify(root, state):
             "Unexpected pristine policy")
     require(sha(PATCH.read_bytes()) == "bd43d6eb1c65613438794292d9312a23393c2e3953df9341066393c10fae2ca6",
             "Unexpected button patch")
-    if state in ("button", "watchdog"):
+    if state == "voice":
+        require(sha(policy.read_bytes()) == VOICE_POLICY, "Unexpected voice changes")
+    elif state in ("button", "watchdog"):
         require(sha(policy.read_bytes()) == "b091071f3e9fe9a83b14eaed134be0cdc632dde90bfa81b59e8f598c122a91ea",
                 "Unexpected button changes")
     else:
         require(policy.read_bytes() == pristine, "Unexpected policy")
         git(root, "apply", "--check", "--whitespace=error", PATCH)
-    if state == "watchdog":
+    if state in ("watchdog", "voice"):
         for name, digest in WATCHDOG_HASHES.items():
             path = root / name
             require(path.resolve() == path and path.is_file() and sha(path.read_bytes()) == digest,
@@ -122,7 +125,7 @@ def restore(root):
     verify(root, "baseline")
 
 
-def dex_hashes(jar, button, *, watchdog=False):
+def dex_hashes(jar, button, *, watchdog=False, voice=False):
     markers = [b"PhoneWindowManager;", b"org.primer.book", b"SIDE_CLICK",
                b"PrimerWatchdog", b"RebootGuard", b"ro.primer."]
     expected = set(markers[:3 if button else 1])
@@ -131,6 +134,11 @@ def dex_hashes(jar, button, *, watchdog=False):
         markers.extend([b"Lcom/android/server/wm/PrimerWatchdog;", b"Lcom/android/server/wm/RebootGuard;",
                         b"mPrimerWatchdog", b"PrimerRecovery", b"primer-recovery-attempted"])
         expected.update(set(markers) - {b"ro.primer."})
+    if voice:
+        require(watchdog, "Voice requires watchdog")
+        markers.extend([b"org.primer.book.SIDE_VOICE", b"mtk-pmic-keys", b"mt6779-keypad",
+                        b"setShareIdentityEnabled"])
+        expected.update(markers[-4:])
     found = set()
     hashes = {}
     with zipfile.ZipFile(jar) as archive:
@@ -152,7 +160,8 @@ def inspect_outputs(folder, state, policy):
         require(path.resolve() == path and path.is_file() and path.stat().st_size > 0,
                 f"Missing or unsafe output {path}")
         hashes[relative] = sha(path.read_bytes())
-    dex = dex_hashes(folder / OUTPUTS[0], state in ("button", "watchdog"), watchdog=state == "watchdog")
+    dex = dex_hashes(folder / OUTPUTS[0], state in ("button", "watchdog", "voice"),
+                     watchdog=state in ("watchdog", "voice"), voice=state == "voice")
     return {"files": hashes, "dex": dex, "policy": policy}
 
 

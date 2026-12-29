@@ -8,6 +8,7 @@ Use only the private non-root, Google-free Haretic 20261222-1654 release on the 
 | 1 | New AVB development image over identical stock filesystems, matching the R1 kernel features | Verified archive, stock update rehearsal, observed first boot, active integrity checks, USB authorization retained, no resets |
 | 2 | Focused short presses and hold-to-shut-down in Haretic's power policy, separately installed reader | Compare pristine and modified services, review preoptimization compatibility, test wake, click counts, shutdown, wheel, gestures and intentional launcher exit |
 | 3 | Watchdog and Android artwork | Test ordinary and stalled startup separately, verify no relaunch on deliberate exit |
+| 4 | Supervised voice relay on stage 3 | Review the new services build, unchanged artwork, forward update from 0900, recovery, authenticated input and ten-second shutdown |
 
 These are checkpoints. A failed comparison or first boot stops progression. Preserving the early Haretic splash is intentional. The loader, charging and power protections remain upstream.
 
@@ -38,7 +39,7 @@ and inspect compiled code before accepting any change. The private builder's
 boot classpath differs from the release. Never import its preoptimized files.
 Use [the guarded EROFS builder](erofs/README.md) with the reviewed JAR and
 matching ART profile for each stage. Use the [artwork builder](artwork/README.md)
-only for stage 3. Both steps start with the pinned release.
+for stage 3. Stage 4 reuses that exact product filesystem. Both steps start with the pinned release.
 
 After checking the rebuild log, pass the exact accepted system EROFS SHA-256
 as SYSTEM_SHA to each command. Generate a new directory for every build.
@@ -67,3 +68,38 @@ payloads, logical extents, AVB boot policy and all stock installer operations.
 Do not substitute hashes from another build. The Haretic installer reads the
 incremental channel from vbmeta. Android's original Haretic version string
 alone cannot identify these updates.
+
+## Stage 4 supervised voice trial
+
+Use the [optional services build](services/README.md#optional-fourth-comparison-for-a-supervised-voice-trial).
+Complete the DEX, profile and preoptimization review before preparing a system
+filesystem. Record the SHA-256 of the reviewed raw system EROFS as VOICE_SHA.
+The builder and checker reject the previous stock, button and watchdog system
+payloads. PRODUCT_EROFS must be the verified stage 3 raw product with SHA-256
+`71eebdc7045584fe91cad22b855fe78568f92f018067092950973027dcc56e05`.
+Use a new output directory on the Linux builder.
+
+```sh
+python3 haretic/increments/base.py "$STOCK" "$ANDROID" "$VOICE_OUTPUT" \
+  --stage 4 --system "$VOICE_EROFS" --system-sha256 "$VOICE_SHA" --product "$PRODUCT_EROFS"
+```
+
+On the Mac, use a fresh directory with only the new images.json, vbmeta.img
+and super.img. Set ARCHIVE to the resulting
+`haretic-20261229-1000-primervoice-r1_bvN.tar.xz` path and EXPECTED to the
+reviewed archive SHA-256 for the independent check.
+
+```sh
+source tooling/env.sh
+PYTHONPATH=tooling/device:. python3 -B -m unittest tooling.device.test_increment -v
+python3 tooling/device/pack_increment.py "$DIRECTORY" --stage 4 --system-sha256 "$VOICE_SHA"
+python3 tooling/device/check_increment.py "$ARCHIVE" --sha256 "$EXPECTED" \
+  --stage 4 --system-sha256 "$VOICE_SHA"
+```
+
+The primervoice channel keeps the same 72-byte AVB property body as the
+nightly and `haretic-20261228-0900-restored`. Validation checks update
+eligibility from stage 3 and simulates the update with the 0900 installed
+version in addition to the stock simulations. This checks the installer
+sequence only. The 0900 archive is older than stage 4. Prepare and verify a
+forward recovery path separately before any installation.

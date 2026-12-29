@@ -260,13 +260,14 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
             (speech?.status(count) ?: "") + extra
     }
 
-    private fun paid(n: Int, part: String, ready: () -> Boolean, call: (InferenceLog) -> BigInteger?) {
+    private fun paid(n: Int, part: String, ready: () -> Boolean, directed: Boolean,
+                     call: (InferenceLog) -> BigInteger?) {
         check(n == count && !ledger().pending && ready())
         val charge = file(n, "bill-$part")
         check(charge.createNewFile())
         charge.writeSafely("pending".toByteArray())
         storage.syncDirectory()
-        val log = InferenceLog(dir, n, part, parentOf(n))
+        val log = InferenceLog(dir, n, part, parentOf(n), if (directed) ready else null)
         val cost = try {
             val amount = call(log)
             log.checking("receipt")
@@ -275,6 +276,11 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
             charge.writeSafely(receipt(amount))
             storage.syncDirectory()
             amount
+        } catch (e: VoiceCanceledBeforeSend) {
+            log.finish(BigInteger.ZERO, e)
+            charge.writeSafely(receipt(BigInteger.ZERO))
+            storage.syncDirectory()
+            throw e
         } catch (e: UnusableScene) {
             log.finish(e.micros, e)
             charge.writeSafely(receipt(e.micros))
@@ -293,13 +299,16 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
         return marker.read(10).decodeToString().toInt().also { require(it in 0 until n) }
     }
 
-    private fun reserveDraft(n: Int, parent: Int) {
+    private fun reserveDraft(n: Int, parent: Int, directed: Boolean = false) {
         // A pre-existing journal may belong to an older installed app. Never claim
         // it for speculation or silently overwrite a paid slot.
-        check(listOf("ahead", "commit", "review", "abandoned", "parent", "scene", "raw",
+        check(listOf("ahead", "directed", "commit", "review", "abandoned", "parent", "scene", "raw",
             "page", "bill-plan", "bill-retry", "bill-draw", "bill-inspect", "bill-speak")
             .all { Files.notExists(file(n, it).toPath()) })
         file(n, "ahead").writeSafely(parent.toString().toByteArray())
+        // After a crash, an ordinary tap must not resume a failed voice request as
+        // a generic fallback or re-log its unfinished illustration and narration.
+        if (directed) file(n, "directed").writeSafely(byteArrayOf(1))
         storage.syncDirectory()
     }
 
@@ -316,12 +325,23 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
     /** Resolve a real tap on the same serial worker as preparation. Read the index
      * here, since a draw in flight at tap time may just have committed. */
     @Synchronized fun turnFrom(parent: Int, key: () -> String, ready: () -> Boolean,
-                               progress: (String) -> Unit): Int {
+                               progress: (String) -> Unit): Int =
+        turn(parent, null, key, ready, progress)
+
+    /** Only locally approved story words. Never reuse a speculative plan for an explicit idea. */
+    @Synchronized fun voiceTurnFrom(from: Int, suggestion: String, key: () -> String, ready: () -> Boolean,
+                                    progress: (String) -> Unit): Int {
+        require(primer.StoryWords.suggestion(suggestion) == suggestion)
+        return turn(from, suggestion, key, ready, progress)
+    }
+
+    private fun turn(parent: Int, suggestion: String?, key: () -> String, ready: () -> Boolean,
+                     progress: (String) -> Unit): Int {
         require(isVisible(parent))
         check(ready())
         seen(parent)
         val last = pages.lastOrNull()
-        if (last != null && last.draft && last.parent == parent) {
+        if (suggestion == null && last != null && last.draft && last.parent == parent) {
             val n = count - 1
             progress("cached")
             readPage(n) // Check the image and its binding before offering it.
@@ -329,7 +349,8 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
             return n
         }
         val unfinished = draftParent(count)
-        if (unfinished != null && unfinished != parent) {
+        if (unfinished != null && (suggestion != null || unfinished != parent ||
+                !Files.notExists(file(count, "directed").toPath()))) {
             // A branch away from an interrupted draft must not inherit its text,
             // reference picture, in-flight audio or uncertain payment.
             check(!file(count, "commit").exists() && !file(count, "review").exists())
@@ -338,9 +359,9 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
             index = Index(pages + listOf(null))
         }
         val n = count
-        if (draftParent(n) == null && listOf("bill-plan", "scene", "parent", "bill-draw")
-                .none { file(n, it).exists() }) reserveDraft(n, parent)
-        advanceFrom(n, parent, key, ready, progress)
+        if (suggestion != null || (draftParent(n) == null && listOf("bill-plan", "scene", "parent", "bill-draw")
+                .none { file(n, it).exists() })) reserveDraft(n, parent, directed = suggestion != null)
+        generate(n, parent, key, ready, progress, suggestion)
         if (pages[n]?.draft == true) index = Index(pages, n)
         return n
     }
@@ -359,8 +380,13 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
     fun advance(n: Int, key: () -> String, ready: () -> Boolean, progress: (String) -> Unit) =
         advanceFrom(n, n - 1, key, ready, progress)
 
-    @Synchronized fun advanceFrom(n: Int, parent: Int, key: () -> String, ready: () -> Boolean, progress: (String) -> Unit) {
+    @Synchronized fun advanceFrom(n: Int, parent: Int, key: () -> String, ready: () -> Boolean, progress: (String) -> Unit) =
+        generate(n, parent, key, ready, progress, null)
+
+    private fun generate(n: Int, parent: Int, key: () -> String, ready: () -> Boolean,
+                         progress: (String) -> Unit, suggestion: String?) {
         check(n == count && ready())
+        check(suggestion != null || Files.notExists(file(n, "directed").toPath()))
         require(if (n == 0) parent == -1 else isVisible(parent))
         draftParent(n)?.let { require(it == parent) }
         val sceneFile = file(n, "scene")
@@ -406,13 +432,14 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
                     if (file(n, "bill-$part").exists()) continue
                     progress(if (part == "plan") "writing" else "retrying")
                     try {
-                        paid(n, part, ready) { log ->
+                        paid(n, part, ready, directed = suggestion != null) { log ->
                             val slots = history(parent)
                             val plan = if (speech == null) {
-                                writer.plan(key(), slots.map { requireNotNull(pages[it]).scene }, log, retry = part == "retry")
+                                writer.plan(key(), slots.map { requireNotNull(pages[it]).scene }, log,
+                                    retry = part == "retry", suggestion = suggestion)
                             } else {
                                 writer.planPage(key(), slots.map(::ancestor), log, retry = part == "retry",
-                                    pageNumber = index.depths[parent] + 2)
+                                    pageNumber = index.depths[parent] + 2, suggestion = suggestion)
                             }
                             log.checking("archive")
                             plan.page?.let { saveStory(n, parent, it) }
@@ -425,6 +452,7 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
                     }
                 }
                 if (!sceneFile.exists()) {
+                    check(suggestion == null) // No unrelated drawing after two rejected voice plans.
                     val fallback = "${character(seed)} discovers something unexpected that changes the adventure"
                     sceneFile.writeSafely(fallback.toByteArray())
                     storage.syncDirectory()
@@ -435,12 +463,14 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
         require(NextScene.isGenerated(scene))
         if (needsDraw) {
             progress("drawing")
-            paid(n, "draw", ready) { log ->
+            paid(n, "draw", ready, directed = suggestion != null) { log ->
                 // Launch speech once beside the paid image. Neither a speech failure
                 // nor waiting for its bytes can delay publication of this picture.
                 speech?.let { narrator ->
                     try {
-                        story(n, parent, scene)?.let { narrator.start(n, it.speech(), key, ready) }
+                        story(n, parent, scene)?.let {
+                            narrator.start(n, it.speech(), key, ready, directed = suggestion != null)
+                        }
                     } catch (_: Exception) {
                         // A voice or storage failure leaves the picture readable.
                     }

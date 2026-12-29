@@ -8,10 +8,14 @@ import java.math.BigInteger
 import java.security.MessageDigest
 import java.util.Base64
 
+/** Raised only after journaling and before the transport has been invoked. */
+internal class VoiceCanceledBeforeSend : IllegalStateException()
+
 /** One record per exclusive billing slot. No HTTP headers, exception messages or raw envelopes. */
 internal class InferenceLog(
     private val dir: File, private val index: Int, private val part: String,
-    private val parent: Int = index - 1
+    private val parent: Int = index - 1,
+    private val voiceActive: (() -> Boolean)? = null
 ) {
     companion object {
         private const val LIMIT = 24 * 1024
@@ -57,6 +61,13 @@ internal class InferenceLog(
     private var phase = "request"
     private var started = false
 
+    // A voice request and even a rejected reply may contain the same private note.
+    private var omitText = voiceActive != null
+    fun omitText() {
+        check(!started)
+        omitText = true
+    }
+
     private fun save(outcome: String) {
         row.addProperty("outcome", outcome)
         val bytes = row.toString().toByteArray()
@@ -73,13 +84,13 @@ internal class InferenceLog(
         row.addProperty("route", only?.asJsonArray?.single()?.asString ?: model.substringAfter(':', "auto"))
         if (part == "speak") {
             val input = body["input"].asString
-            row.addProperty("prompt", input)
+            if (!omitText) row.addProperty("prompt", input)
             row.addProperty("voice", body["voice"].asString)
             row.addProperty("estimatedMicrosUsd", speechMicros(input))
         } else if (part == "draw") {
-            row.addProperty("prompt", body["prompt"].asString)
+            if (!omitText) row.addProperty("prompt", body["prompt"].asString)
             if (body.has("input_references")) row.addProperty("reference", "$parent-page")
-        } else {
+        } else if (!omitText) {
             val messages = JsonArray()
             for (item in body["messages"].asJsonArray) {
                 val message = item.asJsonObject
@@ -104,6 +115,12 @@ internal class InferenceLog(
         row.addProperty("startedAtEpochMs", System.currentTimeMillis())
         save("started")
         started = true
+        // Serialization, key lookup and journal I/O can outlive a foreground visit.
+        val active = try { voiceActive?.invoke() ?: true } catch (_: Exception) { false }
+        if (!active) {
+            phase = "inactive"
+            throw VoiceCanceledBeforeSend()
+        }
         phase = "transport"
     }
 
@@ -122,7 +139,7 @@ internal class InferenceLog(
         phase = "response"
         runCatching { response.reportedPrice() }.getOrNull()?.let { row.addProperty("priceUsd", it) }
         if (part == "draw") return
-        response["provider"]?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+        if (!omitText) response["provider"]?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
             ?.asString?.takeIf { it.isNotBlank() && it.length <= 128 }
             ?.let { row.addProperty("provider", redacted(it, key)) }
         val choice = response["choices"]?.takeIf { it.isJsonArray }?.asJsonArray
@@ -130,6 +147,7 @@ internal class InferenceLog(
         val finish = choice["finish_reason"]?.takeIf { it.isJsonPrimitive }?.asString
         if (finish in setOf("stop", "length", "content_filter", "tool_calls", "error"))
             row.addProperty("finishReason", finish)
+        if (omitText) return
         val message = choice["message"]?.takeIf { it.isJsonObject }?.asJsonObject ?: return
         val text = message["content"]?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
         if (text != null) {

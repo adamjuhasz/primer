@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     kotlin("android")
@@ -63,6 +65,12 @@ android {
             versionNameSuffix = "-connected-lab"
             manifestPlaceholders["stockApplication"] = ".ConnectedApplication"
         }
+        create("voiceLab") {
+            initWith(getByName("connectedLab"))
+            versionNameSuffix = "-voice-lab"
+            manifestPlaceholders["stockApplication"] = ".VoiceApplication"
+            ndk.abiFilters.add("arm64-v8a")
+        }
         // Unsigned engineering input for Haretic. Sign locally before preprocessed import.
         create("connectedOs") {
             initWith(getByName("appliance"))
@@ -82,6 +90,9 @@ android {
     sourceSets["stockFault"].manifest.srcFile("src/stockLab/AndroidManifest.xml")
     sourceSets["connectedLab"].java.srcDirs("src/stockLab/java", "src/lab/java")
     sourceSets["connectedLab"].manifest.srcFile("src/stockLab/AndroidManifest.xml")
+    sourceSets["voiceLab"].java.srcDirs("src/stockLab/java", "src/lab/java", "src/connectedLab/java")
+    sourceSets["voiceLab"].res.srcDir("src/connectedLab/res")
+    sourceSets["voiceLab"].manifest.srcFile("src/stockLab/AndroidManifest.xml")
     sourceSets["connectedOs"].java.srcDir("src/connectedLab/java")
     sourceSets["connectedOs"].res.srcDir("src/connectedLab/res")
     sourceSets["lab"].java.srcDir("src/appliance/java")
@@ -97,6 +108,9 @@ dependencies {
     add("stockFaultImplementation", project(":policy"))
     add("connectedLabImplementation", project(":policy"))
     add("connectedLabImplementation", project(":illustrations"))
+    add("voiceLabImplementation", project(":policy"))
+    add("voiceLabImplementation", project(":illustrations"))
+    add("voiceLabImplementation", project(":speech"))
     add("connectedOsImplementation", project(":policy"))
     add("connectedOsImplementation", project(":illustrations"))
     add("labImplementation", project(":policy"))
@@ -125,5 +139,30 @@ android.sourceSets["lab"].assets.srcDir(layout.buildDirectory.dir("lab-assets"))
 android.sourceSets["stockLab"].assets.srcDir(layout.buildDirectory.dir("lab-assets"))
 android.sourceSets["stockFault"].assets.srcDir(layout.buildDirectory.dir("lab-assets"))
 android.sourceSets["connectedLab"].assets.srcDir(layout.buildDirectory.dir("lab-assets"))
-tasks.matching { it.name in setOf("preLabBuild", "preStockLabBuild", "preStockFaultBuild", "preConnectedLabBuild") }
+android.sourceSets["voiceLab"].assets.srcDir(layout.buildDirectory.dir("lab-assets"))
+tasks.matching { it.name in setOf("preLabBuild", "preStockLabBuild", "preStockFaultBuild", "preConnectedLabBuild", "preVoiceLabBuild") }
     .configureEach { dependsOn(labBook) }
+
+val speechModel = tasks.register<Sync>("prepareSpeechModel") {
+    val archive = rootProject.file("../.local/speech/vosk-model-small-en-us-0.15.zip")
+    inputs.file(archive)
+    from(archive)
+    into(layout.buildDirectory.dir("speech-model"))
+    doFirst {
+        val digest = MessageDigest.getInstance("SHA-256")
+        archive.inputStream().use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        check(digest.digest().joinToString("") { "%02x".format(it) } ==
+            "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498") {
+            "Unexpected speech model. Run bash tooling/speech-model.sh from the repository."
+        }
+    }
+}
+android.sourceSets["voiceLab"].assets.srcDir(layout.buildDirectory.dir("speech-model"))
+tasks.matching { it.name == "preVoiceLabBuild" }.configureEach { dependsOn(speechModel) }

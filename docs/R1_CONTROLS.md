@@ -17,7 +17,7 @@ Primer opens at boot on the stage 3 Haretic system with the `connectedLab` reade
 | Start over | Triple-click while reading. New stories alternate between Moss the dinosaur and Maple the bear. Earlier stories stay archived. |
 | **Power off** | **Hold the side button continuously for 10 seconds.** The system requests shutdown without a menu. Releasing early cancels it. Wait for generation and software updates to finish first. |
 
-Keep each click and gap within **350 ms**. After a triple, wait one second. The reader has no microphone permission. [Push-to-talk](PUSH_TO_TALK.md) is a separate proposal.
+Keep each click and gap within **350 ms**. After a triple, wait one second. The standard reader has no microphone permission. The optional [voice test](PUSH_TO_TALK.md) adds a second gesture. Click once, press again within 350 ms, hold until **Listening**, speak and release before eight seconds.
 
 ## Leave the book, adjust brightness and return
 

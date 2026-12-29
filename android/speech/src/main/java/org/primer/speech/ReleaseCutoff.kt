@@ -1,0 +1,16 @@
+package org.primer.speech
+
+/** Use a conservative frame end bound. All timestamps are in Android uptime milliseconds. */
+internal class ReleaseCutoff {
+    @Volatile private var end = Long.MAX_VALUE
+    val released get() = end != Long.MAX_VALUE
+
+    fun end(at: Long, now: Long): Boolean {
+        if (at < 0 || at > now || now - at > DoubleHold.DELIVERY_MS || released) return false
+        end = at
+        return true
+    }
+
+    fun waitForRelease(frame: Long, now: Long) = !released && now - frame <= DoubleHold.DELIVERY_MS
+    fun includes(frame: Long) = frame < end
+}

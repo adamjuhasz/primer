@@ -52,6 +52,14 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     private var framePending = false
     private var paused = false
     private val clearPause = Runnable { paused = false; invalidate() }
+    private var speech: StoryLabel? = null
+    fun voiceCue(text: String?) {
+        paused = false
+        speech = text?.let {
+            StoryLabel(resources, it.takeLast(28), 27f, 338f, 0xfffff3d6.toInt(), weight = 540f)
+        }
+        invalidate()
+    }
     fun showPaused() {
         removeCallbacks(clearPause)
         paused = true
@@ -248,6 +256,13 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
                     brush.color = 0xff132540.toInt()
                     canvas.drawRoundRect(164f, 520f, 316f, 578f, 29f, 29f, brush)
                     pausedLabel.draw(canvas, 240f, 549f)
+                }
+                speech?.let {
+                    brush.color = 0xf2172941.toInt()
+                    canvas.drawRoundRect(30f, 518f, 450f, 591f, 36f, 36f, brush)
+                    brush.color = gold
+                    canvas.drawCircle(65f, 555f, 9f, brush)
+                    it.draw(canvas, 258f, 555f)
                 }
             } else {
                 canvas.drawColor(0xff182642.toInt())
