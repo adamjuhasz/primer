@@ -67,7 +67,12 @@ Run `make demo-os` on this Apple Silicon Mac. It creates and opens **PrimerOS VM
 
 Use an Apple Silicon Mac, JDK 17, Node 24.11.1, npm 11 and Python 3.11+. Set `PRIMER_JDK` to the JDK home if outside Homebrew's openjdk@17 location. Project-local SDK/AVDs, Gradle caches and logs live under ignored `.local/`. First setup downloads several GB. Only run bootstrap after approval to install dependencies and accept the applicable Android SDK licenses. It does not fetch firmware or touch an attached R1.
 
+The image tests require Pillow. Install FFmpeg and FFprobe on your PATH for the audio tests. Keep the virtual environment active when running the Make targets. Run `make build` before the offline Haretic targets to populate the Android dependency cache.
+
 ```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install Pillow==12.1.1
 make bootstrap APPROVE_SETUP=yes  # first setup only
 make doctor
 make test-host
@@ -90,6 +95,8 @@ make stop SERIAL=emulator-5570
 Only one visible ADB target is accepted. A physical USB entry, another emulator, an unknown identity or a remote server override blocks execution. Start with no ADB targets. Startup waits for the specified local AVD to become online. Stop uses a guarded emulator console shutdown after sync. No snapshots or automated resets. Keep the project at the same path while using generated AVD descriptors. Never use broad connected Gradle tasks.
 
 ## Offline TEST fixtures
+
+The [fixture signing key](tooling/fixtures/test/TEST-private.fixture) is intentionally public. Anyone can sign a TEST pack. Never trust this key in a release. Keep real credentials, device profiles, firmware backups and signing material outside Git. The [ignore rules](.gitignore) cover local workspaces and build output.
 
 The checked-in fixtures are ready to use. Run `make fixtures` to regenerate the synthetic book and signed test vectors. Signature bytes can change. To try a different signed TEST pack, use `make demo SERIAL=emulator-5574 PACK=/absolute/path/to/book.primer` on the non-kiosk API 36 AVD. A stale revision cannot replace a different active collection.
 
@@ -123,3 +130,7 @@ The stress suite samples window focus after 1,000 navigation actions. The indepe
 - [Pack contract](docs/PACK_FORMAT.md) · [Importer](docs/IMPORT.md) · [Replay](docs/REPLAY.md) · [Measurements](docs/BENCHMARK_PROTOCOL.md)
 - [Physical checklist](docs/HARDWARE_SESSION.md) · [Recovery prerequisites](docs/RECOVERY.md) · [Firmware inventory](firmware/source-manifest.json)
 - `make battery-model` writes hypothetical CSV and JSON. `make hardware-plan` only prints proposed read-only diagnostics. `make evidence` writes a local run and artifact index to `bench/results/evidence.json`. Raw test captures remain local. See `make help` for the command list.
+
+## Third-party material
+
+The [Haretic patches](haretic/UPSTREAM.md) show PrimerOS changes against upstream source. The patches preserve upstream notices, including the LibreMobileOS Foundation copyright in the hardware face patch. The [Apache 2.0 license](docs/licenses/Apache-2.0.txt) accompanies upstream material marked Apache-2.0. The Gradle wrapper also includes its license in the JAR. The hardware vendor files, private build cache and installable firmware are separate from this repository.
