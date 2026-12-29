@@ -25,6 +25,7 @@ class NarratedBookTest {
     private val audio = frame + frame
     private var failSpeech = false
     private var failImage = false
+    private val openings = mutableListOf<String>()
     private var word = "acorn"
     private val draw = Router { path, body, _ ->
         assertEquals("/images", path)
@@ -39,8 +40,18 @@ class NarratedBookTest {
         val context = request["messages"].asJsonArray.last().asJsonObject["content"].asString.toByteArray().json()
         contexts.add(context)
         val hero = context["hero"].asString.substringBefore(',')
+        val word = if (context["page"].asInt == 1) {
+            assertEquals(setOf("hero", "page"), context.keySet())
+            assertFalse(request.toString().contains("golden star") || request.toString().contains("blue bubble"))
+            assertTrue(request.toString().contains("entirely new story"))
+            openings.removeFirstOrNull() ?: when (hero) {
+                "Maple" -> "drum"
+                "Moss" -> "sled"
+                else -> "boat"
+            }
+        } else this.word
         val text = """{"illustration":"$hero picks up a small $word",
-            "lines":[{"text":"Look, a $word!","cue":"excited"},{"text":"An adventure!","cue":"whispering"}],
+            "lines":[{"text":"Look, $hero, a $word!","cue":"excited"},{"text":"An adventure!","cue":"whispering"}],
             "memory":{"story_so_far":"$hero found a $word.","remember":"A private note","in_play":""}}"""
         """{"model":"$WRITER_MODEL","choices":[{"finish_reason":"stop","message":{"content":${JsonPrimitive(text)}}}],"usage":{"cost":0.00002}}""".toByteArray()
     }
@@ -79,7 +90,7 @@ class NarratedBookTest {
         assertEquals(1, choices.size)
         assertEquals(listOf("sarah", "george", "lily"), choices[0])
         assertEquals(listOf("lily","lily","lily"), requests.map { it["voice"].asString })
-        assertEquals("[excited] Look, a leaf! An adventure!", requests.last()["input"].asString)
+        assertEquals("[excited] Look, Maple, a leaf! An adventure!", requests.last()["input"].asString)
         assertEquals(2, contexts.last()["page"].asInt)
         assertFalse(contexts.last().toString().contains("acorn"))
         val restarted = library()
@@ -100,6 +111,97 @@ class NarratedBookTest {
         assertEquals(6, requests.size)
         assertTrue(active.current.status().contains("narrator=lily"))
         assertTrue(active.current.inferences().any { it.contains("eleven-v4-turbo") })
+    }
+
+    @Test fun rejectsRecycledOpeningAcrossHeroesAndKeepsOnlyTheNewBooksNotes() {
+        fun library() = StoryLibrary(temp.root) { open(it) }
+        val books = library()
+        books.current.next()
+        assertTrue(books.reset({ "fake" }, { true }))
+        assertTrue(books.reset({ "fake" }, { true }))
+        assertTrue(books.current.details().contains("Pip"))
+        assertTrue(contexts.last()["hero"].asString.contains("bunny"))
+        openings.addAll(listOf("boat", "trumpet"))
+        assertTrue(books.reset({ "fake" }, { true }))
+        assertEquals(5, contexts.size)
+        assertEquals(4, requests.size)
+        assertTrue(books.current.status().contains("spendMicros=8040"))
+        assertTrue(books.current.details().contains("Maple picks up a small trumpet"))
+        assertTrue(library().archive(0).details().contains("drum"))
+        library().current.next()
+        assertEquals("Maple found a trumpet.", contexts.last()["memory"].asJsonObject["story_so_far"].asString)
+        assertFalse(contexts.last().toString().contains("boat"))
+    }
+
+    private fun library() = StoryLibrary(temp.root) { open(it) }
+
+    private fun rejectOpening() {
+        openings.addAll(listOf("drum", "drum"))
+        assertThrows(IllegalStateException::class.java) { library().reset({ "fake" }, { true }) }
+        assertEquals(0, library().current.storyId)
+        assertEquals(1, requests.size)
+    }
+
+    @Test fun twoRejectedOpeningsStayArchivedAndOnlyAnExplicitResetStartsANewJournal() {
+        library().current.next()
+        rejectOpening()
+        val failed = library().archive(1).inferences()
+        assertEquals(2, failed.size)
+        assertTrue(library().archive(1).status().contains("pages=0 pending=false spendMicros=40"))
+        assertEquals(3, contexts.size)
+        assertFalse(library().reset({ error("inactive") }, { false }))
+        assertFalse(temp.root.resolve(storyFolder(2)).exists())
+        val retry = library()
+        assertTrue(retry.reset({ "fake" }, { true }))
+        assertEquals(2, retry.resetStoryId)
+        assertEquals(2, library().current.storyId)
+        assertTrue(retry.current.details().contains("Pip"))
+        assertEquals(4, contexts.size)
+        assertEquals(listOf("lily", "george"), requests.map { it["voice"].asString })
+        assertEquals(failed, library().archive(1).inferences())
+        assertArrayEquals(jpeg, library().archive(0).page(0))
+    }
+
+    @Test fun anotherFailedJournalAndFocusLossPreservePreparedResetAcrossRestart() {
+        library().current.next()
+        rejectOpening()
+        rejectOpening()
+        assertEquals(5, contexts.size)
+        assertTrue(library().archive(2).status().contains("spendMicros=40"))
+        openings.add("trumpet")
+        var foreground = true
+        assertFalse(library().reset({ "fake" }, { foreground }) { if (it == "publish") foreground = false })
+        assertEquals(0, library().current.storyId)
+        assertArrayEquals(jpeg, library().archive(3).page(0))
+        assertTrue(library().reset({ error("already purchased") }, { true }))
+        assertEquals(3, library().current.storyId)
+        assertEquals(6, contexts.size)
+        assertEquals(listOf("lily", "george"), requests.map { it["voice"].asString })
+    }
+
+    @Test fun ambiguousOrDamagedRejectionsNeverAuthorizeFreshPurchases() {
+        library().current.next()
+        rejectOpening()
+        val folder = temp.root.resolve(storyFolder(1))
+        val retry = folder.resolve("0-bill-retry")
+        val original = retry.readText()
+        fun blocked() {
+            assertThrows(Exception::class.java) { library().reset({ "fake" }, { true }) }
+            assertEquals(0, library().current.storyId)
+            assertFalse(temp.root.resolve(storyFolder(2)).exists())
+            assertEquals(3, contexts.size)
+            assertEquals(1, requests.size)
+        }
+        for (invalid in listOf("pending", "unknown", "", "done 55")) {
+            retry.writeText(invalid)
+            blocked()
+        }
+        retry.writeText(original)
+        folder.resolve("0-bill-draw").writeText("pending")
+        blocked()
+        assertTrue(folder.resolve("0-bill-draw").delete())
+        folder.resolve("0-inference-retry.json").writeText("{}")
+        blocked()
     }
 
     @Test fun speechCanFinishAfterThePictureAndOnlyTheLatestListenerGetsIt() {

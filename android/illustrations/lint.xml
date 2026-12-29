@@ -1,0 +1,8 @@
+<lint>
+    <!-- These two entry points are owned by the consuming connected app.
+         The library lint classpath cannot see app/src/connectedLab. Keep the
+         check enabled in every APK and for all other library components. -->
+    <issue id="MissingClass">
+        <ignore regexp="org\.primer\.book\.(ReturnToPrimerActivity|SeedProvider)" />
+    </issue>
+</lint>

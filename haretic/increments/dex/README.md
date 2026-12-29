@@ -109,3 +109,23 @@ individual review. Inspect the new class with Inventory.java using
 Check its callers, helper methods, gesture timings, shutdown callbacks and
 new external references separately. A REVIEW report cannot establish runtime
 safety or authorize deployment.
+
+## Stage 5 raw button comparison
+
+From the repository root, supply the [fifth build](../services/README.md#optional-fifth-comparison-for-raw-side-presses)
+and its actual framework resource APK. The default predecessor is the pinned
+voice JAR in `.local/increments/host-run/voice/`. Use `--voice` for another
+copy of that exact JAR.
+
+```sh
+source tooling/env.sh
+python3 -B -m unittest haretic.increments.dex.test_raw haretic.increments.services.test_services haretic.tests.test_raw_button -v
+python3 -B haretic/increments/dex/raw.py "$RAW_JAR" --framework "$RAW_FRAMEWORK" > "$RAW_REPORT"
+```
+
+Like the voice comparison, the report command exits 1 even for REVIEW. Inspect
+the JSON status and every changed method. BLOCKED includes changes outside
+PhoneWindowManager and its nested classes, missing relay or shutdown replacement,
+changes to the existing focus or sleep hooks, and JAR or framework resource
+drift. A missing or incomplete report is a failed comparison. Neither outcome
+certifies safety on hardware.

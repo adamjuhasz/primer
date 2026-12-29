@@ -5,24 +5,73 @@ import java.math.BigInteger
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** One supervised run. Slot numbers are permanent, including after a crash or an app update. */
 class MapleBook internal constructor(parent: File, private val convert: (ByteArray) -> ByteArray,
                 private val router: Router = Router(),
                 private val writer: NextScene = NextScene(), val storyId: Int = 0,
-                private val speech: StorySpeech? = null) {
+                private val speech: StorySpeech? = null,
+                private val overlapOpening: Boolean = false) {
     companion object {
+        const val BUFFER = 10
+        const val REFILL_AT = 5
+        private const val DRAW_LANES = 3
+
         fun measured(parent: File, storyId: Int, convert: (ByteArray) -> ByteArray, mark: (String) -> Unit): MapleBook {
             val transport = { path: String, body: ByteArray?, key: String? ->
                 timedRequest(path, body, key, mark)
             }
             return MapleBook(parent, convert, Router(transport), NextScene(transport), storyId,
-                StorySpeech(File(parent, storyFolder(storyId)), storyId))
+                StorySpeech(File(parent, storyFolder(storyId)), storyId), overlapOpening = true)
         }
     }
 
     val folder = storyFolder(storyId)
-    private val seed = if (storyId % 2 == 0) SEED else MOSS_SEED
+    private val openingHero = heroes.keys.elementAt(storyId % heroes.size)
+
+    private fun validOpening(scene: String): Boolean {
+        val legacy = if (storyId % 2 == 0) SEED else MOSS_SEED
+        return scene == legacy || (NextScene.isPicture(scene) && character(scene) == openingHero)
+    }
+
+    // A failed reset is retireable only with two priced, explicitly rejected responses.
+    // In particular a pending POST, missing price or failed drawing remains blocked.
+    internal fun retireRejectedOpening(previous: Int): Boolean {
+        if (count != 0 || !file(0, "bill-retry").isFile || file(0, "scene").exists()) return false
+        check(listOf("story", "raw", "page", "commit", "review", "bill-draw", "bill-speak", "bill-inspect")
+            .all { Files.notExists(file(0, it).toPath()) })
+        val rows = InferenceLog.rows(dir, 0..0)
+        check(rows.size == 2)
+        for ((i, part) in listOf("plan", "retry").withIndex()) {
+            val row = rows[i].toByteArray().json()
+            check(row["page"].asInt == 1 && row["stage"].asString == part)
+            val outcome = row["outcome"].asString
+            val reason = row["finishReason"].asString
+            check((reason == "stop" && outcome in setOf("failed-page", "failed-repeat", "failed-message")) ||
+                (reason == "length" && outcome == "failed-finish"))
+            val amount = file(0, "bill-$part").read(64).decodeToString()
+            check(amount.matches(Regex("done [0-9]{1,54}")) &&
+                amount == "done ${row["accountedMicrosUsd"].asString}")
+        }
+        file(0, "skipped").writeSafely(previous.toString().toByteArray())
+        storage.syncDirectory()
+        return true
+    }
+
+    private fun priorOpenings() = buildList {
+        add(SEED)
+        add(MOSS_SEED)
+        for (id in maxOf(0, storyId - 12) until storyId) {
+            val file = File(dir.parentFile, storyFolder(id)).resolve("0-scene")
+            runCatching { file.read(256).decodeToString() }.getOrNull()?.let { add(it) }
+        }
+    }
+
+    private fun fallback() = "${character(requireNotNull(pages[0]).scene)} discovers something unexpected that changes the adventure"
     private val dir = File(parent, folder).apply { check(isDirectory || mkdir()) }
     private val storage = Book(dir)
     private data class Page(val scene: String, val proof: String, val tag: String, val parent: Int,
@@ -50,13 +99,14 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
             var limit = 0
             var total = 0
             for (i in pages.indices) {
+                val page = pages[i] ?: continue
+                if (i > 0) depths[i] = depths[page.parent] + 1
                 if (!visible(i)) continue
                 limit = i + 1
                 total++
                 if (i == 0) continue
                 val parent = requireNotNull(pages[i]).parent
                 require(visible(parent))
-                depths[i] = depths[parent] + 1
                 if (i != offered) children[parent] = i
             }
             visibleLimit = limit
@@ -70,8 +120,15 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
                 require(file(n, "ahead").isFile && !file(n, "commit").exists())
                 add(null)
             } else {
-                val page = runCatching { metadata(n) }.getOrNull() ?: break
-                if (n > 0 && get(page.parent)?.draft != false) break
+                // Batch slots are reserved durably before dispatch. A process death can leave
+                // holes or completed descendants of a hole. Never present or repurchase them.
+                val batch = n > 0 && file(n, "batch").isFile
+                val page = runCatching { metadata(n) }.getOrNull()
+                if (batch && (page == null || get(page.parent) == null)) {
+                    add(null)
+                    continue
+                }
+                if (page == null || (n > 0 && get(page.parent)?.draft != false && !(batch && page.draft))) break
                 add(page)
             }
         }
@@ -108,6 +165,18 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
     val visibleLimit get() = index.visibleLimit
     fun isOffered(n: Int) = n >= 0 && index.offered == n
     fun isVisible(n: Int) = index.visible(n)
+    // Old readers could persist an offered draft before publishing its marker.
+    // A sparse slot number never means "nearest lower number" on a branch.
+    fun restorePosition(slot: Int): Int {
+        val snapshot = index
+        var cursor = slot
+        repeat(BUFFER + 1) {
+            val page = snapshot.pages.getOrNull(cursor) ?: return 0
+            if (!page.draft) return cursor
+            cursor = page.parent
+        }
+        return 0
+    }
     fun narration(n: Int, done: (File?) -> Unit) {
         if (!isVisible(n) || speech == null) done(null) else speech.load(n, done)
     }
@@ -164,7 +233,7 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
         val commit = file(n, "commit")
         if (!legacy.exists() && !commit.exists()) return null
         val scene = file(n, "scene").read(256).decodeToString()
-        require(NextScene.isGenerated(scene) && (n != 0 || scene == seed))
+        require(NextScene.isGenerated(scene) && (n != 0 || validOpening(scene)))
         require(file(n, "page").length() in 32..Book.MAX_PAGE.toLong())
         if (legacy.exists()) {
             require(!commit.exists())
@@ -203,7 +272,7 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
         check(!file(n,"bill-draw").exists() && !file(n,"bill-inspect").exists())
         val planned = file(n, "scene")
         if (!planned.exists()) {
-            val next = "${character(seed)} discovers something unexpected that changes the adventure"
+            val next = fallback()
             planned.writeSafely(next.toByteArray())
             storage.syncDirectory()
         }
@@ -217,14 +286,21 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
     private data class Charges(val micros: BigInteger, val unknown: Int, val pending: Boolean)
     private var settled = Charges(BigInteger.ZERO, 0, false)
     private fun ledger(): Charges = synchronized(ledgerLock) {
+        // The worker publishes the active job before increasing the slot count.
+        // Read the count first so a concurrent reservation cannot look abandoned.
         val end = count
+        val open = filling ?: lead
+        // A cancelled opening writer may still be settling a billed response.
+        // A new branch can proceed, but never seal that slot into the totals
+        // until a fresh scan starts after the writer has finished.
+        val settling = openingPlan?.isDone == false
         var spend = settled.micros
         var unknown = settled.unknown
         var pending = false
         for (n in closed..end) {
             // Earlier resets stored local opening art without raw provider bytes or a bill.
-            val abandoned = n < end && pages[n] == null
-            if (n < end && !abandoned && (n > 0 || storyId == 0 || file(n, "raw").exists())) {
+            val abandoned = n < end && pages[n] == null && (open == null || n < open.first)
+            if (n < end && pages[n] != null && (n > 0 || storyId == 0 || file(n, "raw").exists())) {
                 require(file(n, "bill-draw").isFile && (n == 0 || file(n, "bill-plan").isFile))
                 if (file(n, "review").exists()) require(file(n, "bill-inspect").isFile)
             }
@@ -243,7 +319,7 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
                     else -> error("Invalid receipt")
                 }
             }
-            if (n < end && !pending) {
+            if (n < end && !pending && (open == null || n < open.first) && (!settling || n == 0)) {
                 settled = Charges(spend, unknown, false)
                 closed = n + 1
             }
@@ -254,20 +330,25 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
     fun status(): String {
         val (spend, unknown, pending) = ledger()
         val snapshot = index
-        val ahead = snapshot.pages.lastOrNull()?.takeIf { it.draft }
-        val extra = if (ahead != null) " readyFrom=${ahead.parent + 1}" else ""
+        val tail = tail(snapshot)
+        val extra = if (tail.size > 1) " readyFrom=${tail.first() + 1} buffered=${tail.size - 1}" else ""
         return "pages=${snapshot.visibleCount} pending=$pending spendMicros=$spend unknownPrices=$unknown" +
             (speech?.status(count) ?: "") + extra
     }
 
     private fun paid(n: Int, part: String, ready: () -> Boolean, directed: Boolean,
-                     call: (InferenceLog) -> BigInteger?) {
-        check(n == count && !ledger().pending && ready())
+                     batch: Boolean = false, reference: Int = parentOf(n), call: (InferenceLog) -> BigInteger?) {
+        if (batch) {
+            if (n == 1 && lead != null && part in listOf("plan", "retry")) {
+                check(file(1, "batch").isFile && file(0, "bill-draw").isFile)
+            } else check(n in checkNotNull(filling).first until count && pages[n] == null)
+        } else check(n == count && !ledger().pending)
+        check(ready())
         val charge = file(n, "bill-$part")
         check(charge.createNewFile())
         charge.writeSafely("pending".toByteArray())
         storage.syncDirectory()
-        val log = InferenceLog(dir, n, part, parentOf(n), if (directed) ready else null)
+        val log = InferenceLog(dir, n, part, reference, if (directed) ready else null)
         val cost = try {
             val amount = call(log)
             log.checking("receipt")
@@ -312,6 +393,223 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
         storage.syncDirectory()
     }
 
+    // Follow only the newest branch back to its last published page. An earlier
+    // page always branches, even if a superseded hidden continuation still exists.
+    private fun tail(snapshot: Index): List<Int> {
+        val result = mutableListOf<Int>()
+        var slot = snapshot.pages.indexOfLast { it != null }
+        while (slot >= 0 && result.size <= BUFFER) {
+            val page = snapshot.pages[slot] ?: break
+            result.add(slot)
+            if (!page.draft) break
+            slot = page.parent
+        }
+        return result.asReversed()
+    }
+
+    private class Refill(val first: Int, val root: Int, val tip: Int) {
+        val calls = RefillCalls()
+        val firstPlan = CompletableFuture<StoryPage>()
+        val failed = AtomicBoolean()
+        var changed = CompletableFuture<Unit>()
+        fun notifyReaders() {
+            val previous = changed
+            changed = CompletableFuture()
+            previous.complete(Unit)
+        }
+    }
+    @Volatile private var filling: Refill? = null
+
+    // When opening a fresh book only, plan the first continuation alongside
+    // drawing the cover page. No image or speech for it until the first frame.
+    // Like every draft, a lost request leaves a permanent, invisible slot.
+    @Volatile private var lead: Refill? = null
+    @Volatile private var openingPlan: CompletableFuture<StoryPage>? = null
+    internal fun openingOnly() = count == 1 || (count == 2 && pages[1] == null && file(1, "batch").isFile)
+
+    private fun startLead(opening: StoryPage, key: () -> String, ready: () -> Boolean) {
+        if (count != 0 || dir.usableSpace < 96L * 1024 * 1024 || !ready() ||
+            file(1, "batch").exists() || file(1, "ahead").exists()) return
+        reserveDraft(1, 0)
+        file(1, "batch").writeSafely(byteArrayOf(1))
+        storage.syncDirectory()
+        val job = Refill(1, 0, 0)
+        openingPlan = job.firstPlan
+        lead = job
+        val active = { !job.calls.cancelled && ready() }
+        Thread({
+            try {
+                job.firstPlan.complete(job.calls.scope { planDraft(1, 0, key, active, listOf(opening), 2) })
+            } catch (e: Exception) {
+                job.firstPlan.completeExceptionally(e)
+            }
+        }, "opening-continuation").start()
+    }
+
+    // No disk, network or journal lock on the input thread. An in-flight
+    // speculative POST may still be charged. Its slot is never reused.
+    fun supersedeWindow() {
+        lead?.calls?.cancel()
+        filling?.calls?.cancel()
+    }
+
+    fun onContinuation(root: Int, page: Int): Boolean {
+        val snapshot = index
+        var cursor = page
+        repeat(BUFFER + 1) {
+            if (cursor == root) return true
+            cursor = snapshot.pages.getOrNull(cursor)?.parent ?: return false
+        }
+        return false
+    }
+
+    /** Disk lane. Wait only for the requested slot, never for the rest of a refill. */
+    fun awaitCached(parent: Int, cancelled: CompletableFuture<Unit> = CompletableFuture(),
+                    current: () -> Boolean): Int? {
+        var waitingFor: Refill? = null
+        while (!cancelled.isDone && current()) {
+            val change = synchronized(this) {
+                if (cancelled.isDone) return null
+                offerCached(parent)?.let { return it }
+                // An uncertain charge must never turn the SAME tap into another POST.
+                check(waitingFor?.failed?.get() != true)
+                val job = filling ?: return null
+                if (!onContinuation(job.root, parent) || tail(index).lastOrNull() != parent) return null
+                waitingFor = job
+                job.changed
+            }
+            CompletableFuture.anyOf(cancelled, change).get(180, TimeUnit.SECONDS)
+        }
+        return null
+    }
+
+    @Synchronized private fun offerCached(parent: Int): Int? {
+        val path = tail(index)
+        if (path.size < 2 || path.first() != parent || !isVisible(parent)) return null
+        val next = path[1]
+        readPage(next)
+        index = Index(pages, next)
+        return next
+    }
+
+    // One writer preserves continuity. It can plan the next beat while up to three
+    // independent referenced images and their narration are already in flight.
+    fun prepareWindow(parent: Int, key: () -> String, ready: () -> Boolean, progress: (String) -> Unit) {
+        val job: Refill
+        val missing: Int
+        synchronized(this) {
+            val path = tail(index)
+            val early = lead?.takeIf { parent == 0 && count == 2 && !it.calls.cancelled }
+            if (filling != null || path.firstOrNull() != parent || !isVisible(parent) ||
+                path.size - 1 > REFILL_AT || draftParent(count) != null ||
+                (early == null && ledger().pending) || !ready()) return
+            missing = BUFFER - (path.size - 1)
+            job = early ?: Refill(count, parent, path.last())
+            filling = job
+        }
+        val pool = Executors.newFixedThreadPool(DRAW_LANES)
+        val flights = ArrayDeque<java.util.concurrent.Future<*>>()
+        val completed = mutableMapOf<Int, Page>()
+        var publish = job.first
+        val active = { !job.failed.get() && !job.calls.cancelled && ready() }
+        try {
+            val history = history(job.tip).map(::ancestor).toMutableList()
+            val depth = index.depths[job.tip]
+            for (offset in 0 until missing) {
+                if (flights.size == DRAW_LANES) flights.removeFirst().get()
+                if (!active() || dir.usableSpace < 96L * 1024 * 1024) break
+                val n = job.first + offset
+                val from = if (offset == 0) job.tip else n - 1
+                val prewritten = job === lead && n == 1
+                val anchor = if (prewritten) 0 else synchronized(this) {
+                    check(count == n)
+                    check(!file(n, "batch").exists())
+                    // A marker survives even a crash between a POST and its receipt.
+                    reserveDraft(n, from)
+                    if (from != n - 1) file(n, "parent").writeSafely(from.toString().toByteArray())
+                    file(n, "batch").writeSafely(byteArrayOf(1))
+                    storage.syncDirectory()
+                    index = Index(pages + listOf(null), index.offered)
+                    if (publish == job.first) job.tip else publish - 1
+                }
+                progress("writing")
+                val plan = if (prewritten) job.firstPlan.get(180, TimeUnit.SECONDS) else job.calls.scope {
+                    planDraft(n, from, key, active, history.takeLast(NextScene.HISTORY_SIZE), depth + offset + 2)
+                }
+                history.add(plan)
+                if (!active()) break
+                try {
+                    speech?.start(n, plan.speech(), key, active, background = job.calls)
+                } catch (_: Exception) {
+                    // A damaged voice journal must not throw away a usable story and picture.
+                }
+                flights.addLast(pool.submit {
+                    try {
+                        val ref = readPage(anchor)
+                        paid(n, "draw", active, false, batch = true, reference = anchor) { log ->
+                            val receipt = job.calls.scope { router.draw(key(), plan.scene, null, ref, log) }
+                            log.checking("archive")
+                            file(n, "raw").writeSafely(receipt.image)
+                            log.image(receipt.image)
+                            receipt.cost?.toBigDecimal()?.toMicros()
+                        }
+                        val page = commitPicture(n, from, plan.scene) {}
+                        synchronized(this) {
+                            completed[n] = page
+                            // Ordered publication keeps the first page usable even when the
+                            // following writer or draw takes much longer.
+                            while (true) {
+                                val next = completed.remove(publish) ?: break
+                                val slot = publish++
+                                index = Index(pages.toMutableList().apply { set(slot, next) }, index.offered)
+                                job.notifyReaders()
+                            }
+                        }
+                    } catch (e: Exception) {
+                        job.failed.set(true)
+                        throw e
+                    }
+                })
+            }
+        } catch (e: Exception) {
+            job.failed.set(true)
+            throw e
+        } finally {
+            pool.shutdown()
+            try {
+                for (flight in flights) runCatching { flight.get() }.onFailure { job.failed.set(true) }
+            } finally {
+                synchronized(this) {
+                    if (job === lead) lead = null
+                    filling = null
+                    job.notifyReaders()
+                }
+            }
+        }
+        check(!job.failed.get())
+    }
+
+    private fun planDraft(n: Int, parent: Int, key: () -> String, active: () -> Boolean,
+                          previous: List<StoryPage>, number: Int): StoryPage {
+        for (stage in listOf("plan", "retry")) {
+            try {
+                var page: StoryPage? = null
+                paid(n, stage, active, false, batch = true) { log ->
+                    val plan = writer.planPage(key(), previous, log, retry = stage == "retry", pageNumber = number)
+                    val result = requireNotNull(plan.page)
+                    saveStory(n, parent, result)
+                    file(n, "scene").writeSafely(result.scene.toByteArray())
+                    page = result
+                    plan.micros
+                }
+                return requireNotNull(page)
+            } catch (_: UnusableScene) {
+                // Only an explicitly unusable, settled answer permits one more attempt.
+            }
+        }
+        error("No usable continuation")
+    }
+
     /** Worker only. No chaining from a draft. A second enqueue can never buy the same page. */
     @Synchronized fun prepareNext(parent: Int, key: () -> String, ready: () -> Boolean,
                                   progress: (String) -> Unit) {
@@ -340,14 +638,13 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
         require(isVisible(parent))
         check(ready())
         seen(parent)
-        val last = pages.lastOrNull()
-        if (suggestion == null && last != null && last.draft && last.parent == parent) {
-            val n = count - 1
-            progress("cached")
-            readPage(n) // Check the image and its binding before offering it.
-            index = Index(pages, n)
-            return n
+        check(filling == null)
+        lead?.let { early ->
+            // The explicit turn arrived before the first refill could run.
+            early.calls.cancel()
+            lead = null
         }
+        if (suggestion == null) offerCached(parent)?.let { progress("cached"); return it }
         val unfinished = draftParent(count)
         if (unfinished != null && (suggestion != null || unfinished != parent ||
                 !Files.notExists(file(count, "directed").toPath()))) {
@@ -370,10 +667,10 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
     @Synchronized fun seen(n: Int) {
         if (index.offered != n || n < 0) return
         val page = requireNotNull(pages[n])
-        check(n == count - 1 && page.draft && draftParent(n) == page.parent)
+        check(page.draft && draftParent(n) == page.parent)
         Files.delete(file(n, "ahead").toPath())
         storage.syncDirectory()
-        index = Index(pages.dropLast(1) + page.copy(draft = false))
+        index = Index(pages.toMutableList().apply { set(n, page.copy(draft = false)) })
     }
 
     /** Worker only. Exactly one page per call, no generation from read, wake or restart. */
@@ -412,7 +709,7 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
         resolvePlan(n)
         check(!ledger().pending)
         val needsDraw = !raw.exists() && !target.exists()
-        val needsPlan = n > 0 && !sceneFile.exists()
+        val needsPlan = !sceneFile.exists()
         if (needsDraw || needsPlan) check(dir.usableSpace > 64L * 1024 * 1024)
         val reference = if (needsDraw && n > 0) page(parent) else null
         if (!started && parentOf(n) != parent) {
@@ -422,45 +719,41 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
             storage.syncDirectory()
         }
         if (!sceneFile.exists()) {
-            if (n == 0) {
-                if (speech != null) saveStory(n, parent, StoryPage.seed(seed))
-                sceneFile.writeSafely(seed.toByteArray())
-            }
-            else {
-                // The two independent journal slots cap paid text calls across process death.
-                for (part in listOf("plan", "retry")) {
-                    if (file(n, "bill-$part").exists()) continue
-                    progress(if (part == "plan") "writing" else "retrying")
-                    try {
-                        paid(n, part, ready, directed = suggestion != null) { log ->
-                            val slots = history(parent)
-                            val plan = if (speech == null) {
-                                writer.plan(key(), slots.map { requireNotNull(pages[it]).scene }, log,
-                                    retry = part == "retry", suggestion = suggestion)
-                            } else {
-                                writer.planPage(key(), slots.map(::ancestor), log, retry = part == "retry",
-                                    pageNumber = index.depths[parent] + 2, suggestion = suggestion)
-                            }
-                            log.checking("archive")
-                            plan.page?.let { saveStory(n, parent, it) }
-                            sceneFile.writeSafely(plan.scene.toByteArray())
-                            plan.micros
+            val previous = if (n == 0) priorOpenings() else emptyList()
+            // The two independent journal slots cap paid text calls across process death.
+            for (part in listOf("plan", "retry")) {
+                if (file(n, "bill-$part").exists()) continue
+                progress(if (part == "plan") "writing" else "retrying")
+                try {
+                    paid(n, part, ready, directed = suggestion != null) { log ->
+                        val slots = history(parent)
+                        val plan = if (n == 0) {
+                            writer.opening(key(), openingHero, previous, log, retry = part == "retry")
+                        } else if (speech == null) {
+                            writer.plan(key(), slots.map { requireNotNull(pages[it]).scene }, log,
+                                retry = part == "retry", suggestion = suggestion)
+                        } else {
+                            writer.planPage(key(), slots.map(::ancestor), log, retry = part == "retry",
+                                pageNumber = index.depths[parent] + 2, suggestion = suggestion)
                         }
-                        break
-                    } catch (_: UnusableScene) {
-                        // No usable text. Try the remaining slot, then continue locally.
+                        log.checking("archive")
+                        plan.page?.let { saveStory(n, parent, it) }
+                        sceneFile.writeSafely(plan.scene.toByteArray())
+                        plan.micros
                     }
+                    break
+                } catch (_: UnusableScene) {
+                    // No usable text. Try the remaining slot, then continue locally.
                 }
-                if (!sceneFile.exists()) {
-                    check(suggestion == null) // No unrelated drawing after two rejected voice plans.
-                    val fallback = "${character(seed)} discovers something unexpected that changes the adventure"
-                    sceneFile.writeSafely(fallback.toByteArray())
-                    storage.syncDirectory()
-                }
+            }
+            if (!sceneFile.exists()) {
+                check(n > 0 && suggestion == null) // No invented fallback for an opening or voice request.
+                sceneFile.writeSafely(fallback().toByteArray())
+                storage.syncDirectory()
             }
         }
         val scene = sceneFile.read(256).decodeToString()
-        require(NextScene.isGenerated(scene))
+        require(NextScene.isGenerated(scene) && (n != 0 || validOpening(scene)))
         if (needsDraw) {
             progress("drawing")
             paid(n, "draw", ready, directed = suggestion != null) { log ->
@@ -475,7 +768,19 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
                         // A voice or storage failure leaves the picture readable.
                     }
                 }
-                val receipt = router.draw(key(), scene, null, reference, log)
+                if (n == 0 && overlapOpening) {
+                    // A busy or damaged speculative slot must never mark the
+                    // opening draw as a lost POST before it even starts.
+                    try {
+                        story(0, -1, scene)?.let { startLead(it, key, ready) }
+                    } catch (_: Exception) {
+                        lead?.calls?.cancel()
+                        openingPlan = null
+                        lead = null
+                    }
+                }
+                val receipt = try { router.draw(key(), scene, null, reference, log) }
+                    catch (e: Exception) { lead?.calls?.cancel(); throw e }
                 log.checking("archive")
                 raw.writeSafely(receipt.image)
                 log.image(receipt.image)
@@ -484,6 +789,13 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
             }
         }
         check(file(n, "bill-draw").isFile && (n == 0 || file(n, "bill-plan").isFile))
+        val published = pages + commitPicture(n, parent, scene, progress)
+        index = Index(if (n == 0 && file(1, "batch").isFile) published + listOf(null) else published)
+    }
+
+    private fun commitPicture(n: Int, parent: Int, scene: String, progress: (String) -> Unit): Page {
+        val raw = file(n, "raw")
+        val target = file(n, "page")
         progress("normalize")
         // Only reuse raw bytes with a settled receipt. An uncommitted JPEG can be incomplete.
         val jpeg = convert(raw.read(8 * 1024 * 1024))
@@ -495,6 +807,6 @@ class MapleBook internal constructor(parent: File, private val convert: (ByteArr
         storage.syncDirectory()
         file(n, "commit").writeSafely(proof.toByteArray())
         storage.syncDirectory()
-        index = Index(pages + Page(scene, proof, tag, parent, file(n, "ahead").isFile))
+        return Page(scene, proof, tag, parent, file(n, "ahead").isFile)
     }
 }

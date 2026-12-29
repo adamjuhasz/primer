@@ -23,7 +23,7 @@ def pack(folder, stage=1, system_sha256=None):
     archive = folder / api.package.file_name(version, False, False)
     match = api.package.NAME.fullmatch(archive.name)
     require(match and match['version'] == version)
-    if stage == 4:
+    if stage in (4, 5):
         meta = Path(images['vbmeta'])
         require(meta.stat().st_size == 65536)
         props, _ = api.flow.avb_parse(meta.read_bytes())

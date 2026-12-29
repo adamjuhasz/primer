@@ -19,6 +19,19 @@ class NextPageGateTest {
         assertTrue(gate.visible(3, 23, 11)) // next real turn
     }
 
+    @Test fun refillCanFollowVisibleTurnsOnlyWithinTheSameBranchAndSession() {
+        gate.expect(1, 4, 12)
+        assertTrue(gate.visible(1, 4, 12))
+        gate.expect(1, 5, 12)
+        assertTrue(gate.visible(1, 5, 12))
+        assertTrue(gate.continuing(1, 12) { it in 4..14 })
+        assertFalse(gate.continuing(1, 12) { it == 4 })
+        assertFalse(gate.continuing(1, 13) { true })
+        assertFalse(gate.continuing(2, 12) { true })
+        gate.clear()
+        assertFalse(gate.continuing(1, 12) { true })
+    }
+
     @Test fun staleCompletionsDoNotTransferAcrossSessionsOrSeeds() {
         gate.expect(2, 0, 10)
         assertFalse(gate.visible(3, 0, 10))

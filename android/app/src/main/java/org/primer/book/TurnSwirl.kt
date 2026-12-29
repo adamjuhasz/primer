@@ -6,6 +6,7 @@ internal class TurnSwirl(private val finish: (Boolean) -> Unit) : Runnable {
         const val RETURN_MS = 560L
         const val MIN_MS = 2_000L
     }
+    val cancelled = java.util.concurrent.CompletableFuture<Unit>()
     private var started = false
     private var elapsed = false
     private var ready = false
@@ -29,7 +30,10 @@ internal class TurnSwirl(private val finish: (Boolean) -> Unit) : Runnable {
         if (!success || elapsed) complete(success)
     }
 
-    fun cancel() { closed = true }
+    fun cancel() {
+        closed = true
+        cancelled.complete(Unit)
+    }
 
     private fun complete(success: Boolean) {
         if (closed) return

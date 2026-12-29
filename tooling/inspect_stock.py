@@ -112,15 +112,16 @@ def inspect(apk, fault=False, connected=False, voice=False):
                 "Expected the intact Primer Story font")
         # SoundPool opens the raw resource by file descriptor. AAPT can rename it.
         sounds = [name for name in names if name.endswith(".wav")]
-        require(len(sounds) == int(connected), "Unexpected number of generation sounds")
-        if connected:
-            sample = Path("android/app/src/connectedLab/res/raw/firefly.wav").read_bytes()
-            require(archive.getinfo(sounds[0]).compress_type == ZIP_STORED and
-                    archive.read(sounds[0]) == sample, "Firefly must be stored intact")
+        expected = {"firefly.wav": (44100, 396900), "wait_soft.wav": (24000, 18000)} if connected else {}
+        require(len(sounds) == len(expected), "Unexpected number of reader sounds")
+        for filename, (rate, frames) in expected.items():
+            sample = (Path("android/app/src/connectedLab/res/raw") / filename).read_bytes()
+            require(any(archive.getinfo(name).compress_type == ZIP_STORED and archive.read(name) == sample
+                        for name in sounds), f"{filename} must be stored intact")
             with wave.open(io.BytesIO(sample)) as wav:
                 require((wav.getnchannels(), wav.getsampwidth(), wav.getframerate(),
-                         wav.getnframes()) == (1, 2, 44100, 396900) and
-                        len(wav.readframes(396900)) == 793800, "Expected nine seconds of mono PCM16")
+                         wav.getnframes()) == (1, 2, rate, frames) and
+                        len(wav.readframes(frames)) == 2 * frames, f"Unexpected mono PCM16 in {filename}")
         native = {"lib/arm64-v8a/libvosk.so", "lib/arm64-v8a/libjnidispatch.so"} if voice else set()
         require({name for name in names if name.startswith("lib/")} == native, "Unexpected native libraries")
         assets = {"assets/TEST.der", "assets/demo.primer"}

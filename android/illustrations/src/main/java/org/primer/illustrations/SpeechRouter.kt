@@ -65,7 +65,11 @@ private fun validateMp3(bytes: ByteArray) {
         val bitrate = rate shr 4
         val sample = rate shr 2 and 3
         require(version != 1 && bitrate in 1..14 && sample < 3)
-        val hz = frequencies[sample] shr (if (version == 3) 0 else 2 - version)
+        val hz = frequencies[sample] shr when (version) {
+            3 -> 0 // MPEG-1
+            2 -> 1 // MPEG-2
+            else -> 2 // MPEG-2.5
+        }
         require(frequency == 0 || frequency == hz)
         frequency = hz
         val length = if (version == 3) 144000 * mpeg1Rates[bitrate] / hz

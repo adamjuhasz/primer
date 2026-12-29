@@ -20,7 +20,7 @@ internal class StorySpeech(
 ) {
     companion object {
         private val voices = listOf("sarah", "george", "lily")
-        private val network = ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS, ArrayBlockingQueue(1)).apply {
+        private val network = ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS, ArrayBlockingQueue(MapleBook.BUFFER)).apply {
             allowCoreThreadTimeOut(true)
         }
         // While scrubbing, the last requested page is the only one still visible.
@@ -44,7 +44,10 @@ internal class StorySpeech(
     // reusing a prepared reset never reroll or initiate speech.
     private fun assignVoice(): String {
         savedVoice(dir)?.let { return it }
-        val previous = if (id > 0) savedVoice(File(dir.parentFile, storyFolder(id - 1))) else null
+        val previous = if (id > 0) {
+            val root = requireNotNull(dir.parentFile)
+            savedVoice(File(root, storyFolder(skippedAfter(root, id - 1) ?: (id - 1))))
+        } else null
         val options = voices.filter { it != previous }
         val chosen = pick(options)
         require(chosen in options)
@@ -60,7 +63,8 @@ internal class StorySpeech(
     }
 
     /** Called only from a newly reserved drawing, never on playback or archive recovery. */
-    fun start(n: Int, script: String, key: () -> String, ready: () -> Boolean, directed: Boolean = false) {
+    fun start(n: Int, script: String, key: () -> String, ready: () -> Boolean,
+              directed: Boolean = false, background: RefillCalls? = null) {
         if (script.isBlank()) return
         val voice = assignVoice()
         val path = audio(n)
@@ -90,7 +94,9 @@ internal class StorySpeech(
                     storage.syncDirectory()
                     val log = InferenceLog(dir, n, "speak", voiceActive = if (directed) ready else null)
                     try {
-                        val mp3 = router.speak(token, voice, script, log)
+                        if (!ready()) throw VoiceCanceledBeforeSend()
+                        val mp3 = if (background == null) router.speak(token, voice, script, log)
+                            else background.scope { router.speak(token, voice, script, log) }
                         log.checking("archive")
                         val estimate = speechMicros(script)
                         path.writeSafely(mp3)

@@ -125,3 +125,25 @@ python3 -B -m unittest haretic.increments.services.test_services haretic.tests.t
 The compiler in these builder tests is a fake. The optional comparison produces
 no images, changes no packaging allowlists and never contacts a device. Review
 framework compatibility and preoptimization separately before image work.
+
+## Optional fifth comparison for raw side presses
+
+Continue in the same disposable stage 4 checkout with all four saved builds
+and reports. Keep [the stage 5 patch](../voice/STAGE5.md) alongside the prior
+voice patch. Run from the services directory as builder.
+
+```sh
+flock -n /work/.sync.lock python3 raw.py
+flock -n /work/.sync.lock python3 raw.py --build
+```
+
+The first command verifies the stage 4 source, hardware declarations, FaceUnlock,
+four JAR and profile pairs, their reports and live voice outputs, then checks
+the pinned patch. The second repeats preflight and builds only after applying
+the delta. The new services DEX must retain watchdog and sender identity markers,
+include SIDE_KEY and exclude both old delivery actions. Preserve
+`/work/services-results/raw/`, `/work/services-results/raw.json` and the build's
+`out/target/product/r1/system/framework/framework-res.apk` for the
+[offline comparison](../dex/README.md#stage-5-raw-button-comparison).
+On failure keep the logs and restore the verified predecessor before retrying.
+These commands leave image allowlists and deployment untouched.

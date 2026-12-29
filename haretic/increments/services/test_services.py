@@ -7,7 +7,7 @@ from unittest.mock import patch
 import zipfile
 
 from haretic.increments.services import services as s
-from haretic.increments.services import voice, watchdog
+from haretic.increments.services import raw, voice, watchdog
 
 
 class ServicesTest(unittest.TestCase):
@@ -150,6 +150,10 @@ class WatchdogBuildTest(unittest.TestCase):
         if b"SIDE_VOICE" in (self.root / s.POLICY).read_bytes():
             state = "voice"
             markers += b"org.primer.book.SIDE_VOICE mtk-pmic-keys mt6779-keypad setShareIdentityEnabled"
+        if b"SIDE_KEY" in (self.root / s.POLICY).read_bytes():
+            state = "raw"
+            markers = markers.replace(b"SIDE_CLICK", b"org.primer.book.SIDE_KEY")
+            markers += b" mtk-pmic-keys mt6779-keypad setShareIdentityEnabled getScanCodeState"
         for name in outputs:
             path = cwd / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -215,6 +219,56 @@ class WatchdogBuildTest(unittest.TestCase):
         mocked = patch.object(voice, "ACCEPTED", pins)
         self.addCleanup(mocked.stop)
         mocked.start()
+
+    def prepare_raw(self):
+        self.prepare_voice()
+        with patch("builtins.print"):
+            voice.run(self.android, self.result, True)
+        self.compile.reset_mock()
+        pins = tuple(s.sha((self.result / "voice" / file).read_bytes()) for file in s.OUTPUTS[:2])
+        mocked = patch.object(raw, "VOICE", pins)
+        self.addCleanup(mocked.stop)
+        mocked.start()
+
+    def test_optional_raw_build(self):
+        self.prepare_raw()
+        previous = (self.result / "voice.json").read_bytes()
+        with patch("builtins.print"):
+            raw.run(self.android, self.result, False)
+            self.compile.assert_not_called()
+            s.verify(self.root, "voice")
+            self.assertFalse((self.result / "raw").exists())
+            raw.run(self.android, self.result, True)
+        self.compile.assert_called_once()
+        s.verify(self.root, "raw")
+        self.assertEqual((self.result / "voice.json").read_bytes(), previous)
+        report = json.loads((self.result / "raw.json").read_text())
+        self.assertEqual(report["voice"], json.loads(previous)["voice"])
+        self.assertEqual(report["raw"]["policy"], s.RAW_POLICY)
+        self.assertEqual(report["inputs"], {"side-key.patch": raw.PATCH_HASH})
+        self.assertEqual(report["changed"], list(s.OUTPUTS))
+        with self.assertRaises(ValueError):
+            raw.run(self.android, self.result, True)
+
+    def test_raw_requires_verified_predecessor(self):
+        self.prepare_raw()
+        for path in (self.comparison, self.result / "watchdog.json", self.result / "voice.json",
+                     self.live / "services.jar.prof", self.result / "voice/services.jar.prof",
+                     self.result / "voice/oat/arm64/services.art", self.root / s.ATM, self.root / s.POLICY):
+            with self.subTest(path=path):
+                previous = path.read_bytes()
+                path.write_bytes(b"{}")
+                with self.assertRaises(ValueError):
+                    raw.run(self.android, self.result, True)
+                path.write_bytes(previous)
+        with patch.object(raw, "PATCH", voice.PATCH), self.assertRaisesRegex(ValueError, "Unexpected"):
+            raw.run(self.android, self.result, True)
+        self.compile.assert_not_called()
+        s.verify(self.root, "voice")
+        self.compile.side_effect = lambda *args: None
+        with patch("builtins.print"), self.assertRaisesRegex(ValueError, "markers"):
+            raw.run(self.android, self.result, True)
+        self.assertFalse((self.result / "raw.json").exists())
 
     def test_opt_in_voice_build(self):
         self.prepare_voice()

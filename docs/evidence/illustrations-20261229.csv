@@ -1,0 +1,43 @@
+scene,model,resolution,seconds,width,height,bytes,cost_usd
+Umbrella on a mossy log,black-forest-labs/flux-3-image-klein,768,8.957,672,880,460197,0.008
+Umbrella on a mossy log,black-forest-labs/flux-3-image-klein,1K,8.016,880,1184,706248,0.009
+Umbrella on a mossy log,black-forest-labs/flux-3-image-klein,1.5K,6.929,1328,1760,1388981,0.011
+Umbrella on a mossy log,black-forest-labs/flux-3-image-klein,2K,15.258,1776,2368,2336098,0.014
+Umbrella on a mossy log,black-forest-labs/flux-3-1-image,1K,9.199,866,1154,716787,0.0225
+Umbrella on a mossy log,black-forest-labs/flux-3-1-image,2K,8.541,1732,2309,2238586,0.045
+Umbrella on a mossy log,meta/muse-image-2,1K,8.827,768,1024,491103,0.01
+Umbrella on a mossy log,meta/muse-image-2,2K,11.639,1376,1840,1465951,0.01
+Umbrella on a mossy log,meta/muse-image-2,4K,10.013,1856,2480,2292370,0.01
+Umbrella on a mossy log,bytedance-seed/seedream-5-0-flash,2K,14.0,1536,2048,963475,0.018
+Umbrella on a mossy log,minimax/minimax-h3-image-highspeed,2K,13.636,1760,2368,1280522,0.047512
+Umbrella on a mossy log,sourceful/riverflow-v2.7-pro,2K,61.122,1728,2304,1388469,0.096709
+Fern tunnel,black-forest-labs/flux-3-image-klein,768,8.522,672,880,423970,0.008
+Fern tunnel,black-forest-labs/flux-3-image-klein,1.5K,10.334,1328,1760,1585097,0.011
+Fern tunnel,meta/muse-image-2,1K,7.467,768,1024,414836,0.01
+Fern tunnel,meta/muse-image-2,2K,8.587,1376,1840,1293289,0.01
+Fern tunnel,black-forest-labs/flux-3-1-image,2K,10.562,1732,2309,2343359,0.03
+Purple flower,black-forest-labs/flux-3-image-klein,768,7.346,672,880,355830,0.008
+Purple flower,black-forest-labs/flux-3-image-klein,1.5K,10.528,1328,1760,1169941,0.011
+Purple flower,meta/muse-image-2,1K,6.772,768,1024,503599,0.01
+Purple flower,meta/muse-image-2,2K,8.54,1376,1840,1304647,0.01
+Purple flower,black-forest-labs/flux-3-1-image,2K,7.677,1732,2309,1835859,0.03
+Storm on a lily pad,black-forest-labs/flux-3-image-klein,768,9.898,672,880,411702,0.008
+Storm on a lily pad,black-forest-labs/flux-3-image-klein,1.5K,9.474,1328,1760,1397439,0.011
+Storm on a lily pad,meta/muse-image-2,1K,7.462,768,1024,462205,0.01
+Storm on a lily pad,meta/muse-image-2,2K,9.52,1376,1840,1326096,0.01
+Storm on a lily pad,black-forest-labs/flux-3-1-image,2K,11.348,1732,2309,2193003,0.03
+Waterfall,black-forest-labs/flux-3-image-klein,768,9.403,672,880,406890,0.008
+Waterfall,black-forest-labs/flux-3-image-klein,1.5K,9.179,1328,1760,1241693,0.011
+Waterfall,meta/muse-image-2,1K,8.622,768,1024,435144,0.01
+Waterfall,meta/muse-image-2,2K,14.114,1376,1840,1357784,0.01
+Waterfall,black-forest-labs/flux-3-1-image,2K,11.041,1732,2309,1972643,0.03
+Sandcastle,black-forest-labs/flux-3-image-klein,768,4.494,672,880,310601,0.008
+Sandcastle,black-forest-labs/flux-3-image-klein,1.5K,10.14,1328,1760,910720,0.011
+Sandcastle,meta/muse-image-2,1K,9.853,768,1024,403912,0.01
+Sandcastle,meta/muse-image-2,2K,11.838,1376,1840,1173593,0.01
+Sandcastle,black-forest-labs/flux-3-1-image,2K,7.93,1732,2309,1961651,0.03
+Hammock under the stars,black-forest-labs/flux-3-image-klein,768,6.025,672,880,428762,0.008
+Hammock under the stars,black-forest-labs/flux-3-image-klein,1.5K,6.657,1328,1760,1397094,0.011
+Hammock under the stars,meta/muse-image-2,1K,8.438,768,1024,469896,0.01
+Hammock under the stars,meta/muse-image-2,2K,11.123,1376,1840,1319460,0.01
+Hammock under the stars,black-forest-labs/flux-3-1-image,2K,9.874,1732,2309,2144892,0.03

@@ -25,7 +25,7 @@ API37_LABS = {STOCK_FIXTURE: '-stock-swipe', 'emulator-5598': '-release-control'
               'emulator-5602': '-stock-watchdog', 'emulator-5618': '-speech'}
 HARETIC_LABS = {**API36_HOME, **API37_LABS}
 CONNECTED_FIXTURES = {'emulator-5608': '-connected-os-fixture', 'emulator-5610': '-fox-opening',
-                      'emulator-5612': '-fox-spread', 'emulator-5614': '-swipe'}
+                      'emulator-5612': '-fox-spread', 'emulator-5614': '-swipe', 'emulator-5620': '-window'}
 CONNECTED_OS = {'emulator-5606': '-connected-os', **CONNECTED_FIXTURES}
 API37_LABS.update(CONNECTED_OS)
 KIOSK_SUFFIXES.update(API37_LABS)

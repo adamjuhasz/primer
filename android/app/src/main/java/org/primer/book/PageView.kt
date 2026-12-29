@@ -10,6 +10,7 @@ import primer.Pointer
 import kotlin.math.*
 
 internal interface GenerationSound {
+    fun waitCue()
     fun start()
     fun fadeOut()
     fun stop()
@@ -36,6 +37,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     private val brush = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val bounds = RectF()
     private val gold = 0xffffdfa0.toInt()
+    private val drawingLabel = StoryLabel(resources, "Still drawing…", 27f, 225f, 0xfffff3d6.toInt(), weight = 525f)
     private val pausedLabel = StoryLabel(resources, "Paused", 30f, 120f, 0xfffff3d6.toInt(), weight = 525f)
     private val endLabel = StoryLabel(resources, "The end", 34f, 320f, gold, italic = true)
     private var x0 = 0f
@@ -194,16 +196,21 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
                 if (event.pointerCount != 1 || hypot(event.x - x0, event.y - y0) > slop || obscured
                 ) pointer.reject()
                 if (event.actionMasked == MotionEvent.ACTION_UP && pointer.up(event.getPointerId(0))) {
-                    performClick()
+                    // Binder delivery of the key release and UI processing can arrive
+                    // in either order. Use the actual touch time to compare the two.
+                    touchUpAt = event.eventTime
+                    try { performClick() } finally { touchUpAt = null }
                 }
             }
         }
         return true
     }
 
+    private var touchUpAt: Long? = null
+
     override fun performClick(): Boolean {
         super.performClick()
-        host.pageTap()
+        host.pageTap(touchUpAt ?: SystemClock.uptimeMillis())
         return true
     }
 
@@ -249,6 +256,13 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
                     }
                 } else {
                     canvas.drawBitmap(page, null, bounds, brush)
+                }
+                if (!waiting && !paused && host.stillWaiting() && !sliderVisible) {
+                    // The animation and sound have a power budget. The request may still
+                    // be live. Keep a static cue so the old page doesn't look tappable.
+                    brush.color = 0xf2172941.toInt()
+                    canvas.drawRoundRect(100f, 518f, 380f, 579f, 30f, 30f, brush)
+                    drawingLabel.draw(canvas, 240f, 549f)
                 }
                 if (paused) {
                     brush.color = 0xff132540.toInt()

@@ -50,8 +50,11 @@ private object Storage {
     fun position(file: AtomicFile, book: PageSource): Int = runCatching {
         file.openRead().use {
             val record = java.io.DataInputStream(it)
-            if (record.readUTF() == book.packId && record.readInt() == book.revision)
-                record.readInt().coerceIn(0, book.pageCount) else 0
+            if (record.readUTF() != book.packId || record.readInt() != book.revision) 0
+            else {
+                val slot = record.readInt()
+                if (book is GrowingStory) book.restorePosition(slot) else slot.coerceIn(0, book.pageCount)
+            }
         }
     }.getOrDefault(0)
 
@@ -59,6 +62,9 @@ private object Storage {
         latestSave?.let { io.remove(it) }
         latestSave = Runnable {
             try {
+                // Never persist a slot ahead of its publication marker. A concurrent
+                // redraw may already have acknowledged the same frame on the cache lane.
+                if (book is GrowingStory && !book.publishPosition(page)) return@Runnable
                 val stream = file.startWrite()
                 try {
                     val record = java.io.DataOutputStream(stream)
@@ -79,18 +85,31 @@ internal interface ReaderLibrary {
     fun pages(): PageSource?
     fun exitToLauncher(activity: BookActivity): Boolean
     fun cancelVoice(): Boolean = false
+    fun deferVoiceTap(at: Long): Boolean = false
+}
+
+// Let a final transcript keep its tap. Cancelling a live recording consumes
+// exactly that tap, while clearing an old status message must never eat a tap.
+internal fun ReaderLibrary.consumeVoiceTap(at: Long, cue: () -> Unit): Boolean {
+    if (deferVoiceTap(at)) return true
+    if (!cancelVoice()) return false
+    cue()
+    return true
 }
 
 /** Optional extension. Offline editions continue to use the original reducer unchanged. */
 internal interface GrowingStory : PageSource {
     fun pageVisible(page: Int) {}
+    fun publishPosition(page: Int): Boolean
+    fun restorePosition(slot: Int): Int
     fun createSound(): GenerationSound?
     fun createNarration(): PageNarration? = null
     fun hasIllustration(page: Int): Boolean = false
     fun markFrame(page: Int, stage: String): Boolean
     fun neighbor(page: Int, forward: Boolean): Int?
     fun turnTarget(page: Int): Int? = neighbor(page, true)
-    fun requestNext(from: Int, idea: String?, current: () -> Boolean, done: (Boolean) -> Unit): Boolean
+    fun requestNext(from: Int, idea: String?, cancelled: CompletableFuture<Unit>,
+                    current: () -> Boolean, done: (Boolean) -> Unit): Boolean
 }
 
 class BookActivity : Activity() {
@@ -116,6 +135,8 @@ class BookActivity : Activity() {
     internal fun skipSwirl() {
         pendingTurn?.run()
     }
+
+    internal fun stillWaiting() = waiting
 
     internal fun interruptReader() {
         (application as? ReaderLibrary)?.cancelVoice()
@@ -188,7 +209,10 @@ class BookActivity : Activity() {
     private var nextTapAt = 0L
     @Volatile private var turn = 0L
 
-    internal fun voiceToken(): Long? = if (activeReader() && !waiting && !surface.revealing &&
+    internal fun waitForNarration(): Boolean = activeReader() && reader.index in cache &&
+        narration.hold(SystemClock.uptimeMillis()) { surface.sound?.waitCue() }
+
+    internal fun voiceToken(): Long? = if (activeReader() && !narration.busy && !waiting && !surface.revealing &&
         !surface.sliderVisible && reader.index == visiblePage && reader.index in cache &&
         SystemClock.elapsedRealtime() >= nextTapAt) turn else null
 
@@ -213,9 +237,15 @@ class BookActivity : Activity() {
         }
     }
 
-    internal fun pageTap() {
-        if ((application as? ReaderLibrary)?.cancelVoice() == true) return
+    internal fun pageTap(at: Long = SystemClock.uptimeMillis()) {
+        if (waitForNarration()) return
+        val library = application as? ReaderLibrary
+        if (library?.consumeVoiceTap(at) { surface.sound?.waitCue() } == true) return
         advance(null)
+    }
+
+    internal fun voiceTapFallback(token: Long) {
+        if (voiceToken() == token) advance(null)
     }
 
     internal fun voiceTurn(token: Long, idea: String, transcript: String) {
@@ -227,7 +257,6 @@ class BookActivity : Activity() {
         val source = book as? GrowingStory ?: return act(Event.Tap)
         val now = SystemClock.elapsedRealtime()
         if (!activeReader() || waiting || surface.revealing || surface.sliderVisible || now < nextTapAt) return
-        nextTapAt = now + 2000L
         val page = reader.index
         val token = ++turn
         val pending = TurnSwirl { success ->
@@ -242,7 +271,8 @@ class BookActivity : Activity() {
             if (active && !success) surface.showPaused()
         }
         // Even a synchronous cache hit must wait for the first visible swirl frame.
-        if (source.requestNext(page, idea, { token == turn }) { success -> main.post { pending.result(success) } }) {
+        if (source.requestNext(page, idea, pending.cancelled, { token == turn }) { success -> main.post { pending.result(success) } }) {
+            nextTapAt = now + 2000L
             pendingTurn = pending
             waiting = true
             narration.stop()
@@ -449,6 +479,7 @@ class BookActivity : Activity() {
         surface.finishOpening()
         val source = book as? GrowingStory
         val navigation = if (source != null && (event == Event.WheelNext || event == Event.WheelPrevious)) {
+            if (waitForNarration()) return@section
             val target = source.neighbor(reader.index, event == Event.WheelNext) ?: return@section
             Event.Follow(target)
         } else event

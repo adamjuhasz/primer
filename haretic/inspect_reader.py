@@ -51,9 +51,10 @@ def inspect(apk, expected_cert):
         for name in names:
             require(not re.search(rb'sk-or-v1-[0-9a-fA-F]{64}', archive.read(name)), 'Embedded token')
         wave = [name for name in names if name.endswith('.wav')]
-        reference = Path('android/app/src/connectedLab/res/raw/firefly.wav')
-        require(len(wave) == 1 and archive.getinfo(wave[0]).compress_type == zipfile.ZIP_STORED and
-                archive.read(wave[0]) == reference.read_bytes(), 'Missing Firefly')
+        raw = Path('android/app/src/connectedLab/res/raw')
+        require(len(wave) == 2 and all(archive.getinfo(w).compress_type == zipfile.ZIP_STORED for w in wave)
+                and {archive.read(w) for w in wave} == {(raw / w).read_bytes() for w in ('firefly.wav', 'wait_soft.wav')},
+                'Missing reader sound')
     print('PASS_HOST dedicated connected HOME sha256', hashlib.sha256(apk.read_bytes()).hexdigest())
 
 

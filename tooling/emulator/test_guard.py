@@ -1,11 +1,21 @@
 import unittest
 from unittest.mock import Mock
-from guard import Device, inventory, verify
+from guard import CONNECTED_FIXTURES, Device, inventory, verify
 
 SERIAL='emulator-5570'
 GOOD=[SERIAL,'device','product:sdk','transport_id:3']
 
 class GuardTests(unittest.TestCase):
+    def test_window_fixture_is_a_dedicated_guarded_android17_profile(self):
+        serial = 'emulator-5620'
+        d = Device(serial)
+        self.assertEqual((d.api, d.name, CONNECTED_FIXTURES[serial]), (37, 'primer-r1-api37-window', '-window'))
+        target = [serial, 'device', 'transport_id:16']
+        for rows in ([target + ['usb:1']], [target, GOOD], [GOOD], [[serial, 'offline']]):
+            with self.assertRaises(RuntimeError):
+                verify(rows, serial)
+        self.assertEqual(verify([target], serial), '16')
+
     def test_inventory(self):
         self.assertEqual(verify(inventory('List of devices attached\n'+' '.join(GOOD)),SERIAL),'3')
         for bad in [[], [GOOD,GOOD], [['physical','device']], [GOOD+['usb:1']],

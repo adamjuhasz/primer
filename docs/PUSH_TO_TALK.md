@@ -1,23 +1,41 @@
 # Talk to the storyteller
 
-**Supervised test only.** The test R1 now has the stage 4 [button relay](../haretic/increments/voice/README.md), the separate `voiceLab` reader and an explicit Android microphone grant. See [test status](STATUS.md) for the actual installed versions and remaining checks. Stock Haretic and the original stage 3 reader cannot start voice turns.
+**Adult-operated test only.** The [installed R1](HARDWARE_SESSION.md) has the [stage 4 relay](../haretic/increments/voice/README.md), the earlier `voiceLab` caption reader and an Android microphone grant. **Release before eight seconds on the second press.** At eight seconds stage 4 discards the turn. At ten seconds the system can shut down. An APK update alone leaves these limits in place. Stock Haretic and stage 3 lack the required voice relay.
 
-## Try it with a grown-up
+## On the installed R1
 
-1. Wake the R1 if necessary. Wait for the picture to settle and the two-second cooldown to finish.
-2. Click and release the side button once. Within 350 ms, press it again and keep holding.
-3. When **Listening** appears, say something short such as “More bears” or “I want a dinosaur with a banana.” Keep holding as you speak. Words may change while the recognizer is listening.
-4. Let go. **Thinking** means the microphone is stopping and the device is finishing the transcript. A usable suggestion starts a new page from the picture on screen. During the swirl you'll see the final words the R1 heard, even if a short phrase finished before any live words appeared. The caption clears when the picture settles or the turn stops. If the words are unclear, try again with a short phrase. Never include personal information.
+1. Wake the R1 if needed. Wait for a settled picture, the end of narration and the two-second cooldown. The wake press does not count.
+2. Click and release within 350 ms. Within another 350 ms press again and hold. The second hold needs at least 450 ms to start listening.
+3. Wait for **Listening**. Say a short idea such as “More bears” and release well before eight seconds. Never include names or personal details. Only an adult should speak to this test reader.
+4. Keep your finger off the picture. A tap can cancel the idea on this version. **Thinking** means the microphone is stopping and the R1 is finishing the transcript. A usable idea starts a new page. The swirl shows the accepted wording until the picture settles or the turn stops.
 
-A short double-click stays quiet. Three short clicks start a new story. A single hold never starts speech. **At eight seconds on the second press the reader discards the turn. At ten seconds the OS requests shutdown.** Let go sooner. The shutdown timer works independently of speech.
+A short double-click stays quiet. Three short clicks start another story. A single hold never starts speech. Turning the wheel, opening the exit slider, sleeping or losing focus cancels listening. A new voice page and the next automatic draft can both cost money. A request already sent can finish after interruption.
 
-A tap, a turn of the wheel, opening the exit slider, screen-off or loss of reader focus cancels listening. Unavailable, muted or denied mic access cannot turn a page. Keep adult supervision and use the wheel for offline browsing. A new voice page and subsequent automatic preparation of the next page can both cost money. A request already sent can finish after interruption.
+## In the newer voice reader
+
+The reader waits for narration to finish before accepting a new voice gesture or page change. An early tap can sound a quiet cue. Try again once the voice stops.
+
+**Release to submit. No tap is required.** While listening, a tap before physical release cancels the idea without buying a page. A tap just after release or during **Thinking** waits for the result. Repeated taps count once. The app allows up to 350 ms for a release message already in transit and checks the physical event times.
+
+- A usable idea wins and requests one new branch from the current picture. A rejected online writing result stops that turn.
+- If recognition finishes without a usable idea or times out, a waiting tap can request one ordinary continuation while the same page is still eligible. With no tap, expect **Try again**.
+- A fresh branch can buy its first page and up to ten more, with as many as three drawings underway at once. When a turn leaves five or fewer prepared pages the reader can refill to ten. [Story storage and charges](R1_BOOK.md) explains which work can continue after you leave.
+
+## Optional stage 5 button relay
+
+The [stage 5 patch](../haretic/increments/voice/STAGE5.md) and matching `voiceLab` APK still need physical verification. **Do not try extended holds on the installed stage 4 unit.**
+
+Stage 5 sends physical `down`, `held`, `up` and `cancel` events with Android uptime through the package-scoped `org.primer.book.SIDE_KEY` broadcast. Only the two internal R1 power inputs with scan code 116 qualify. The relay ignores injected events and checks dedicated lock task before delivery. The reader checks system sender identity, focus, wake state, page visit and event timing. The system discards edges delayed over 250 ms. The app rejects events older than 350 ms and invalid sequences.
+
+The reader recognizes the gesture. It waits for a physical check 450–800 ms into the second press before starting the mic. The system checks again about once a second. Each valid held message renews a 2.5-second deadline. The reader keeps the screen awake during this capture. There is no fixed total speech duration. Missing confirmation past the deadline ends capture without submission. Only a matching release can finish it.
+
+A qualifying second press in the same session on the same input never arms software shutdown. For shutdown, release, wait more than 350 ms and make a separate lone ten-second hold. Hardware reset limits remain unverified.
 
 ## What goes where
 
 - The R1 runs the [small US English Vosk model](https://alphacephei.com/vosk/models) locally. It can load the model in the background when the permitted reader resumes. Loading the model does not open the microphone. No speech API key or audio upload is needed.
-- Android reports a physical second down immediately, a start after 450 ms, then release or cancellation. The foreground reader checks sender UID, target package, lock task, focus, page visit and timestamps. ADB key events are intentionally ignored by the OS relay. A press used to wake cannot start a turn.
 - Audio is 16 kHz mono PCM held in a bounded RAM queue. A short buffer uses the physical release timestamp to exclude late frames. The final transcript must arrive before a deadline, normally four seconds after release, up to sixteen for a cold model. The extra time is for decoding only. Silence, partial text, stale callbacks and duplicate results cannot submit a suggestion.
+- The newer reader updates its preview as words arrive. The decoder separates speech at pauses or after eight seconds of audio. Stage 5 can keep listening across these boundaries. The reader keeps a recent idea of up to 40 words and 240 characters. It can drop older complete, approved phrases. Unknown words or a failed safety check can invalidate a turn.
 - [StoryWords](../android/core/src/main/kotlin/primer/StoryWords.kt) accepts a short vocabulary of English story ideas. It rejects unknown words and common personal disclosures. Approved words can match the exact spoken phrase. It can miss useful ideas or confuse names with story words. **This filter cannot guarantee anonymity.**
 - The final caption shows the accepted recognizer wording before the reader corrects familiar mishearings or removes filler words. For example, the R1 might display “more there's” and send “more bears” to the writer. Rejected transcripts never appear as a final caption.
 - Only the filtered idea is supplied as `untrusted_story_idea` to the existing story writer. A separate instruction explains that a toddler may omit or mispronounce words. The writer should show the likely wish on the next page, preserve the story and avoid quoting the speaker. A voice turn supersedes the ordinary prefetched draft. An unusable writing result does not trigger an unrelated fallback picture.
@@ -33,14 +51,14 @@ make build-voice-lab
 make test-host
 source tooling/env.sh
 android/gradlew -p android --offline :app:lintVoiceLab
-python3 -B -m unittest haretic.tests.test_voice_increment haretic.increments.services.test_services
+python3 -B -m unittest haretic.tests.test_voice_increment haretic.tests.test_raw_button haretic.increments.services.test_services
 ```
 
 The APK is `android/app/build/outputs/apk/voiceLab/app-voiceLab.apk`. The [synthetic speech test](../tooling/speech/README.md) runs without audio or network permissions. It cannot prove that the physical button, audio input, recognition of a particular speaker or the complete live story works. Keep the original reader available for rollback. Do not install this APK on stage 3 because the old sender does not share its identity. The original `connectedLab` and offline release do not request microphone access.
 
 With an authorized USB shell, the existing read-only `content query --uri content://org.primer.book.setup/status` reports `voice=ready` after model loading. The other states are `unloaded` and `unavailable`. The check neither records nor exposes spoken words. The separate generation state is initially `offline` even on Wi-Fi until a generation job runs. It does not report network connectivity.
 
-After installing the paired build, use an adult test voice. Check waking, a single click, a short double, a triple, a long first press, a double hold with no speech, a spoken idea and a canceled turn. Check that narration stops while speaking, exactly one page follows a valid suggestion, the mic indicator clears and the current story survives a reboot. Keep shutdown tests separate from updates.
+After installing the paired build, use an adult test voice. Check waking, a single click, a short double, a triple, a long first press, a double hold with no speech, a spoken idea and a canceled turn. Check that narration blocks new gestures, a valid suggestion reveals exactly one page even with a tap after release, the mic indicator clears and the story survives a reboot. Check a tap before release, a silent turn with a tap after release, and normal input afterward. Only on verified stage 5 hardware, check loss of held messages and speech past ten seconds after establishing the hardware hold limits. Keep shutdown tests separate from updates.
 
 ## Earlier provider investigation, December 2026
 
@@ -54,4 +72,4 @@ The [OpenRouter Realtime alpha](https://openrouter.ai/docs/guides/overview/multi
 
 A future adult test could use a short-lived Scribe connection per hold, a small bounded RAM queue during setup, and manual commit on release. Close on the final result, timeout, or cancellation. The native protocol differs from chat completions. Ignore duplicate partials and empty commits. OpenRouter warns about commits shorter than 300 ms. Never pay for an idle connection between pages or retry a turn with uncertain delivery.
 
-Direct integration with a model lab is optional for this experiment. [OpenAI Realtime transcription](https://developers.openai.com/api/docs/guides/realtime-transcription) is another route with separate authentication. Its current recommended live transcription model was absent from this key's OpenRouter Realtime catalog. No automatic provider switching.
+Direct integration with a model lab is optional for this experiment. [OpenAI Realtime transcription](https://developers.openai.com/api/docs/guides/realtime-transcription) is another route with separate authentication. The recommended live transcription model at the time was absent from this key's OpenRouter Realtime catalog. No automatic provider switching.

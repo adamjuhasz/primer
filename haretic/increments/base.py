@@ -18,7 +18,7 @@ import sys
 
 VERSION = 'haretic-20261228-0300-primerbase'
 VERSIONS = {1: VERSION, 2: 'haretic-20261228-0400-primerbtn', 3: 'haretic-20261228-0500-primeros',
-            4: 'haretic-20261229-1000-primervoice'}
+            4: 'haretic-20261229-1000-primervoice', 5: 'haretic-20261229-1700-primerkey'}
 # Raw system payloads of the reviewed nightly, button and watchdog builds.
 # The 0900 return uses the same system payload as the watchdog build.
 PRIOR_SYSTEMS = frozenset({
@@ -26,6 +26,7 @@ PRIOR_SYSTEMS = frozenset({
     '905f0b2a059cb9d7789fa91dee8625b719a31814a472d00842b50ba5644411ca',
     '5c77201bc4865f0a2ad9ea6774e6de691979a229701b9e9d4d5f8adc5c9ee123',
 })
+VOICE_SYSTEM = 'a63392334cbabd9cc4bdb09987c809e9c6e036ada821e63eb77fe0ac7eafa1e1'
 ARTWORK = '71eebdc7045584fe91cad22b855fe78568f92f018067092950973027dcc56e05'
 STOCK_VERSION = 'haretic-20261222-1654-nightly'
 STOCK = {
@@ -76,9 +77,11 @@ def replacements(stage, system, system_sha256, product):
         check(system is system_sha256 is product is None, 'baseline cannot replace files')
         return {}
     check(system and re.fullmatch('[0-9a-f]{64}', system_sha256 or ''), 'need reviewed system')
-    if stage == 4:
-        check(system_sha256 not in PRIOR_SYSTEMS, 'voice requires a new reviewed system')
-    check((product is not None) == (stage in (3, 4)), 'wrong artwork stage')
+    if stage in (4, 5):
+        check(system_sha256 not in PRIOR_SYSTEMS, 'need a new reviewed system')
+    if stage == 5:
+        check(system_sha256 != VOICE_SYSTEM, 'raw button requires a new reviewed system')
+    check((product is not None) == (stage in (3, 4, 5)), 'wrong artwork stage')
     result = {'system': (system, system_sha256)}
     if product is not None:
         result['product'] = (product, ARTWORK)

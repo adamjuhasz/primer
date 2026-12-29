@@ -20,6 +20,7 @@ import java.io.File
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipInputStream
 
 /** One recognizer shared by successive turns in the reader process. No network or audio files. */
@@ -57,9 +58,17 @@ class LocalSpeech(private val app: Context) {
     }
 
     /** The microphone thread closes independently of model loading and native inference. */
-    fun listen(deadline: Long, partial: (String) -> Unit, complete: (String?) -> Unit): Input? {
+    fun listen(deadline: Long, partial: (String) -> Unit, complete: (String?) -> Unit): Input? =
+        start({ deadline }, false, partial, complete)
+
+    /** A nonblocking, thread-safe absolute uptime deadline refreshed by authenticated held events. */
+    fun listen(deadline: () -> Long, partial: (String) -> Unit, complete: (String?) -> Unit): Input? =
+        start(deadline, true, partial, complete)
+
+    private fun start(deadline: () -> Long, rolling: Boolean, partial: (String) -> Unit,
+                      complete: (String?) -> Unit): Input? {
         if (!permitted() || !busy.compareAndSet(false, true)) return null
-        val turn = Capture(deadline, partial, complete)
+        val turn = Capture(deadline, rolling, partial, complete)
         Thread(turn::decode, "story-speech").start()
         Thread(turn::record, "story-mic").start()
         return turn
@@ -68,7 +77,8 @@ class LocalSpeech(private val app: Context) {
     private class Frame(val pcm: ShortArray, val capturedBy: Long)
 
     private inner class Capture(
-        private val deadline: Long,
+        private val deadline: () -> Long,
+        private val rolling: Boolean,
         private val partial: (String) -> Unit,
         private val complete: (String?) -> Unit
     ) : Input {
@@ -77,12 +87,23 @@ class LocalSpeech(private val app: Context) {
         @Volatile private var canceled = false
         @Volatile private var closed = false
         private val audio = ArrayBlockingQueue<Frame>(160) // at most eight seconds of PCM
+        private val pendingPreview = AtomicReference<String?>()
+
+        private fun publish(words: String) {
+            if (pendingPreview.getAndSet(words) == null) main.post {
+                val latest = pendingPreview.getAndSet(null)
+                if (latest != null && !released && !canceled) partial(latest)
+            }
+        }
+
         override fun finish(releaseTime: Long) {
-            if (!cutoff.end(releaseTime, SystemClock.uptimeMillis())) cancel()
+            val now = SystemClock.uptimeMillis()
+            if (!runCatching { now < deadline() }.getOrDefault(false) ||
+                !cutoff.end(releaseTime, now)) cancel()
         }
         override fun cancel() { canceled = true }
 
-        private fun valid() = !canceled && SystemClock.uptimeMillis() < deadline && permitted() &&
+        private fun valid() = !canceled && SystemClock.uptimeMillis() < deadline() && permitted() &&
             app.getSystemService(android.os.PowerManager::class.java).isInteractive
 
         @android.annotation.SuppressLint("MissingPermission") // checked again before startRecording
@@ -99,7 +120,7 @@ class LocalSpeech(private val app: Context) {
                 if (released || !valid()) return
                 mic.startRecording()
                 check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
-                main.post { if (!released && !canceled) partial("") }
+                publish("")
                 var frame = ShortArray(FRAME)
                 var offset = 0
                 while (!released && !canceled) {
@@ -128,7 +149,7 @@ class LocalSpeech(private val app: Context) {
             var result: String? = null
             try {
                 if (canceled) return
-                newDecoder().use { decoder ->
+                newDecoder(rolling).use { decoder ->
                     while (!canceled && (!closed || audio.isNotEmpty())) {
                         val frame = audio.poll(50, TimeUnit.MILLISECONDS) ?: continue
                         // The relay carries physical key time. Keep the last delivery window
@@ -142,9 +163,7 @@ class LocalSpeech(private val app: Context) {
                             continue
                         }
                         val preview = try { decoder.feed(pcm) } finally { pcm.fill(0) }
-                        if (preview != null) {
-                            main.post { if (!released && !canceled) partial(preview) }
-                        }
+                        if (preview != null) publish(preview)
                     }
                     if (released && !canceled && permitted()) result = decoder.finish()
                 }
@@ -168,8 +187,8 @@ class LocalSpeech(private val app: Context) {
         Model(installModel().absolutePath).also { model = it }
     }
 
-    internal fun newDecoder() = LiveDecoder(Recognizer(loadModel(), RATE.toFloat(),
-        JSONArray(StoryGrammar.entries).toString()))
+    internal fun newDecoder(rolling: Boolean = false) = LiveDecoder(Recognizer(loadModel(), RATE.toFloat(),
+        JSONArray(StoryGrammar.entries).toString()), rolling)
 
     private fun installModel(): File {
         val base = File(app.noBackupFilesDir, MODEL)
@@ -213,24 +232,31 @@ class LocalSpeech(private val app: Context) {
 }
 
 /** Decoding endpoints are pauses. Only an explicit release can finish the story idea. */
-internal class LiveDecoder(private val recognizer: Recognizer) : AutoCloseable {
-    private val segments = Segments()
-    private var samples = 0
+internal class LiveDecoder(private val recognizer: Recognizer, rolling: Boolean) : AutoCloseable {
+    private val segments = Segments(rolling)
+    private val samples = SampleWindow()
     private var finished = false
 
     fun feed(pcm: ShortArray): String? {
-        check(!finished && pcm.size in 1..800 && samples + pcm.size <= 128000)
+        check(!finished)
+        require(pcm.size in 1..800)
         val endpoint = recognizer.acceptWaveForm(pcm, pcm.size)
-        samples += pcm.size
-        if (!endpoint && samples % 3200 != 0) return null
-        val json = if (endpoint) recognizer.result else recognizer.partialResult
-        return segments.accept(JSONObject(json).optString(if (endpoint) "text" else "partial"), endpoint)
+        val update = samples.advance(pcm.size, endpoint)
+        val json = when (update) {
+            SampleWindow.Update.NONE -> return null
+            SampleWindow.Update.PARTIAL -> recognizer.partialResult
+            SampleWindow.Update.ENDPOINT -> recognizer.result
+            SampleWindow.Update.ROTATE -> recognizer.finalResult
+        }
+        val confirmed = update != SampleWindow.Update.PARTIAL
+        return segments.accept(JSONObject(json).getString(if (confirmed) "text" else "partial"), confirmed)
     }
 
     fun finish(): String? {
-        if (finished || samples < 4000) return null
+        if (finished || !samples.enough) return null
         finished = true
-        return segments.finish(JSONObject(recognizer.finalResult).optString("text"))
+        val tail = if (samples.active) JSONObject(recognizer.finalResult).getString("text") else ""
+        return segments.finish(tail)
     }
 
     override fun close() { recognizer.close() }

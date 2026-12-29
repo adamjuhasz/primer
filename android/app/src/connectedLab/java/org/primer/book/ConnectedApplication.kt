@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import org.primer.illustrations.*
 import primer.content.PageSource
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -35,90 +36,122 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         singleClick = null
     }
     // Implemented only by voiceLab. A single or a triple still uses the original reducer.
-    internal open fun armVoice(activity: BookActivity, firstUp: Long) {}
-    internal open fun voiceEdge(activity: BookActivity, event: Intent) {}
+    internal open fun armVoice(activity: BookActivity, firstUp: Long, raw: Boolean) {}
+    internal open fun voiceEdge(activity: BookActivity, phase: String, first: Long, down: Long, at: Long, raw: Boolean) {}
+    internal open fun rawKey(activity: BookActivity, event: Intent) {}
+    internal open fun clearRawKeys() {}
     internal open val voiceEnabled: Boolean get() = false
     internal open fun voiceStatus(): String = ""
+
+    private fun eligible(activity: BookActivity) = reader === activity && activity.activeReader() &&
+        !resetting.get() && runCatching { lockedAndAwake() }.getOrDefault(false)
+
+    private fun resetButtons() {
+        cancelSingleClick()
+        clearRawKeys()
+        cancelVoice()
+        clicks = SideClicks()
+    }
 
     private val sideClick = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (voiceEnabled && (Build.VERSION.SDK_INT < 34 || sentFromUid != android.os.Process.SYSTEM_UID)) return
-            val edge = voiceEnabled && intent.action == "$packageName.SIDE_VOICE"
-            cancelSingleClick()
             val activity = reader ?: return
-            if ((!edge && intent.action != "$packageName.SIDE_CLICK") || intent.`package` != packageName ||
-                !activity.activeReader() || resetting.get() || !runCatching { lockedAndAwake() }.getOrDefault(false)) {
+            if (intent.`package` != packageName || !eligible(activity)) {
+                resetButtons()
+                return
+            }
+            val down = intent.getLongExtra("down", -1)
+            when (intent.action) {
+                "$packageName.SIDE_KEY" -> if (voiceEnabled) rawKey(activity, intent)
+                "$packageName.SIDE_VOICE" -> if (voiceEnabled) button(activity,
+                    intent.getStringExtra("phase") ?: "cancel", intent.getLongExtra("first", -1),
+                    down, intent.getLongExtra("at", -1), false)
+                "$packageName.SIDE_CLICK" -> button(activity, "click", -1, down, intent.getLongExtra("up", -1), false)
+            }
+        }
+    }
+
+    internal fun button(activity: BookActivity, phase: String, first: Long, down: Long, at: Long, raw: Boolean) {
+        cancelSingleClick()
+        if (!eligible(activity) || activity.waitForNarration()) {
+            resetButtons()
+            return
+        }
+        if (phase != "click") {
+            if (phase != "down") clicks = SideClicks()
+            voiceEdge(activity, phase, first, down, at, raw)
+            return
+        }
+        cancelVoice()
+        val session = activity.activeSince
+        val reset = clicks.click(session, down, at, SystemClock.uptimeMillis())
+        if (clicks.pendingSingle) {
+            val advance = activity.pendingSideTap() ?: return
+            if (!running.busy()) armVoice(activity, at, raw)
+            singleClick = Runnable {
+                singleClick = null
                 cancelVoice()
-                clicks = SideClicks()
-                return
-            }
-            if (edge) {
-                // Keep the first click for a normal second release, including a possible triple.
-                if (intent.getStringExtra("phase") != "down") clicks = SideClicks()
-                voiceEdge(activity, intent)
-                return
-            }
-            cancelVoice()
-            val session = activity.activeSince
-            val reset = clicks.click(session, intent.getLongExtra("down", -1),
-                intent.getLongExtra("up", -1), SystemClock.uptimeMillis())
-            if (clicks.pendingSingle) {
-                val advance = activity.pendingSideTap() ?: return
-                if (!running.get()) armVoice(activity, intent.getLongExtra("up", -1))
-                singleClick = Runnable {
-                    singleClick = null
-                    cancelVoice()
-                    if (reader === activity && !resetting.get() &&
-                        runCatching { lockedAndAwake() }.getOrDefault(false)) advance()
-                }.also { main.postDelayed(it, SideClicks.SINGLE_DELAY_MS) }
-            }
-            if (!reset) return
-            if (!resetting.compareAndSet(false, true)) return
-            lookahead.clear()
-            activity.beginStoryReset()
-            val previous = cache
-            val timing = TurnTiming(previous.storyId + 1, 0)
-            // Finish any outstanding POST on the same worker before drawing the seed.
-            worker.execute {
-                lastTurn = timing
-                timing.mark("worker")
-                state = "starting"
-                try {
-                    check(vault.saved())
-                    val active = { activity.activeSince == session && lockedAndAwake() }
-                    val changed = library.reset(vault::load, active) {
-                        state = it
-                        timing.mark(it)
-                    }
-                    state = if (changed) "reset" else "inactive"
-                    if (changed) timing.mark("ready")
-                } catch (e: CatalogUnavailable) {
-                    state = "http-${e.status}"
-                } catch (_: Exception) {
-                    state = "stopped-$state"
-                } finally {
-                    main.post {
-                        timing.mark("main")
-                        resetting.set(false)
-                        if (cache !== previous) {
-                            if (reader === activity && activity.activeSince == session) {
-                                lookahead.expect(cache.storyId, 0, session)
-                            }
-                            reader?.storyChanged()
+                if (reader === activity && !resetting.get() &&
+                    runCatching { lockedAndAwake() }.getOrDefault(false)) advance()
+            }.also { main.postDelayed(it, SideClicks.SINGLE_DELAY_MS) }
+        }
+        if (!reset) return
+        if (!resetting.compareAndSet(false, true)) return
+        lookahead.clear()
+        activity.beginStoryReset()
+        running.reset()
+        val previous = cache
+        previous.supersedeWindow()
+        val timing = TurnTiming(previous.storyId + 1, 0)
+        // Finish any outstanding POST on the same worker before drawing the seed.
+        worker.execute {
+            lastTurn = timing
+            timing.mark("worker")
+            state = "starting"
+            try {
+                check(vault.saved())
+                val active = { activity.activeSince == session && lockedAndAwake() }
+                val changed = library.reset(vault::load, active) {
+                    timing.storyId = library.resetStoryId
+                    state = it
+                    timing.mark(it)
+                }
+                state = if (changed) "reset" else "inactive"
+                if (changed) {
+                    timing.storyId = cache.storyId
+                    timing.mark("ready")
+                }
+            } catch (e: CatalogUnavailable) {
+                state = "http-${e.status}"
+            } catch (_: Exception) {
+                state = "stopped-$state"
+            } finally {
+                main.post {
+                    timing.mark("main")
+                    resetting.set(false)
+                    if (cache !== previous) {
+                        if (reader === activity && activity.activeSince == session) {
+                            lookahead.expect(cache.storyId, 0, session)
                         }
-                        else activity.cancelStoryReset(session)
+                        reader?.storyChanged()
                     }
+                    else activity.cancelStoryReset(session)
                 }
             }
         }
     }
+
     fun timing() = lastTurn?.summary() ?: "idle"
     private fun convert(bytes: ByteArray) = normalize(bytes)
     private val vault by lazy { Vault(noBackupFilesDir) }
+    // Only the writer lane reserves new archive slots. A slow image must never
+    // queue a tap behind the rest of the batch.
     private val worker = Executors.newSingleThreadExecutor()
+    private val cachedTurns = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var reader: BookActivity? = null
-    private val running = AtomicBoolean()
+    private val running = TurnRequests()
     @Volatile private var state = "offline"
 
     override fun pages(): PageSource {
@@ -139,36 +172,51 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
             override fun neighbor(page: Int, forward: Boolean) = archive.neighbor(page, forward)
             override fun turnTarget(page: Int) = archive.turnTarget(page)
             override fun pageVisible(page: Int) = presented(archive, page)
-            override fun requestNext(from: Int, idea: String?, current: () -> Boolean, done: (Boolean) -> Unit) =
-                archive === cache && archive.isVisible(from) && submit(archive.count, from, idea, current, done)
+            override fun publishPosition(page: Int): Boolean {
+                if (archive.isOffered(page)) archive.seen(page)
+                return archive.isVisible(page) && !archive.isOffered(page)
+            }
+            override fun restorePosition(slot: Int) = archive.restorePosition(slot)
+            override fun requestNext(from: Int, idea: String?, cancelled: CompletableFuture<Unit>,
+                                     current: () -> Boolean, done: (Boolean) -> Unit) =
+                archive === cache && archive.isVisible(from) && submit(archive.count, from, idea, cancelled, current, done)
         }
     }
 
-    // Keep the same serial worker for taps and preparation. A tap while a draft
-    // is in flight queues behind it, then opens the result without a second POST.
+    // A newly displayed page may refill the buffer. History, resume and a
+    // background completion cannot schedule more work by themselves.
     private fun presented(source: MapleBook, page: Int) {
         if (source !== cache || resetting.get()) return
         val activity = reader ?: return
         val session = activity.activeSince
         val prepare = lookahead.visible(source.storyId, page, session)
+        if (!prepare) lookahead.clear()
         if (!prepare && !source.isOffered(page)) return
-        worker.execute {
+        cachedTurns.execute {
             try {
                 source.seen(page)
-                if (!prepare) return@execute
-                val ready = {
-                    source === cache && !resetting.get() && reader === activity &&
-                        activity.activeSince == session && lookahead.stillVisible(source.storyId, page, session) &&
-                        lockedAndAwake()
-                }
-                if (!ready()) return@execute
-                state = "ahead-starting"
-                source.prepareNext(page, vault::load, ready) { state = "ahead-$it" }
-                state = "ahead-complete"
-            } catch (e: CatalogUnavailable) {
-                state = "ahead-http-${e.status}"
             } catch (_: Exception) {
-                state = "ahead-stopped"
+                state = "ahead-archive"
+                return@execute
+            }
+            if (!prepare) return@execute
+            worker.execute refill@{
+                try {
+                    if (!lookahead.stillVisible(source.storyId, page, session)) return@refill
+                    val ready = {
+                        source === cache && !resetting.get() && reader === activity &&
+                            activity.activeSince == session &&
+                            lookahead.continuing(source.storyId, session) { source.onContinuation(page, it) } &&
+                            lockedAndAwake()
+                    }
+                    if (!ready()) return@refill
+                    source.prepareWindow(page, vault::load, ready) { state = "ahead-$it" }
+                    state = "ahead-complete"
+                } catch (e: CatalogUnavailable) {
+                    state = "ahead-http-${e.status}"
+                } catch (_: Exception) {
+                    state = "ahead-stopped"
+                }
             }
         }
     }
@@ -179,7 +227,10 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         reader = activity
         clicks = SideClicks()
         val filter = IntentFilter("$packageName.SIDE_CLICK")
-        if (voiceEnabled) filter.addAction("$packageName.SIDE_VOICE")
+        if (voiceEnabled) {
+            filter.addAction("$packageName.SIDE_VOICE")
+            filter.addAction("$packageName.SIDE_KEY")
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(sideClick, filter, "android.permission.DUMP", main, Context.RECEIVER_EXPORTED)
         } else {
@@ -190,10 +241,8 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
     override fun onActivityPaused(activity: Activity) {
         if (reader === activity) {
             lookahead.clear()
-            cancelSingleClick()
-            cancelVoice()
+            resetButtons()
             unregisterReceiver(sideClick)
-            clicks = SideClicks()
         }
         super.onActivityPaused(activity)
     }
@@ -226,50 +275,78 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         })
     }
 
-    private fun submit(page: Int, from: Int, idea: String? = null, current: () -> Boolean = { true },
+    private fun submit(page: Int, from: Int, idea: String? = null,
+                       cancelled: CompletableFuture<Unit> = CompletableFuture(), current: () -> Boolean = { true },
                        done: (Boolean) -> Unit): Boolean {
-        if (resetting.get() || !running.compareAndSet(false, true)) return false
-        if (idea != null) lookahead.clear()
+        if (resetting.get()) return false
+        val ticket = running.claim(from, idea != null, cancelled) ?: return false
         val source = cache
+        if (idea != null) {
+            lookahead.clear()
+            source.supersedeWindow()
+        }
         val activity = reader
         val session = activity?.activeSince ?: -1L
         val timing = TurnTiming(source.storyId, page)
-        worker.execute {
-            var success = false
-            try {
-                lastTurn = timing
-                state = "starting"
-                timing.mark("worker")
-                check(vault.saved())
-                val ready = {
-                    source === cache && !resetting.get() && (idea == null || current()) && (from < 0 ||
-                        (reader === activity && session >= 0 && activity?.activeSince == session)) && lockedAndAwake()
+        val ready = {
+            !cancelled.isDone && source === cache && !resetting.get() && current() && (from < 0 ||
+                (reader === activity && session >= 0 && activity?.activeSince == session)) && lockedAndAwake()
+        }
+        fun finish(success: Boolean) {
+            if (success) {
+                timing.mark("ready")
+                if (source === cache) state = "complete"
+            }
+            main.post {
+                timing.mark("main")
+                if (running.finish(ticket) && source === cache && !resetting.get()) {
+                    if (success && activity != null && reader === activity && activity.activeSince == session) {
+                        lookahead.expect(source.storyId, timing.page, session)
+                    }
+                    done(success)
                 }
+            }
+        }
+        fun generateTurn() = worker.execute {
+            try {
+                check(ready() && vault.saved())
                 val progress: (String) -> Unit = { stage ->
                     if (source === cache) state = stage
                     timing.mark(stage)
                 }
-                if (from < 0) source.advance(0, vault::load, ready, progress)
-                else if (idea != null) timing.page = source.voiceTurnFrom(from, idea, vault::load, ready, progress)
-                else timing.page = source.turnFrom(from, vault::load, ready, progress)
-                timing.mark("ready")
-                if (source === cache) state = "complete"
-                success = true
+                ticket.fetch {
+                    if (from < 0) source.advance(0, vault::load, ready, progress)
+                    else if (idea != null) timing.page = source.voiceTurnFrom(from, idea, vault::load, ready, progress)
+                    else timing.page = source.turnFrom(from, vault::load, ready, progress)
+                }
+                finish(true)
             } catch (e: CatalogUnavailable) {
                 if (source === cache) state = "http-${e.status}"
+                finish(false)
             } catch (_: Exception) {
                 if (source === cache) state = "stopped-$state"
-            } finally {
-                main.post {
-                    timing.mark("main")
-                    running.set(false)
-                    if (source === cache && !resetting.get()) {
-                        if (success && activity != null && reader === activity && activity.activeSince == session) {
-                            lookahead.expect(source.storyId, timing.page, session)
-                        }
-                        done(success)
-                    }
-                }
+                finish(false)
+            }
+        }
+        cachedTurns.execute {
+            lastTurn = timing
+            state = "starting"
+            timing.mark("worker")
+            try {
+                val hit = if (from >= 0 && idea == null) source.awaitCached(from, cancelled, ready) else null
+                if (hit != null) {
+                    timing.page = hit
+                    timing.mark("cached")
+                    finish(ready())
+                } else if (ready()) {
+                    // A tap in history forks the story. Never sit behind a slow
+                    // request for a continuation we can no longer display.
+                    if (from >= 0) source.supersedeWindow()
+                    generateTurn()
+                } else finish(false)
+            } catch (_: Exception) {
+                state = "stopped-cache"
+                finish(false)
             }
         }
         return true

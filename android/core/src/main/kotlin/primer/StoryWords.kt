@@ -2,6 +2,7 @@ package primer
 
 /** Only approved story words may steer generation. They can match the spoken phrase. */
 object StoryWords {
+    const val MAX_WORDS = 40
     private val scene = """
         bear bears teddy teddies cub cubs dinosaur dinosaurs dino dinos dragon dragons
         unicorn unicorns monster monsters fairy fairies princess prince knight pirate robot robots
@@ -100,7 +101,7 @@ object StoryWords {
             for (word in phrase.split(' ')) {
                 if (word !in scene && word !in modifiers) return null
                 words.add(word)
-                if (words.size > 16) return null
+                if (words.size > MAX_WORDS) return null
             }
         }
         val lastScene = words.indexOfLast { it in scene }

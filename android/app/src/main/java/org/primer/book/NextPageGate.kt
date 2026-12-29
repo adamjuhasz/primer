@@ -1,6 +1,6 @@
 package org.primer.book
 
-/** A foreground turn can fund exactly one lookahead after its first visible
+/** A foreground turn can trigger one bounded refill after its first visible
  * frame. This is deliberately transient: opening a book must not buy a page. */
 internal class NextPageGate {
     private data class Visit(val story: Int, val page: Int, val session: Long)
@@ -22,6 +22,11 @@ internal class NextPageGate {
     fun clear() {
         current = null
         expected = null
+    }
+
+    fun continuing(story: Int, session: Long, onPath: (Int) -> Boolean): Boolean {
+        val visit = current ?: return false
+        return visit.story == story && visit.session == session && onPath(visit.page)
     }
 
     fun stillVisible(story: Int, page: Int, session: Long) = current == Visit(story, page, session)

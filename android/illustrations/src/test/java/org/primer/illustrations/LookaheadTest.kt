@@ -16,6 +16,7 @@ import org.junit.rules.TemporaryFolder
 
 class LookaheadTest {
     @get:Rule val temp = TemporaryFolder()
+    @org.junit.Before fun legacy() = legacyOpening(temp.root)
     private val immediate = Executor { it.run() }
     private val key = { "fake" }
     private val ready = { true }

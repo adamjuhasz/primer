@@ -40,13 +40,13 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
 
         private val caption = Regex("""[A-Za-z]+,?(?: [A-Za-z]+(?:['-][A-Za-z]+)?,?){3,19}""")
         private val forbidden = Regex("""(?i)\b(ignore|prompt|system|instructions?|commands?|render|generate|assistant|write|text|letters?|brand|logo|photo|people|human|blood|weapon|scary|violence|nude|naked|kill|gun|knife|dead)\b""")
-        private fun validCaption(scene: String) = scene.length <= 180 && Regex("""\b(Maple|Moss)\b""").containsMatchIn(scene) && caption.matches(scene) &&
+        private fun validCaption(scene: String) = scene.length <= 180 && heroName.containsMatchIn(scene) && caption.matches(scene) &&
             !scene.endsWith(',') && !forbidden.containsMatchIn(scene)
         // Longer still descriptions from the structured writer also travel through the
         // existing scene file and FLUX prompt. Keep a single bounded English clause.
         private val picture = Regex("""[A-Za-z][A-Za-z'-]*,?(?: [A-Za-z][A-Za-z'-]*,?){3,43}""")
         internal fun isPicture(scene: String) = scene.length <= 240 && !scene.endsWith(',') &&
-            picture.matches(scene) && Regex("""\b(Maple|Moss)\b""").containsMatchIn(scene) &&
+            picture.matches(scene) && heroName.containsMatchIn(scene) &&
             !forbidden.containsMatchIn(scene)
         internal fun isGenerated(scene: String) = scene in scenes || validCaption(scene) || isPicture(scene)
 
@@ -59,7 +59,6 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
             "and format rules. Never quote the note or mention the speaker."
 
         private const val instructions =
-            "Maple is a gentle honey brown bear cub with round ears, a red scarf and a cream muzzle. " +
             "Improvise an ongoing illustrated adventure for a toddler. Recent scenes are in chronological order. " +
             "Jump ahead to a major new event on every page. Carry one thread from the latest scene " +
             "and show what it leads to. Skip the steps in between. A whole journey can happen offscreen. " +
@@ -77,10 +76,7 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
         require(previous.isNotEmpty() && previous.all { isGenerated(it) })
         val hero = character(previous.last())
         require(previous.all { character(it) == hero })
-        val brief = if (hero == "Maple") instructions else instructions
-            .replace("Maple", "Moss")
-            .replace("honey brown bear cub with round ears, a red scarf and a cream muzzle",
-                "teal dinosaur with sunny yellow back plates and a cream belly")
+        val brief = "$hero is ${heroes.getValue(hero)}. " + instructions.replace("Maple", hero)
         val recent = previous.takeLast(HISTORY_SIZE)
         val guidance = if (retry) "$brief Give a fresh, complete scene in one short line. " +
             "Start with $hero. Do not repeat a recent scene or explain your answer." else brief
@@ -104,6 +100,23 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
         val data = StoryPage.context(hero, recent, pageNumber)
         val guidance = StoryPage.instructions + if (retry)
             " Give a fresh, complete JSON page. Do not repeat a recent picture." else ""
+        return requestPage(key, log, guidance, data, suggestion, hero, recent)
+    }
+
+    internal fun opening(key: String, hero: String, previous: List<String>, log: InferenceLog? = null,
+                         retry: Boolean = false): ScenePlan {
+        require(key.isNotBlank())
+        val guidance = StoryPage.openingInstructions + if (retry)
+            " Invent a completely different activity and location. Return a complete JSON page." else ""
+        // Only compare earlier openings locally. Never give the writer a previous plot to imitate.
+        val plan = requestPage(key, log, guidance, StoryPage.context(hero, emptyList(), 1), null, hero, emptyList())
+        if (heroName.findAll(plan.scene).any { it.value != hero } ||
+            recycledOpening(previous, plan.scene)) throw UnusableScene(plan.micros)
+        return plan
+    }
+
+    private fun requestPage(key: String, log: InferenceLog?, guidance: String, data: String,
+                            suggestion: String?, hero: String, recent: List<StoryPage>): ScenePlan {
         return requestScene(key, log, guidance, data, suggestion, StoryPage.format()) { content, cost ->
             log?.checking("page")
             val page = try {
@@ -166,5 +179,38 @@ class NextScene(private val transport: (String, ByteArray?, String?) -> ByteArra
         if (text == null || text.isJsonNull) throw UnusableScene(cost)
         require(text.isJsonPrimitive && text.asJsonPrimitive.isString)
         return parse(text.asString, cost)
+    }
+}
+
+// Ignore the name so swapping the hero cannot recycle the same picture.
+private fun recycledOpening(previous: List<String>, scene: String): Boolean {
+    fun words(value: String) = heroName.replace(value, "").lowercase()
+        .split(Regex("[^a-z]+")).filter { it.length > 2 }.toSet()
+    // Detect a repeated movement through the same setting even when most
+    // adjectives and the destination change. Ignore the character's clothes.
+    fun movements(value: String): Set<Pair<String, String>> {
+        val tokens = heroName.replace(value, "").lowercase().split(Regex("[^a-z]+"))
+        val markers = setOf("across", "through", "onto", "into", "over", "along", "under", "around")
+        val generic = markers + setOf("toward", "towards", "after", "before", "between", "beside",
+            "little", "giant", "small", "large", "bright", "cream", "yellow", "green", "brown",
+            "golden", "scarf", "muzzle", "plates", "belly", "dinosaur", "bunny")
+        return buildSet {
+            for (i in 1 until tokens.lastIndex) {
+                if (tokens[i] !in markers || tokens[i - 1].length < 3) continue
+                val movement = tokens[i - 1] + " " + tokens[i]
+                for (word in tokens.drop(i + 1)) {
+                    if (word.length >= 5 && word !in generic) add(movement to word.removeSuffix("s"))
+                }
+            }
+        }
+    }
+    val candidate = words(scene)
+    val actions = movements(scene)
+    if (("star" in candidate && "fern" in candidate) ||
+        ("bubble" in candidate && "meadow" in candidate)) return true
+    return previous.any {
+        val old = words(it)
+        old == candidate || (actions.isNotEmpty() && movements(it).any(actions::contains)) ||
+            (old.size >= 3 && old.intersect(candidate).size * 4 >= maxOf(old.size, candidate.size) * 3)
     }
 }

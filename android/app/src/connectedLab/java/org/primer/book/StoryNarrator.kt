@@ -15,16 +15,29 @@ internal class StoryNarrator(
     private var player: MediaPlayer? = null
     private var released = false
 
+    override var busy = false
+        private set
+
+    // A dropped disk callback, an unresponsive decoder or missing completion must
+    // never lock the reader. Only one deadline is live, cancelled on focus loss.
+    private val timeout = Runnable { stop() }
+    private fun arm(millis: Long) {
+        main.removeCallbacks(timeout)
+        main.postDelayed(timeout, millis)
+    }
+
     override fun play(page: Int) {
         if (released) return
         stop()
+        busy = true
+        arm(6000L)
         val ticket = visit
         try {
             load(page) { file ->
                 main.post {
                     if (visit != ticket) return@post
                     visit++ // consume even an empty result
-                    if (file != null) prepare(file)
+                    if (file != null) prepare(file) else stop()
                 }
             }
         } catch (_: Exception) {
@@ -34,6 +47,7 @@ internal class StoryNarrator(
 
     private fun prepare(file: File) {
         try {
+            arm(3000L)
             val audio = MediaPlayer()
             player = audio
             audio.setAudioAttributes(AudioAttributes.Builder()
@@ -47,7 +61,11 @@ internal class StoryNarrator(
             }
             audio.setOnPreparedListener {
                 if (player === it) {
-                    try { it.start() } catch (_: IllegalStateException) { stop() }
+                    try {
+                        val duration = it.duration.toLong()
+                        arm(if (duration > 0) duration.coerceAtMost(90_000L) + 2000L else 45_000L)
+                        it.start()
+                    } catch (_: Exception) { stop() }
                 }
             }
             file.inputStream().use { audio.setDataSource(it.fd) }
@@ -58,6 +76,8 @@ internal class StoryNarrator(
     }
 
     override fun stop() {
+        busy = false
+        main.removeCallbacks(timeout)
         visit++
         val old = player
         player = null

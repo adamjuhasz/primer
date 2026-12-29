@@ -7,9 +7,73 @@ class NarrationSessionTest {
     private class Fake : PageNarration {
         val played = mutableListOf<Int>()
         var releases = 0
-        override fun play(page: Int) { played.add(page) }
-        override fun stop() = Unit
+        override var busy = false
+        override fun play(page: Int) { played.add(page); busy = true }
+        override fun stop() { busy = false }
         override fun release() { releases++ }
+    }
+
+    @Test fun earlyTapsGiveOneQuietCueAndCompletionAcceptsTheNextTapImmediately() {
+        val session = NarrationSession()
+        val player = Fake()
+        var cues = 0
+        fun tap(now: Long) = session.hold(now) { cues++ }
+        session.visit()
+        assertEquals(false, tap(0)) // no player in offline editions
+        session.bind(player)
+        session.present(1)
+        assertEquals(true, tap(10))
+        session.drawn(1)
+        repeat(1100) { assertEquals(true, tap(11L + it)) }
+        assertEquals(1, cues)
+        assertEquals(true, tap(1210))
+        assertEquals(2, cues)
+        player.busy = false // completion, missing file, error or timeout
+        assertEquals(false, tap(1211))
+        assertEquals(false, session.busy)
+        assertEquals(2, cues)
+        assertEquals(listOf(1), player.played)
+    }
+
+    @Test fun focusLossDuringPlaybackReleasesGateAndRedrawDoesNotRestoreIt() {
+        val session = NarrationSession()
+        val player = Fake()
+        session.bind(player)
+        session.visit()
+        session.present(2)
+        session.drawn(2)
+        assertEquals(true, session.busy)
+        session.stop()
+        session.drawn(2)
+        assertEquals(false, session.busy)
+        assertEquals(false, player.busy)
+        assertEquals(listOf(2), player.played)
+    }
+
+    @Test fun finalizingDefersTheTapWhereasRecordingCancelsOnceAndLeavesTheNextTapFree() {
+        var finalizing = true
+        var recording = true
+        var cancels = 0
+        var cues = 0
+        val reader = object : ReaderLibrary {
+            override fun pages() = null
+            override fun exitToLauncher(activity: BookActivity) = false
+            override fun deferVoiceTap(at: Long) = finalizing && at == 123L
+            override fun cancelVoice(): Boolean {
+                cancels++
+                return recording.also { recording = false }
+            }
+        }
+        fun tap() = reader.consumeVoiceTap(123L) { cues++ }
+        assertEquals(true, tap())
+        assertEquals(0, cancels)
+        assertEquals(0, cues)
+        finalizing = false
+        assertEquals(true, tap())
+        assertEquals(1, cancels)
+        assertEquals(1, cues)
+        assertEquals(false, tap())
+        assertEquals(1, cues)
     }
 
     @Test fun onlyPresentedPagesPlayOncePerVisit() {

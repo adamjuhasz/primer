@@ -45,6 +45,26 @@ class SpeechRouterTest {
         }
     }
 
+    @Test fun mpegTwoAndTwoPointFiveUseTheirActualSampleRates() {
+        // MPEG-2 mono at 16 kHz, 32 kbit/s. ffmpeg produces 144-byte frames.
+        fun lowRate(header: Int, size: Int) = ByteArray(size).apply {
+            this[0] = -1
+            this[1] = header.toByte()
+            this[2] = 0x48
+            this[3] = 0xc4.toByte()
+        }
+        fun read(bytes: ByteArray) = SpeechRouter { _, _, _ -> bytes }.speak("key", "sarah", "Hi")
+        val mpeg2 = lowRate(0xf3, 144)
+        val mpeg25 = lowRate(0xe3, 288)
+        for (unit in listOf(mpeg2, mpeg25)) {
+            assertArrayEquals(unit + unit, read(unit + unit))
+            assertThrows(IllegalArgumentException::class.java) { read(unit + unit.dropLast(1).toByteArray()) }
+        }
+        val short = lowRate(0xf3, 72)
+        assertThrows(IllegalArgumentException::class.java) { read(short + short) }
+        assertThrows(IllegalArgumentException::class.java) { read(mpeg2 + mpeg25) }
+    }
+
     @Test fun invalidInputNeverSent() {
         val router = SpeechRouter { _, _, _ -> throw AssertionError() }
         for (voice in listOf("Sarah", "other", "")) {

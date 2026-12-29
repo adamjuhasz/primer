@@ -1,0 +1,248 @@
+    static class ActivityManager extends SideClick.ActivityManager {
+        static final int LOCK_TASK_MODE_LOCKED = 1;
+        int mode = LOCK_TASK_MODE_LOCKED;
+        int getLockTaskModeState() { return mode; }
+    }
+    static class IBinder {}
+    static class ServiceManager {
+        static IBinder service;
+        static IBinder checkService(String name) { return service; }
+    }
+    static class com { static class android { static class server { static class input {
+        static class InputManagerService extends IBinder {
+            static final int KEY_STATE_DOWN = 1;
+            boolean down;
+            int getScanCodeState(int device, int source, int scan) {
+                check(device == InputDevice.current.id && source == InputDevice.SOURCE_ANY && scan == 116);
+                return down ? 1 : 0;
+            }
+        }
+    }}}}
+    final com.android.server.input.InputManagerService physical = new com.android.server.input.InputManagerService();
+    final ActivityManager activity = new ActivityManager();
+    final java.util.List<String> events = new java.util.ArrayList<>();
+    final Context mContext = new Context();
+    class Context {
+        static final String INPUT_SERVICE = "input";
+        ActivityManager getSystemService(Class<ActivityManager> type) { return activity; }
+        void sendBroadcastAsUser(Intent event, UserHandle user, String permission, boolean share) {
+            check(share && user == UserHandle.CURRENT && event.flags == 3
+                    && "org.primer.book".equals(event.target) && "org.primer.book.SIDE_KEY".equals(event.action));
+            var data = event.extras;
+            check(data.size() == 3);
+            events.add(data.get("phase") + ":" + data.get("down") + ":" + data.get("at"));
+        }
+    }
+    int wakes;
+    void wakeUpFromWakeKey(KeyEvent event) { wakes++; }
+
+@METHOD@
+    boolean interactive = true, isInjected, isKeyGestureTriggered;
+    int keyCode = KeyEvent.KEYCODE_POWER;
+    final KeyEvent event = new KeyEvent();
+    int route(KeyEvent event) {
+@HOOK@
+        return 1;
+    }
+    RawTest() {
+        SystemClock.now = 0;
+        InputDevice.current = new InputDevice();
+        ServiceManager.service = physical;
+    }
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+    boolean edge(int action, long down, long at) {
+        mHandler.advance(at);
+        event.action = action;
+        event.down = down;
+        event.up = at;
+        physical.down = action == 0;
+        boolean consumed = route(event) == 0;
+        mHandler.advance(at);
+        return consumed;
+    }
+    void press(long t) { check(edge(0, t, t)); }
+    void up(long t) { check(edge(1, event.down, t)); }
+    void first() { press(100); up(450); }
+    void pair() { first(); press(800); }
+    void expect(String... sequence) {
+        if (!events.equals(java.util.List.of(sequence))) throw new AssertionError(events.toString());
+    }
+
+    public static void main(String[] args) {
+        RawTest t = new RawTest();
+        t.pair();
+        t.event.repeats = 1;
+        t.event.held = true;
+        check(t.edge(0, 800, 1200));
+        t.event.repeats = 0;
+        t.event.held = false;
+        t.mHandler.advance(1249);
+        t.expect("down:100:100", "up:100:450", "down:800:800");
+        t.mHandler.advance(1250);
+        t.expect("down:100:100", "up:100:450", "down:800:800", "held:800:1250");
+        t.mHandler.advance(2250);
+        t.expect("down:100:100", "up:100:450", "down:800:800", "held:800:1250", "held:800:2250");
+        t.up(62123);
+        t.mHandler.advance(70000);
+        check(t.shutdowns == 0 && t.events.size() == 65 && t.events.get(64).equals("up:800:62123"));
+        t.press(70100);
+        t.mHandler.advance(80099);
+        check(t.shutdowns == 0);
+        t.mHandler.advance(80100);
+        check(t.shutdowns == 1);
+
+        // Every reader hold gets the same physical sample, including a lone press.
+        t = new RawTest();
+        t.press(100);
+        t.mHandler.advance(549);
+        t.expect("down:100:100");
+        t.mHandler.advance(550);
+        t.up(551);
+        t.mHandler.advance(10100);
+        t.expect("down:100:100", "held:100:550", "up:100:551");
+        check(t.shutdowns == 0);
+
+        // Short UP has reached the input thread while policy's confirmation is stalled.
+        // Even with a stale positive scan state the queued timer cannot send held.
+        t = new RawTest();
+        t.pair();
+        SystemClock.now = 1300;
+        t.event.action = 1;
+        t.event.up = 1150;
+        check(t.route(t.event) == 0);
+        t.mHandler.advance(12000);
+        t.expect("down:100:100", "up:100:450", "down:800:800", "up:800:1150");
+        check(t.shutdowns == 0);
+
+        // A delayed scan must describe the actual sample time. Never backdate it.
+        t = new RawTest();
+        t.pair();
+        SystemClock.now = 1340;
+        t.mHandler.advance(2340);
+        t.up(2350);
+        t.expect("down:100:100", "up:100:450", "down:800:800", "held:800:1340",
+                "held:800:2340", "up:800:2350");
+
+        t = new RawTest();
+        t.first();
+        t.press(801);
+        t.invalidatePrimerSide();
+        t.mHandler.advance(10801);
+        check(t.shutdowns == 1);
+        t.expect("down:100:100", "up:100:450", "down:801:801", "cancel:801:801");
+
+        t = new RawTest();
+        t.interactive = false;
+        t.press(100);
+        t.interactive = true;
+        t.up(200);
+        check(t.wakes == 1);
+        t.expect();
+        t.press(350);
+        t.mHandler.advance(10350);
+        check(t.shutdowns == 1);
+
+        for (int i = 0; i < 6; i++) {
+            t = new RawTest();
+            t.pair();
+            switch (i) {
+                case 0 -> t.physical.down = false; // Input policy lost UP.
+                case 1 -> t.activity.mode = 2; // Pinned, not locked.
+                case 2 -> t.mDefaultDisplayFocus = new WindowState();
+                case 3 -> InputDevice.current.generation++;
+                case 4 -> t.mDeviceGoingToSleep = true;
+                case 5 -> ServiceManager.service = null;
+            }
+            t.mHandler.advance(11000);
+            t.expect("down:100:100", "up:100:450", "down:800:800", "cancel:800:1250");
+            check(t.shutdowns == 0);
+        }
+
+        for (int i = 0; i < 8; i++) {
+            t = new RawTest();
+            switch (i) {
+                case 0 -> t.isInjected = true;
+                case 1 -> t.event.scan = 143;
+                case 2 -> InputDevice.current.name = "usb";
+                case 3 -> InputDevice.current.external = true;
+                case 4 -> InputDevice.current.virtual = true;
+                case 5 -> t.event.flags = KeyEvent.FLAG_FALLBACK;
+                case 6 -> t.isKeyGestureTriggered = true;
+                case 7 -> t.event.canceled = true;
+            }
+            check(!t.edge(0, 100, 100));
+            t.mHandler.advance(11000);
+            t.expect();
+            check(t.shutdowns == 0);
+        }
+
+        t = new RawTest();
+        t.activity.mode = 2;
+        t.first();
+        t.expect();
+        t = new RawTest();
+        t.mDefaultDisplayFocus = null;
+        check(!t.edge(0, 100, 100));
+        t.mHandler.advance(10100);
+        check(t.shutdowns == 1);
+        t.expect();
+
+        t = new RawTest();
+        t.press(100);
+        t.physical.down = false;
+        t.mHandler.advance(11000);
+        t.expect("down:100:100", "cancel:100:550");
+        check(t.shutdowns == 0);
+        t = new RawTest();
+        t.press(100);
+        t.event.canceled = true;
+        t.up(200);
+        t.mHandler.advance(11000);
+        t.expect("down:100:100", "cancel:100:200");
+        check(t.shutdowns == 0);
+
+        t = new RawTest();
+        t.press(100);
+        t.up(200);
+        // The handler misses its delivery window. Physical continuation still wins.
+        SystemClock.now = 550;
+        t.event.action = 0;
+        t.event.down = t.event.up = 550;
+        t.physical.down = true;
+        check(t.route(t.event) == 0);
+        SystemClock.now = 901;
+        t.mHandler.advance(12000);
+        t.expect("down:100:100", "up:100:200", "cancel:100:901");
+        check(t.shutdowns == 0);
+
+        t = new RawTest();
+        t.pair();
+        t.invalidatePrimerSide();
+        t.mHandler.advance(11000);
+        t.expect("down:100:100", "up:100:450", "down:800:800", "cancel:800:800");
+        check(t.shutdowns == 0);
+        t.up(11100);
+        t.press(11200);
+        t.up(11250);
+        t.expect("down:100:100", "up:100:450", "down:800:800", "cancel:800:800",
+                "down:11200:11200", "up:11200:11250");
+
+        t = new RawTest();
+        t.interactive = false;
+        t.press(100);
+        t.mHandler.advance(10100);
+        check(t.shutdowns == 1 && t.wakes == 1);
+        t.expect();
+
+        t = new RawTest();
+        t.press(100);
+        // UP has reached policy before a stalled handler runs an overdue shutdown.
+        SystemClock.now = 10150;
+        t.event.action = 1;
+        t.event.up = 10099;
+        check(t.route(t.event) == 0);
+        t.mHandler.advance(10150);
+        t.expect("down:100:100", "up:100:10099");
+        check(t.shutdowns == 0);
+    }
+}

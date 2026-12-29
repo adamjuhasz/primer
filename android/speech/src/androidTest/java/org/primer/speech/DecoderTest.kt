@@ -14,6 +14,21 @@ import org.junit.Test
 import primer.StoryWords
 
 class DecoderTest {
+    @Test fun speechAfterLongSilenceStillProducesAnApprovedDirection() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val bytes = app.assets.open("rain.pcm").use { it.readBytes() }
+        val samples = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        LocalSpeech(app).newDecoder(rolling = true).use { decoder ->
+            val frame = ShortArray(800)
+            repeat(480) { decoder.feed(frame) }
+            while (samples.hasRemaining()) {
+                samples.get(frame)
+                decoder.feed(frame)
+            }
+            assertEquals("make it rain", decoder.finish()?.let(StoryWords::suggestion))
+        }
+    }
+
     @Test fun decodesSyntheticSpeechAndSilenceOffline() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext

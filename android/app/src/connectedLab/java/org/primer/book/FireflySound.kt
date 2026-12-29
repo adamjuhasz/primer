@@ -7,10 +7,14 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 
-/** One asynchronously decoded mono sample, owned by the visible reader on the main thread. */
+/** Two asynchronously decoded mono samples, owned by the visible reader on the main thread. */
 internal class FireflySound private constructor(private val pool: SoundPool) : GenerationSound {
     private val handler = Handler(Looper.getMainLooper())
     private var sample = 0
+    private var waitSample = 0
+    private var waitStream = 0
+    private var ready = false
+    private var waitReady = false
     private var stream = 0
     private var requested = false
     private var gain = 0f
@@ -30,20 +34,30 @@ internal class FireflySound private constructor(private val pool: SoundPool) : G
             }.getOrNull() ?: return null
             val sound = FireflySound(pool)
             pool.setOnLoadCompleteListener { _, id, status ->
-                if (status == 0) {
-                    sound.sample = id
+                if (status == 0 && id == sound.waitSample) sound.waitReady = true
+                if (status == 0 && id == sound.sample) {
+                    sound.ready = true
                     if (sound.requested) sound.start()
                 }
             }
-            if (runCatching { pool.load(context, R.raw.firefly, 1) }.getOrDefault(0) != 0) return sound
+            sound.sample = runCatching { pool.load(context, R.raw.firefly, 1) }.getOrDefault(0)
+            sound.waitSample = runCatching { pool.load(context, R.raw.wait_soft, 1) }.getOrDefault(0)
+            if (sound.sample != 0 || sound.waitSample != 0) return sound
             sound.release()
             return null
         }
     }
 
+    override fun waitCue() {
+        if (requested || !waitReady) return
+        stop() // Cancel any lingering fade. Never queue a cue for later playback.
+        waitStream = pool.play(waitSample, 0.22f, 0.22f, 1, 0, 1f)
+    }
+
     override fun start() {
+        if (waitStream != 0) stop()
         requested = true
-        if (sample == 0) return
+        if (!ready) return
         // Three nine-second passes cover the cloud deadline and fade even if the UI stalls.
         if (stream == 0) stream = pool.play(sample, 0f, 0f, 1, 2, 1f)
         if (stream != 0) fade(0.65f, 750L)
@@ -76,6 +90,8 @@ internal class FireflySound private constructor(private val pool: SoundPool) : G
     override fun stop() {
         requested = false
         handler.removeCallbacks(step)
+        if (waitStream != 0) pool.stop(waitStream)
+        waitStream = 0
         if (stream != 0) pool.stop(stream)
         stream = 0
         gain = 0f

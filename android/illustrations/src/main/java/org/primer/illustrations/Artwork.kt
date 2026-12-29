@@ -38,13 +38,23 @@ fun normalize(bytes: ByteArray, progress: (String) -> Unit = {}): ByteArray {
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         decoder.setTargetSize((w * scale).roundToInt(), (h * scale).roundToInt())
     }
-    progress("crop")
-    val page = Bitmap.createBitmap(480, 640, Bitmap.Config.ARGB_8888)
-    Canvas(page).apply {
-        drawColor(Color.WHITE)
-        drawBitmap(bitmap, ((480 - bitmap.width) / 2).toFloat(), ((640 - bitmap.height) / 2).toFloat(), null)
+    // Both bitmaps are private software surfaces. In a ten-page refill, release
+    // their native storage as soon as the JPEG is ready, even on an encode error.
+    try {
+        progress("crop")
+        val page = Bitmap.createBitmap(480, 640, Bitmap.Config.ARGB_8888)
+        try {
+            Canvas(page).apply {
+                drawColor(Color.WHITE)
+                drawBitmap(bitmap, ((480 - bitmap.width) / 2).toFloat(), ((640 - bitmap.height) / 2).toFloat(), null)
+            }
+            return page.jpeg()
+        } finally {
+            page.recycle()
+        }
+    } finally {
+        bitmap.recycle()
     }
-    return page.jpeg()
 }
 
 // An original local illustration for every spread. Available while offline or waiting on a paid image.

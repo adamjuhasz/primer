@@ -141,9 +141,30 @@ class NextSceneTest {
          "memory":{"story_so_far":"Maple climbed the hill.","remember":"Leaf: orange; big.","in_play":""}}
     """.trimIndent()
 
+    @Test fun differentWordingCanConcealTheSameJourneyAndSetting() {
+        val earlier = "Maple the little honey brown bear cub, red scarf flapping, hops across a row of giant floating teacups toward a bouncing blue button"
+        val repeat = "Maple, red scarf flying, hops across a saucer path between giant upside-down teacups after a blue bubble with tiny feet"
+        val fresh = "Maple, red scarf flying, hops across a giant green puddle to surprise a family of ducks"
+        fun attempt(scene: String) = planner(response(page.replace(picture, scene)))
+            .opening("test-key", "Maple", listOf(earlier))
+        assertThrows(UnusableScene::class.java) { attempt(repeat) }
+        assertEquals(fresh, attempt(fresh).scene)
+    }
+
+    @Test fun knownPlotsAndUnexpectedHeroesAreRejectedWithTheirPrice() {
+        for (scene in listOf("Maple finds a shining star by the fern", "Maple rolls a bubble across the meadow",
+            "Pip plays on a snowy hill", "Maple and Moss play a game")) {
+            val writer = planner(response(page.replace(picture, scene)))
+            val rejected = assertThrows(UnusableScene::class.java) {
+                writer.opening("test-key", "Maple", emptyList())
+            }
+            assertEquals(41.toBigInteger(), rejected.micros)
+        }
+    }
+
     @Test fun localOpeningsAndGeneratedPagesRoundTrip() {
         for (scene in listOf(SEED, MOSS_SEED)) {
-            val seed = StoryPage.seed(scene)
+            val seed = oldOpening(scene)
             val saved = StoryPage.decode(seed.encode())
             assertEquals(scene, saved.scene)
             assertEquals(2, saved.encode().json()["lines"].asJsonArray.size())
@@ -212,7 +233,8 @@ class NextSceneTest {
         val writer = NextScene { _, body, _ ->
             val data = requireNotNull(body).json()["messages"].asJsonArray.last().asJsonObject["content"].asString.toByteArray().json()
             assertTrue(data["memory"].isJsonNull)
-            assertEquals(MOSS_SEED, data["opening"].asString)
+            assertFalse(data.has("opening"))
+            assertTrue(data["recent"].toString().contains(MOSS_SEED))
             response(page.replace(picture, scene).replace("Maple", "Moss")).toByteArray()
         }
         assertEquals(scene, writer.planPage("test-key", listOf(StoryPage.legacy(MOSS_SEED))).scene)
@@ -220,7 +242,7 @@ class NextSceneTest {
     }
 
     @Test fun malformedAndRepeatedPagesRetainReportedCost() {
-        val history = listOf(StoryPage.seed(SEED))
+        val history = listOf(oldOpening(SEED))
         for (bad in listOf(
             "bad JSON", page.replace("excited", "louder"), page.replace("excited", "42"),
             page.replace("Wheee!", "[whispering] hello"), page.replace("Wheee!", "(whispers)"),

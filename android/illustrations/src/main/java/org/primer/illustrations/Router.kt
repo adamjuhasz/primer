@@ -19,8 +19,10 @@ import javax.net.ssl.HttpsURLConnection
 private const val MODEL = "black-forest-labs/flux-3-image-klein"
 private const val ROUTE = "black-forest-labs"
 private const val RESOLUTION = "768"
-private const val MAX_IMAGE = 8 * 1024 * 1024
-private const val MAX_BODY = 12 * 1024 * 1024
+// Three simultaneous downloads share the old single-response allowance.
+// Leave room in each JSON envelope for Base64 padding and provider metadata.
+private const val MAX_BODY = 4 * 1024 * 1024
+private const val MAX_IMAGE = (MAX_BODY - 16 * 1024) / 4 * 3
 private val deadlines = Executors.newSingleThreadScheduledExecutor()
 
 internal fun bounded(input: InputStream, limit: Int): ByteArray {
@@ -51,6 +53,7 @@ internal fun timedRequest(path: String, body: ByteArray?, key: String?, mark: (S
         else -> 165L
     }
     val started = System.nanoTime()
+    val detach = RefillCalls.register { conn.disconnect() }
     val timer = deadlines.schedule({ conn.disconnect() }, seconds, TimeUnit.SECONDS)
     try {
         conn.connectTimeout = 10000
@@ -89,6 +92,7 @@ internal fun timedRequest(path: String, body: ByteArray?, key: String?, mark: (S
             mark("body")
         }
     } finally {
+        detach()
         timer.cancel(false)
         conn.disconnect()
     }

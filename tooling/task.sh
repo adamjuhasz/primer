@@ -20,6 +20,7 @@ run_task() {
     fixtures) npm --prefix tooling/fixtures run fixtures ;;
     test-host)
       python3 -m unittest discover -s tooling/story_eval
+      python3 -B -m unittest discover -s tooling/batch_eval
       python3 -m unittest discover -s tooling/emulator
       python3 -m unittest discover -s tooling/device
       python3 -m unittest discover -s bench/power

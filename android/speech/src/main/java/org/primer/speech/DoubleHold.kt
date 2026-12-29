@@ -3,12 +3,40 @@ package org.primer.speech
 import primer.StoryWords
 
 /** One authenticated, completed short click on one visible page. All times use Android uptime. */
-class DoubleHold(private val firstUp: Long, private val focus: Long, val token: Long) {
-    companion object { internal const val DELIVERY_MS = 350L }
+class DoubleHold(
+    private val firstUp: Long,
+    private val focus: Long,
+    val token: Long,
+    private val raw: Boolean = false
+) {
+    companion object {
+        internal const val DELIVERY_MS = 350L
+        internal const val LEASE_MS = 2500L
+        internal const val START_MS = 450L
+    }
     enum class Effect { WAIT, LISTEN, FINALIZE, DISCARD }
     private var state = Effect.WAIT
     private var down = -1L
-    var deadline = -1L
+    private var lastEdge = -1L
+    private var tappedAt = -1L
+    val tapped get() = tappedAt >= 0L
+    val tapDeadline get() = tappedAt + DELIVERY_MS
+
+    // Touch dispatch can overtake the registered receiver carrying physical UP.
+    // Only an UP which already happened at the first tap can use this grace.
+    fun deferTap(at: Long, now: Long = at): Boolean {
+        if (!started) return false
+        // A delayed touch that predates a delivered release must still cancel.
+        // Consume it here so cancellation cannot become an ordinary paid tap.
+        if (now >= deadline || at !in down..now || (finalizing && at < lastEdge)) {
+            discard()
+            return true
+        }
+        if (!tapped) tappedAt = at
+        return true
+    }
+
+    @Volatile var deadline = -1L
         private set
 
     fun current(session: Long, visit: Long?) = focus >= 0 && firstUp > focus &&
@@ -18,19 +46,28 @@ class DoubleHold(private val firstUp: Long, private val focus: Long, val token: 
              coldStart: Boolean = false): Effect {
         if (firstUp <= focus || focus < 0 || firstUp != first || origin - first !in 1..350 ||
             at < origin || now < at || now - at > DELIVERY_MS || (down != -1L && origin != down)) return discard()
+        if (raw && (at < lastEdge || (phase == "held" && at == lastEdge))) return discard()
+        lastEdge = at
         state = when {
             phase == "down" && state == Effect.WAIT && down == -1L && at == origin -> {
                 down = origin
-                deadline = down + 8000
+                deadline = down + if (raw) LEASE_MS else 8000L
                 Effect.WAIT
             }
-            phase == "start" && state == Effect.WAIT && down >= 0L && at - down == 450L &&
-                now < deadline -> Effect.LISTEN
-            phase == "finish" && state == Effect.LISTEN && at - down in 450..7999 &&
-                now < deadline -> {
-                // Only decoding may take longer on the first install. Capture has its own
-                // immutable eight-second limit and ends at the physical release timestamp.
-                deadline = now + if (coldStart) 16000 else 4000
+            phase == "start" && state == Effect.WAIT && down >= 0L && now < deadline &&
+                (if (raw) at - down in START_MS..(START_MS + DELIVERY_MS) else at - down == START_MS) -> {
+                if (raw) deadline = at + LEASE_MS
+                Effect.LISTEN
+            }
+            phase == "held" && raw && state == Effect.LISTEN && now < deadline -> {
+                deadline = at + LEASE_MS
+                return Effect.WAIT
+            }
+            phase == "finish" && state == Effect.LISTEN && at - down >= START_MS &&
+                (!tapped || at <= tappedAt) &&
+                (raw || at - down < 8000L) && now < deadline -> {
+                // Capture already ended at physical release. Allow extra time for a cold model.
+                deadline = now + if (coldStart) 16000L else 4000L
                 Effect.FINALIZE
             }
             else -> Effect.DISCARD
