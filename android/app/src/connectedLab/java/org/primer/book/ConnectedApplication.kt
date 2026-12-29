@@ -38,6 +38,7 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
     internal open fun armVoice(activity: BookActivity, firstUp: Long) {}
     internal open fun voiceEdge(activity: BookActivity, event: Intent) {}
     internal open val voiceEnabled: Boolean get() = false
+    internal open fun voiceStatus(): String = ""
 
     private val sideClick = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -202,7 +203,7 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         super.onActivityDestroyed(activity)
     }
 
-    fun status() = "keyStored=${vault.saved()} state=$state " +
+    fun status() = voiceStatus() + "keyStored=${vault.saved()} state=$state " +
         runCatching { cache.let { "${it.status()} story=${it.storyId}" } }.getOrDefault("cache=invalid")
 
     fun details() = runCatching { cache.details() }.getOrDefault("invalid")

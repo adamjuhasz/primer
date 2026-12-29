@@ -25,6 +25,13 @@ class VoiceApplication : ConnectedApplication() {
 
     internal override val voiceEnabled get() = true
 
+    // The existing shell-only status query can verify enrollment without opening the mic.
+    internal override fun voiceStatus() = when {
+        !speech.permitted() -> "voice=unavailable "
+        speech.ready -> "voice=ready "
+        else -> "voice=unloaded "
+    }
+
     override fun onActivityResumed(activity: Activity) {
         super.onActivityResumed(activity)
         if (activity is BookActivity) speech.prepare()

@@ -9,7 +9,7 @@ UV_CACHE_DIR=.local/speech/cache uv pip install --python .local/speech/venv/bin/
 .local/speech/venv/bin/python tooling/speech/host_smoke.py
 ```
 
-The test verifies the ZIP and extracts it if needed. It prints only synthetic
+The test verifies the ZIP and extracts it if needed. It reads the Android story vocabulary and phrase lists and prints only synthetic
 examples. Timings measure local decoding of 100 ms chunks without real-time
 pacing, synthesis or conversion. Silence must produce an empty transcript.
 Compare the printed finals with the expected phrases to inspect recognition errors.
@@ -31,5 +31,9 @@ AVD running as the sole online device, run the guarded test.
 SERIAL=emulator-5618 python3 tooling/emulator/speech.py
 ```
 
-The test checks permission denial, the exact filtered direction and silence.
-The SpeechSmoke log reports elapsed time and whether a partial was present.
+The test checks permission denial, the filtered dinosaur, bears and rain directions, and silence.
+It simulates 50 ms microphone frames and the 350 ms release buffer. The dinosaur sentence must
+produce a usable partial before simulated release. The SpeechSmoke log reports interactive
+state, setup, first allowed words, finalization and time after release. A negative first time
+means the decoder supplied no useful partial before finalization. These timings exclude the
+microphone, button relay and story service. See the [R1 measurements](../../docs/HARDWARE_SESSION.md).

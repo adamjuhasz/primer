@@ -56,7 +56,7 @@ class DecoderTest {
                     "firstMs=$first finishMs=${SystemClock.uptimeMillis()-beforeFinish} afterUpMs=$lag")
                 assertEquals(expected, result)
                 if (expected == null) assertEquals(-1L, first)
-                if (fixture == "dinosaur") assertTrue("Expected a partial", first >= 0)
+                if (fixture == "dinosaur") assertTrue("Expected a live partial before release", first in 0 until duration)
                 assertTrue("Result missed the warm deadline", lag < 4000)
             }
         }

@@ -10,6 +10,7 @@ import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import org.json.JSONArray
 import org.json.JSONObject
 import org.vosk.LibVosk
 import org.vosk.LogLevel
@@ -167,7 +168,8 @@ class LocalSpeech(private val app: Context) {
         Model(installModel().absolutePath).also { model = it }
     }
 
-    internal fun newDecoder() = LiveDecoder(Recognizer(loadModel(), RATE.toFloat()))
+    internal fun newDecoder() = LiveDecoder(Recognizer(loadModel(), RATE.toFloat(),
+        JSONArray(StoryGrammar.entries).toString()))
 
     private fun installModel(): File {
         val base = File(app.noBackupFilesDir, MODEL)

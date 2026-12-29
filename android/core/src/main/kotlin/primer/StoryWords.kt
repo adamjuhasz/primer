@@ -1,6 +1,6 @@
 package primer
 
-/** Only the returned story direction may steer cloud generation. Audio and transcripts stay local. */
+/** Only approved story words may steer generation. They can match the spoken phrase. */
 object StoryWords {
     private val scene = """
         bear bears teddy teddies cub cubs dinosaur dinosaurs dino dinos dragon dragons
@@ -59,6 +59,10 @@ object StoryWords {
         i me we some want wants wanna wish lets let make makes turn give put add have has
         see show look go goes get going need please yes yeah okay ok
     """.trim().split(Regex("\\s+")).toSet()
+
+    // A narrower acoustic search helps slower devices decode while the button is held.
+    // This is the positive vocabulary, not a claim that recognition is always correct.
+    fun decoderVocabulary(): List<String> = (scene + modifiers).sorted()
 
     private val aliases = mapOf(
         "1" to "one", "2" to "two", "3" to "three", "4" to "four", "5" to "five",

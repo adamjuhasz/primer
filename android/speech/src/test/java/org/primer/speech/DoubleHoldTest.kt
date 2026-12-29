@@ -20,6 +20,15 @@ class DoubleHoldTest {
         assertEquals("more bears", button.accept("more bears", 8800))
         assertNull(button.accept("more bears", 8801))
     }
+    @Test fun recognitionCanRejectOutOfDomainPhrases() {
+        val grammar = StoryGrammar.entries
+        assertEquals(grammar.distinct(), grammar)
+        assertTrue(grammar.size in 500..900)
+        assertTrue(grammar.containsAll(listOf("[unk]", "bears", "banana", "my name is")))
+        for (text in listOf("[unk] bears", "my name is banana", "open settings", "my friend bear")) {
+            assertNull(Segments().finish(text))
+        }
+    }
     @Test fun noDeliveryWithoutRelease() {
         listen()
         assertNull(button.accept("more bears", 950))

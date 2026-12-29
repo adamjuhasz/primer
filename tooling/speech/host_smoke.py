@@ -1,6 +1,7 @@
 """Offline synthetic HOST test. Run from repo root with .local/speech/venv/bin/python."""
 import hashlib
 import json
+import re
 import subprocess
 import tempfile
 import time
@@ -27,8 +28,25 @@ def synthesize(phrase, rate):
         ])
 
 
-def recognize(model, pcm):
-    recognizer = KaldiRecognizer(model, 16000)
+def decoder_grammar():
+    # Read the literal Kotlin lists used by the app, without maintaining a second vocabulary.
+    words = Path("android/core/src/main/kotlin/primer/StoryWords.kt").read_text()
+    grammar = Path("android/speech/src/main/java/org/primer/speech/StoryGrammar.kt").read_text()
+    def literal(source, name):
+        match = re.search(r'val ' + name + r' = """(.*?)"""', source, re.DOTALL)
+        if not match:
+            raise SystemExit(f"Missing decoder input {name}")
+        return match[1].strip()
+    positive = sorted(set(literal(words, "scene").split() + literal(words, "modifiers").split()))
+    phrases = [line.strip() for line in literal(grammar, "phrases").splitlines()]
+    entries = list(dict.fromkeys(positive + phrases))
+    if "[unk]" not in entries or not 500 <= len(entries) <= 900:
+        raise SystemExit("Unexpected story grammar")
+    return json.dumps(entries)
+
+
+def recognize(model, pcm, grammar):
+    recognizer = KaldiRecognizer(model, 16000, grammar)
     partials, segments, timings = [], [], []
     start = time.perf_counter()
     for offset in range(0, len(pcm), 3200):
@@ -60,10 +78,11 @@ def main():
     start = time.perf_counter()
     model = Model(str(MODEL))
     print(f"model_load={(time.perf_counter()-start)*1000:.1f}ms")
+    grammar = decoder_grammar()
     cases = [(phrase, 160) for phrase in PHRASES]
     cases.extend((phrase, 140) for phrase in ("more bears", "no more bears"))
     for phrase, rate in cases:
-        result = recognize(model, synthesize(phrase, rate))
+        result = recognize(model, synthesize(phrase, rate), grammar)
         print(f"wpm={rate} expected={phrase.lower()!r} final={result!r}")
         if not phrase and result:
             raise SystemExit("Unexpected speech on silence")
