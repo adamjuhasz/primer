@@ -16,6 +16,8 @@ The [OpenRouter batch input rules](https://www.openrouter.ai/docs/guides/feature
 
 A sheet makes sense when four scene descriptions are already available. The 2K Muse sheet produced four usable crops in nine seconds. In an unfolding story the first turn would also wait for the other three descriptions. Character bleed across panel boundaries, white borders and unused paid panels are additional risks. Separate pictures let the next turn use any ready prefix, and let a new idea replace the remaining work.
 
+The [Moss comparison](SHEET_TRIAL.md#whole-sheet-or-last-panel) includes two successive sheet generations, each with four new scenes. The [blind bakery test](PANEL_MEMORY.md) checks whether the model could pick out the bottom-right object without its name. Both are host experiments.
+
 ## Live reader trial with a five-page refill
 
 [Sixteen-page test story](evidence/reader-moss.jpg) · [Elapsed millisecond log](evidence/reader-moss.csv) · [Host harness](../tooling/batch_eval/ReaderTrial.java)
@@ -57,6 +59,31 @@ Each of six rounds sent one new scene with the same hedgehog reference to five m
 The earlier twelve-way trial used a single umbrella scene with small details. Klein 768 already showed a clear subject. Larger versions showed scarf stitching and richer backgrounds, with uneven gains in pose and composition. The Muse 4K request returned 1856 × 2480. Seedream clipped the boat and MiniMax made the umbrella tiny. Riverflow took 61 seconds. Resolution labels alone are unreliable guides to returned size, legibility or speed.
 
 The twelve-way trial cost $0.301721. The six rounds added $0.414. Run `python3 -B -m tooling.batch_eval.detail`, `python3 -B -m tooling.batch_eval.sequence` and `python3 -B -m tooling.batch_eval.audit` without live flags to review local receipts. The optional paid runners require an explicit `--live`, a private OpenRouter key and the pinned synthetic reference. Never repeat an unresolved call.
+
+## Total latency by image model
+
+These are **offline projections** in seconds. The [reader trial above](#live-reader-trial-with-a-five-page-refill) is the measured end-to-end Kotlin run. Use `python3 -B tooling/batch_eval/latency.py` to compare the twelve single-page choices against the same recorded Pip writer and narration.
+
+| Full page | Images sampled | Uncached turn | Ten drafts ready | Extra wait over ten taps | Full read-through |
+|---|---:|---:|---:|---:|---:|
+| Klein 768 | 6 | 13.81 | 58.94 | 2.00 | 89.81 |
+| Klein 1K | 1 | 14.21 | 59.12 | 1.82 | 89.64 |
+| Muse 1K | 6 | 14.29 | 59.21 | 1.97 | 89.78 |
+| FLUX 3.1 1K | 1 | 15.39 | 60.30 | 3.00 | 90.82 |
+| Klein 1.5K | 6 | 15.58 | 60.56 | 3.41 | 91.22 |
+| FLUX 3.1 low 2K | 6 | 15.93 | 61.17 | 3.81 | 91.62 |
+| Muse 4K | 1 | 16.20 | 61.12 | 3.82 | 91.63 |
+| Muse 2K | 6 | 16.81 | 64.74 | 5.12 | 92.94 |
+| MiniMax H3 Highspeed 2K | 1 | 19.83 | 69.09 | 7.44 | 95.26 |
+| Seedream 5 Flash 2K | 1 | 20.19 | 70.18 | 7.81 | 95.62 |
+| Klein 2K | 1 | 21.45 | 74.69 | 9.06 | 96.88 |
+| Riverflow 2.7 Pro 2K | 1 | 67.31 | 258.15 | 177.89 | 265.71 |
+
+The uncached column averages a new branch, starting when the idea reaches the writer. Each writer duration is paired with every observed image time for that model. Narration and illustration overlap after writing. A turn needs two seconds for the animation, including 560 ms to bring the picture back. No time for recognizing speech, provider retries or reading storage is included. A reset additionally creates a new opening and has no reference picture.
+
+The next three columns replay the ten continuations after the opening appears. Draft one's plan overlaps the measured [5.319-second opening interval](evidence/illustrations-pip-opening.json). All ten plans and actual clip durations are held fixed. There are three image slots and two audio slots. Extra wait excludes the intended 20 seconds of swirls. Read-through includes every clip including the opening, all swirls and extra wait. Each of 720 permutations repeats the first four times to fill ten positions. Rows with one sample repeat a single observation ten times, so treat them as scenarios only. No new traffic, device processing or queue contention is simulated.
+
+The first four prompts in that same trace would be ready about 18.61 seconds after the opening. Using the measured 9.134-second Muse sheet then, the first tap would take **23.55 seconds** including the return animation even if all four voices were ready. The sheet's low unit price is most useful for an already written block.
 
 ## High-resolution sheets
 
