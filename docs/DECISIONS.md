@@ -382,3 +382,7 @@ Keep the active reader on single pictures. If introducing a four-page refill, ca
 ## 2026-12-29 UTC · Taps and interrupted turns
 
 Keep the interval of the second button press separate from the microphone session. A tap can end the recording before the button is released. A second tap during that same hold must not spend on a new page. A short second press also ends on a click event, so forward that event to the interval tracker. Physical release bounds the interval even if recognition or feedback lasts longer. Recheck the visit and cancellation after disk verification before offering a cached page.
+
+## 2026-12-29 UTC · Forward return for raw button testing
+
+Use the known stage 4 system as the return target. The earlier recovery package would both predate the new relay and regress further to stage 3. Sign a fresh version property following the 1700 update and keep every stage 4 filesystem byte. Preserve the upstream installer and its order, including identical LK copies in simulations. A file-backed rehearsal detects the installed version from storage and checks both legs on a single simulated R1. A successful byte comparison cannot predict physical boot or recovery.

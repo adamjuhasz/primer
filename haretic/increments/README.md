@@ -137,3 +137,5 @@ installed version. Verify the exact running build independently. Earlier
 recovery archives predate 1700, so prepare and verify a forward recovery
 path before any installation. The simulation cannot establish physical boot,
 button behavior or data retention.
+
+The [1800 stage 4 recovery package](voice/RETURN.md) has a separate offline builder, verifier and file-backed rehearsal. Verify both package hashes independently before rehearsing the two updates.
