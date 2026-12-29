@@ -1,5 +1,7 @@
 # An improvised book that can last for days
 
+See the [ten-page writer](TEN_PAGE_WRITER.md) for the current supervised app, both schema placements, listening tests and pricing. The experiments below describe the earlier one-page approach.
+
 For the later multi-model work, see [Who should tell the next page?](WRITER_COMPARISON.md) and [the two blind editorial reads](WRITER_EDITORIAL.md).
 
 Host experiment · 2026-12-28 UTC · English, age three · Generated evaluation material only. The original host test ran without a device, image generation or speech synthesis. The [connected reader](R1_BOOK.md#narration) now uses the notes approach with Eleven v4 Turbo.

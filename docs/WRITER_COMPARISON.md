@@ -2,7 +2,7 @@
 
 HOST · 29 December 2026 · English picture books for age three · Synthetic examples throughout
 
-**Try GPT-6.1 Terra first.** It let the pictures carry a joke, kept a friend's belongings in play across 24 turns and wrote a page in a median 2.86 seconds. It cost about **$1.22 per hundred finished pages**, about six cents more per hundred than DeepSeek. In the live ten-page run, Terra finished in **36.1 seconds** and DeepSeek took **62.0 seconds**. Today's reader still uses DeepSeek.
+**Try GPT-6.1 Terra first.** It let the pictures carry a joke, kept a friend's belongings in play across 24 turns and wrote a page in a median 2.86 seconds. It cost about **$1.22 per hundred finished pages**, about six cents more per hundred than DeepSeek. In the live ten-page run, Terra finished in **36.1 seconds** and DeepSeek took **62.0 seconds**. These were sequential one-page requests. The installed reader still uses DeepSeek. See the [ten-page response trial](TEN_PAGE_WRITER.md) for the new supervised reader.
 
 **For a fast first page, try Muse Glimmer 1.5.** It wrote fastest at the median and produced a complete first page in 5.72 seconds in the ten-page run. It also asked a question on every page of that run. **For read-aloud rhythm, listen to MiniMax M4.** Mistral 5 Flash and Gemini 3.8 Flash Flex tied for the highest panel score on the common writing trial. The extra time before a picture can start matters most when the child changes the story.
 

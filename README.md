@@ -23,7 +23,7 @@ See [R1 controls and test coverage](docs/R1_CONTROLS.md) for timing, brightness,
 
 ## The connected reader
 
-The [on-device reader](docs/R1_BOOK.md) uses one OpenRouter key for DeepSeek story pages, FLUX 3 Image Klein illustrations and Eleven v4 Turbo narration. Each seed picks Sarah, George or Lily and keeps that voice through the story. The installed APK prepares one continuation ahead. A cached turn still shows the swirl for two seconds. The current experiment has no image screening, object labeling or fixed ending.
+The installed [on-device reader](docs/R1_BOOK.md) uses one OpenRouter key for DeepSeek story pages, FLUX 3 Image Klein illustrations and Eleven v4 Turbo narration. Each seed picks Sarah, George or Lily and keeps that voice through the story. The installed APK prepares one continuation ahead. A cached turn still shows the swirl for two seconds. The current experiment has no image screening, object labeling or fixed ending.
 
 The [voice build](docs/PUSH_TO_TALK.md#build-and-check) transcribes short English suggestions on the R1. Only filtered story words go to the online writer with a note that the speaker may be a toddler. Those words can appear in saved stories. The regular `connectedLab` and offline readers have no microphone permission.
 
@@ -32,7 +32,7 @@ The [voice build](docs/PUSH_TO_TALK.md#build-and-check) transcribes short Englis
 Run `make build-voice-lab` for the updated APK. It works with the older stage 4 voice relay and the [new stage 5 relay](haretic/increments/voice/STAGE5.md). Stage 5 lets the reader handle gestures and renew listening while the second press remains down. A lone ten-second hold still requests shutdown. **The physical test R1 still has the eight-second limit.**
 
 - A reset starts a [fresh story](docs/SEED_STORIES.md) with Maple the bear, Moss the dinosaur or Pip the bunny. Each story has its own voice.
-- The app can order **ten additional paid pages** after a new opening or branch and refill at five remaining. A speech suggestion or tap in history changes the continuation. Unused drafts can still incur charges.
+- Muse Ember 1.1 writes [ten pages in a single response](docs/TEN_PAGE_WRITER.md). Primer draws the first page, prepares the other nine and can refill at five remaining. A speech suggestion or tap in history changes the continuation. Unused drafts can still incur charges.
 - Wait for the storyteller to finish. Early taps play a [soft reminder](android/app/src/connectedLab/res/raw/wait_soft.wav) and queue nothing. A tap during **Thinking** waits for the voice result and can produce at most one turn.
 - See the [image and playback trials](docs/BATCH_EVAL.md), [six matched scenes](docs/evidence/illustrations-sequence.jpg) and [high-resolution sheets](docs/evidence/illustrations-sheets.jpg).
 

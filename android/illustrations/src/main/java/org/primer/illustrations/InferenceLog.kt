@@ -18,7 +18,7 @@ internal class InferenceLog(
     private val voiceActive: (() -> Boolean)? = null
 ) {
     companion object {
-        private const val LIMIT = 24 * 1024
+        private const val LIMIT = 96 * 1024
         private val stages = listOf("plan", "retry", "draw", "inspect", "speak")
         private fun slot(dir: File, index: Int, part: String) = File(dir, "$index-inference-$part.json")
 
@@ -31,6 +31,19 @@ internal class InferenceLog(
             require(cost == null || (cost.signum() >= 0 && cost.scale() in -16..24 && cost.precision() <= 32))
             UnusableScene(cost?.toMicros())
         }.getOrNull()
+
+        fun pricedRejection(dir: File, index: Int, receipt: String): Boolean = runCatching {
+            require(receipt.matches(Regex("done [0-9]{1,54}")))
+            val row = slot(dir, index, "plan").inputStream().use { bounded(it, LIMIT) }.json()
+            require(row["page"].asInt == index + 1 && row["stage"].asString == "plan")
+            require(receipt == "done ${row["accountedMicrosUsd"].asString}")
+            val outcome = row["outcome"].asString
+            when (row["finishReason"].asString) {
+                "stop" -> outcome in setOf("failed-page", "failed-repeat", "failed-message")
+                "length" -> outcome == "failed-finish"
+                else -> false
+            }
+        }.getOrDefault(false)
 
         fun rows(dir: File, indices: IntRange) = buildList {
             for (index in indices) for (part in stages) {
@@ -80,6 +93,7 @@ internal class InferenceLog(
         check(!started && index >= 0 && part in stages)
         val model = body["model"].asString
         row.addProperty("model", model)
+        if (model == BATCH_WRITER_MODEL) row.addProperty("plannedPages", StoryPage.BATCH_SIZE)
         val only = body["provider"]?.asJsonObject?.get("only")
         row.addProperty("route", only?.asJsonArray?.single()?.asString ?: model.substringAfter(':', "auto"))
         if (part == "speak") {
@@ -137,7 +151,7 @@ internal class InferenceLog(
     // Capture visible model output before validation, including an unusable caption.
     fun received(response: JsonObject, key: String) {
         phase = "response"
-        runCatching { response.reportedPrice() }.getOrNull()?.let { row.addProperty("priceUsd", it) }
+        runCatching { response.reportedPrice(includeLinked = row.has("plannedPages")) }.getOrNull()?.let { row.addProperty("priceUsd", it) }
         if (part == "draw") return
         if (!omitText) response["provider"]?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
             ?.asString?.takeIf { it.isNotBlank() && it.length <= 128 }
@@ -152,8 +166,13 @@ internal class InferenceLog(
         val text = message["content"]?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
         if (text != null) {
             val safe = redacted(text, key)
-            row.addProperty("result", safe.take(2048))
-            if (safe.length > 2048) row.addProperty("truncated", true)
+            val limit = if (row.has("plannedPages")) 64 * 1024 else 2048
+            row.addProperty("result", safe.take(limit))
+            // Keep rejection metadata durable even for a hostile escape-heavy response.
+            if (row.toString().toByteArray().size > LIMIT - 512) {
+                row.addProperty("result", safe.take(2048))
+            }
+            if (safe.length > row["result"].asString.length) row.addProperty("truncated", true)
         }
     }
 

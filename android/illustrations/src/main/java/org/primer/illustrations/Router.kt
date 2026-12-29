@@ -181,11 +181,19 @@ class Router(private val transport: (String, ByteArray?, String?) -> ByteArray =
 }
 
 // Bound untrusted numeric syntax and exponent expansion. Prices never gate a subsequent call.
-internal fun JsonObject.reportedPrice(): BigDecimal? {
+internal fun JsonObject.reportedPrice(includeLinked: Boolean = false): BigDecimal? {
     val usage = get("usage")?.takeUnless { it.isJsonNull }?.asJsonObject ?: return null
-    val price = usage["cost"]?.takeUnless { it.isJsonNull }?.asJsonPrimitive ?: return null
-    require(price.isNumber && price.asString.length <= 32)
-    return price.asBigDecimal.also { require(it.signum() >= 0 && it.scale() in -16..24) }
+    fun JsonObject.amount(field: String): BigDecimal? {
+        val price = get(field)?.takeUnless { it.isJsonNull }?.asJsonPrimitive ?: return null
+        require(price.isNumber && price.asString.length <= 32)
+        return price.asBigDecimal.also { require(it.signum() >= 0 && it.scale() in -16..24) }
+    }
+    val router = usage.amount("cost")
+    // Linked accounts pay the upstream bill separately. Ordinary receipts already include it.
+    if (!includeLinked || usage["is_byok"]?.takeUnless { it.isJsonNull }?.asBoolean != true) return router
+    val upstream = usage["cost_details"]?.takeUnless { it.isJsonNull }?.asJsonObject
+        ?.amount("upstream_inference_cost")
+    return requireNotNull(router).add(requireNotNull(upstream))
 }
 
 internal fun BigDecimal.toMicros() = movePointRight(6).setScale(0, RoundingMode.CEILING).toBigIntegerExact()

@@ -19,7 +19,7 @@ The reader waits for narration to finish before accepting a new voice gesture or
 
 - A usable idea wins and requests one new branch from the current picture. A rejected online writing result stops that turn.
 - If recognition finishes without a usable idea or times out, a waiting tap can request one ordinary continuation while the same page is still eligible. With no tap, expect **Try again**.
-- A fresh branch can buy its first page and up to ten more, with as many as three drawings underway at once. When a turn leaves five or fewer prepared pages the reader can refill to ten. [Story storage and charges](R1_BOOK.md) explains which work can continue after you leave.
+- A fresh branch can buy its first page and up to nine more, with as many as three drawings underway at once. When a turn leaves five or fewer prepared pages the reader can refill to ten. [Story storage and charges](R1_BOOK.md) explains which work can continue after you leave.
 
 ## Optional stage 5 button relay
 

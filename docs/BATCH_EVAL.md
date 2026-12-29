@@ -8,7 +8,9 @@ python3 -B tooling/batch_eval/window.py
 python3 -B tooling/batch_eval/replay.py
 ```
 
-## Reader choice
+## Original reader trial
+
+The [ten-page writer trial](TEN_PAGE_WRITER.md) supersedes the sequential writing strategy below. It keeps the same media concurrency.
 
 Use one ordered storyteller with up to three concurrent page illustrations and two voices synthesizing separate clips in the same narrator's voice. Keep the current Klein 768 default pending a device comparison. A page becomes available when its picture and all earlier pictures are ready. It can start playing its own clip when that arrives. A missing clip cannot block the story indefinitely. Begin writing the next page alongside the opening drawing. The first five completed turns can release another five slots for refill.
 

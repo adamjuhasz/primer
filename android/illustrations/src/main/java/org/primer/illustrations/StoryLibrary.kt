@@ -37,7 +37,10 @@ class StoryLibrary(private val root: File, private val create: (Int) -> MapleBoo
     }
 
     @Synchronized fun reset(key: () -> String, active: () -> Boolean, progress: (String) -> Unit = {}): Boolean {
-        if (!active() || current.count == 0 || root.usableSpace < 64L * 1024 * 1024) return false
+        if (!active() || root.usableSpace < 64L * 1024 * 1024) return false
+        // The initial setup can also exhaust both attempts. Leave story zero
+        // intact and allow only an explicit reset to move on from that journal.
+        if (current.count == 0 && (current.storyId != 0 || !current.rejectedOpening())) return false
         val previous = current.storyId
         var id = Math.incrementExact(previous)
         // Only a new explicit reset can advance past exhausted journals. Recover

@@ -1,0 +1,8 @@
+model,batch,status,accepted,usd,http_s,elapsed_s,usd_per_page,elapsed_s_per_page
+openai/gpt-6.1-terra,opening,accepted,10,0.006533,10.09458,10.1007,0.0006533,1.01007
+openai/gpt-6.1-terra,continuation,accepted,10,0.007191,9.24605,9.25841,0.0007191,0.925841
+deepseek/deepseek-v4.1-flash-1214:exacto,opening,accepted,10,0.0002997,28.95525,28.95994,0.00002997,2.895994
+deepseek/deepseek-v4.1-flash-1214:exacto,continuation,accepted,10,0.00032925,25.58814,25.59511,0.000032925,2.559511
+meta/muse-glimmer-1.5,opening,invalid 6 7 8 9 10,0,0.0044697,4.54364,4.55225,,
+mistralai/mistral-5-flash,opening,batch rejected,0,0.001517415,31.56191,31.57028,,
+google/gemini-3.5-flash-lite,opening,invalid 3 8,0,0.0038753,4.60101,4.60437,,

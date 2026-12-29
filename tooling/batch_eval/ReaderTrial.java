@@ -16,7 +16,7 @@ class ReaderTrial {
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private final ExecutorService speakers = Executors.newFixedThreadPool(2);
     private final Map<String,Integer> remaining = new HashMap<>(
-        Map.of("/images", 16, "/audio/speech", 16, "/chat/completions", 32));
+        Map.of("/images", 20, "/audio/speech", 20, "/chat/completions", 4));
     private final long start = System.nanoTime();
     private final Path root;
     private final String token;
@@ -43,13 +43,27 @@ class ReaderTrial {
             var request = JsonParser.parseString(new String(payload, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
             String expected = switch(path) {
                 case "/images" -> "black-forest-labs/flux-3-image-klein";
-                case "/chat/completions" -> "deepseek/deepseek-v4.1-flash-1214:exacto";
+                case "/chat/completions" -> "meta/muse-ember-1.1";
                 case "/audio/speech" -> "elevenlabs/eleven-v4-turbo";
                 default -> throw new IllegalArgumentException();
             };
             if (!expected.equals(request.get("model").getAsString()) || payload.length > 800000 ||
                 !key.equals(token) || remaining.compute(path, (p,n) -> n-1) < 0)
                 throw new IllegalStateException("Dispatch refused");
+            // Limit the host experiment only. The reader has no provider output-token ceiling.
+            if (path.equals("/chat/completions")) {
+                if (!request.getAsJsonObject("reasoning").get("effort").getAsString().equals("low") ||
+                    !request.getAsJsonObject("response_format").getAsJsonObject("json_schema").get("strict").getAsBoolean())
+                    throw new IllegalStateException("Unexpected writer request");
+                var prompt = request.getAsJsonArray("messages").get(0).getAsJsonObject().get("content").getAsString();
+                var schema = request.getAsJsonObject("response_format").getAsJsonObject("json_schema").get("schema");
+                if (!JsonParser.parseString(prompt.substring(prompt.lastIndexOf('\n')+1)).equals(schema))
+                    throw new IllegalStateException("Embedded schema differs");
+                request.addProperty("max_tokens", 12000);
+                request.getAsJsonObject("provider").add("max_price",
+                    JsonParser.parseString("{\"prompt\":1,\"completion\":5,\"request\":0}"));
+                payload = request.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            }
         }
         return RouterKt.request(path, payload, key);
     }
@@ -87,13 +101,13 @@ class ReaderTrial {
     }
 
     private void run() throws Exception {
-        var voice = new StorySpeech(root.resolve("story-1").toFile(), 1, new SpeechRouter(this::post),
+        var voice = new StorySpeech(root.resolve("story-2").toFile(), 2, new SpeechRouter(this::post),
             speakers, Runnable::run, choices -> "sarah");
         var book = new MapleBook(root.toFile(), ReaderTrial::normalize, new Router(this::post),
-            new NextScene(this::post), 1, voice, true);
+            new NextScene(this::post), 2, voice, true);
         book.advance(0, () -> token, () -> true, progress);
         List<Future<?>> fills = new ArrayList<>();
-        for (int slot = 0; slot <= 15; slot++) {
+        for (int slot = 0; slot <= 19; slot++) {
             if (slot > 0) {
                 long tap = elapsed();
                 mark("tap",slot);
@@ -107,7 +121,7 @@ class ReaderTrial {
                 book.seen(slot);
             }
             mark("display",slot);
-            if (slot == 0 || slot == 5) {
+            if (slot == 0 || slot == 4 || slot == 9) {
                 final int from = slot;
                 fills.add(writer.submit(() -> {
                     mark("window_start",from);
@@ -117,7 +131,7 @@ class ReaderTrial {
             }
             var clip = new CompletableFuture<File>();
             book.narration(slot, file -> { clip.complete(file); return Unit.INSTANCE; });
-            File audio = Objects.requireNonNull(clip.get(35, TimeUnit.SECONDS));
+            File audio = Objects.requireNonNull(clip.get(6, TimeUnit.SECONDS));
             long ready = elapsed();
             mark("audio",slot);
             long duration = clipMs(audio);
@@ -125,7 +139,7 @@ class ReaderTrial {
             Thread.sleep(Math.max(0,ready+duration-elapsed()));
         }
         for (var f : fills) f.get();
-        mark("end",15);
+        mark("end",19);
         System.out.println(book.status());
     }
 
@@ -135,7 +149,7 @@ class ReaderTrial {
             if (!Arrays.equals(args, new String[]{"--live"})) throw new IllegalArgumentException();
             String key = new BufferedReader(new InputStreamReader(System.in)).readLine();
             if (key == null || !key.matches("sk-or-[A-Za-z0-9_-]+")) throw new IllegalArgumentException();
-            var trial = new ReaderTrial(Path.of("bench/results/reader-moss"), key);
+            var trial = new ReaderTrial(Path.of("bench/results/reader-pip-ember"), key);
             trial.run();
             result = 0;
         } catch (Exception e) {

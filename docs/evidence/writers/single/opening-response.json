@@ -1,0 +1,184 @@
+{
+  "pages": [
+    {
+      "illustration": "Moss tumbles through a pile of autumn leaves beside a tiny brown mouse",
+      "lines": [
+        {
+          "cue": "surprised",
+          "text": "Whoosh! Moss was rolling in a russety tumble of leaves."
+        },
+        {
+          "cue": "playfully",
+          "text": "Round and round and rumpety bump!"
+        }
+      ],
+      "memory": {
+        "story_so_far": "Moss tumbles through autumn leaves beside a mouse.",
+        "remember": "Moss is a friendly teal dinosaur with yellow back plates and a cream belly. A tiny brown mouse is nearby.",
+        "in_play": ""
+      }
+    },
+    {
+      "illustration": "Moss peeks from the leaves with a red leaf on his nose beside the mouse",
+      "lines": [
+        {
+          "cue": "natural",
+          "text": "Moss popped up."
+        },
+        {
+          "cue": "whispering",
+          "text": "Something tickled his nose."
+        }
+      ],
+      "memory": {
+        "story_so_far": "Moss tumbles in leaves and pops up with a leaf on his nose.",
+        "remember": "Moss is a friendly teal dinosaur with yellow back plates and a cream belly. A tiny brown mouse is nearby.",
+        "in_play": ""
+      }
+    },
+    {
+      "illustration": "Moss offers the red leaf to the tiny brown mouse in the leaf pile",
+      "lines": [
+        {
+          "cue": "warmly",
+          "text": "The little mouse was called Nib. Moss gave her the leaf."
+        },
+        {
+          "cue": "curious",
+          "text": "Could Nib find a leaf just as big as she was?"
+        }
+      ],
+      "memory": {
+        "story_so_far": "Moss gives Nib a red leaf. Nib wants to find one as big as herself.",
+        "remember": "Moss is a friendly teal dinosaur with yellow back plates and a cream belly. Nib is a tiny brown mouse.",
+        "in_play": "Nib wants a leaf as big as she is."
+      }
+    },
+    {
+      "illustration": "Moss holds a small golden leaf beside Nib under a tree",
+      "lines": [
+        {
+          "cue": "natural",
+          "text": "They found a golden leaf."
+        },
+        {
+          "cue": "gently",
+          "text": "Not quite big enough."
+        }
+      ],
+      "memory": {
+        "story_so_far": "Moss and Nib look for a leaf as big as Nib, but the golden one is too small.",
+        "remember": "Moss is a friendly teal dinosaur with yellow back plates and a cream belly. Nib is a tiny brown mouse.",
+        "in_play": "Nib wants a leaf as big as she is."
+      }
+    },
+    {
+      "illustration": "Moss lifts a broad brown leaf beside Nib in the grass",
+      "lines": [
+        {
+          "cue": "excited",
+          "text": "Oh! This one was enormous!"
+        },
+        {
+          "cue": "playfully",
+          "text": "Too big for Nib. Just right for a Moss hat."
+        }
+      ],
+      "memory": {
+        "story_so_far": "Moss and Nib find a golden leaf that is too small and a brown leaf that is too big.",
+        "remember": "Moss is a friendly teal dinosaur with yellow back plates and a cream belly. Nib is a tiny brown mouse.",
+        "in_play": "Nib wants a leaf as big as she is."
+      }
+    },
+    {
+      "illustration": "Moss watches Nib stand beside a wide orange leaf near a log",
+      "lines": [
+        {
+          "cue": "natural",
+          "text": "Beside the log lay an orange leaf."
+        },
+        {
+          "cue": "warmly",
+          "text": "Nib stood beside it. Just as big as she was!"
+        }
+      ],
+      "memory": {
+        "story_so_far": "After finding leaves too small and too big, Moss and Nib find an orange leaf just as big as Nib.",
+        "remember": "Moss is a friendly teal dinosaur with yellow back plates and a cream belly. Nib is a tiny brown mouse.",
+        "in_play": ""
+      }
+    },
+    {
+      "illustration": "Moss carries the orange leaf over Nib along a grassy path",
+      "lines": [
+        {
+          "cue": "gently",
+          "text": "Moss held the leaf above Nib."
+        },
+        {
+          "cue": "playfully",
+          "text": "A little orange roof for a little brown mouse."
+        }
+      ],
+      "memory": {
+        "story_so_far": "Moss and Nib found a leaf just as big as Nib. Moss carries it over her like a roof.",
+        "remember": "Moss is a friendly teal dinosaur with yellow back plates and a cream belly. Nib is a tiny brown mouse. They have an orange leaf.",
+        "in_play": ""
+      }
+    },
+    {
+      "illustration": "Moss and Nib watch a snail cross the path beneath the orange leaf",
+      "lines": [
+        {
+          "cue": "whispering",
+          "text": "Then something slow caught their eyes."
+        },
+        {
+          "cue": "curious",
+          "text": "A snail, making a shiny trail."
+        }
+      ],
+      "memory": {
+        "story_so_far": "Moss carries the orange leaf over Nib. They notice a snail crossing the path.",
+        "remember": "Moss is a friendly teal dinosaur with yellow back plates and a cream belly. Nib is a tiny brown mouse. They have an orange leaf.",
+        "in_play": "Moss and Nib are interested in the snail."
+      }
+    },
+    {
+      "illustration": "Moss kneels beside Nib and the snail on the grassy path",
+      "lines": [
+        {
+          "cue": "gently",
+          "text": "They waited."
+        },
+        {
+          "cue": "whispering",
+          "text": "The snail went on."
+        }
+      ],
+      "memory": {
+        "story_so_far": "Moss and Nib found a leaf for Nib and now quietly watch a snail on the path.",
+        "remember": "Moss is a friendly teal dinosaur with yellow back plates and a cream belly. Nib is a tiny brown mouse. They have an orange leaf.",
+        "in_play": "Moss and Nib are watching the snail."
+      }
+    },
+    {
+      "illustration": "Moss follows Nib and the snail toward a patch of tall grass",
+      "lines": [
+        {
+          "cue": "curious",
+          "text": "Where would that shiny trail go?"
+        },
+        {
+          "cue": "warmly",
+          "text": "Moss and Nib followed, slowly, slowly."
+        }
+      ],
+      "memory": {
+        "story_so_far": "Moss and Nib found a leaf for Nib, then began following a snail toward tall grass.",
+        "remember": "Moss is a friendly teal dinosaur with yellow back plates and a cream belly. Nib is a tiny brown mouse. Their orange leaf is nearby.",
+        "in_play": "Moss and Nib are following the snail."
+      }
+    }
+  ]
+}

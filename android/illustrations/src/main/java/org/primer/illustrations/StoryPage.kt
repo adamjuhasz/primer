@@ -34,6 +34,7 @@ internal class StoryPage private constructor(private val data: JsonObject) {
     companion object {
         const val MAX_BYTES = 8192
         const val BATCH_SIZE = 10
+        private const val MAX_SPEECH_CHARS = 2048
         private val expressive = setOf("whispering", "excited", "sleepily")
         private val cues = listOf("natural", "warmly", "whispering", "curious", "excited", "gently",
             "surprised", "playfully", "sleepily", "with relief")
@@ -108,16 +109,35 @@ internal class StoryPage private constructor(private val data: JsonObject) {
             })
         }
 
-        fun batchFormat() = JsonObject().apply {
+        fun batchFormat(hero: String) = JsonObject().apply {
             addProperty("type", "json_schema")
             add("json_schema", JsonObject().apply {
                 addProperty("name", "pages")
                 addProperty("strict", true)
                 add("schema", fields("pages" to JsonObject().apply {
                     addProperty("type", "array")
+                    addProperty("description", "Ten new picture-book pages in reading order, starting at the requested page. " +
+                        "Each page shows a distinct moment. Do not include prior pages or an ending slide.")
                     addProperty("minItems", BATCH_SIZE)
                     addProperty("maxItems", BATCH_SIZE)
-                    add("items", format()["json_schema"].asJsonObject["schema"])
+                    add("items", fields(
+                        "illustration" to string("A single drawable moment. Name $hero and describe the action and setting in a short English clause. " +
+                            "Use words and commas only. No captions or camera instructions.", 240),
+                        "lines" to JsonObject().apply {
+                            addProperty("type", "array")
+                            addProperty("description", "Required spoken narration for this picture, in reading order. " +
+                                "Let the rhythm vary across pages. Use a new entry when the delivery changes.")
+                            add("items", fields(
+                                "cue" to string("How to read these words. Use natural for ordinary narration.").apply {
+                                    add("enum", JsonArray().apply { cues.forEach { add(it) } })
+                                },
+                                "text" to string("The actual English words to say aloud. No tags, speaker labels or stage directions.")))
+                        },
+                        "memory" to fields(
+                            "story_so_far" to string("A brief updated summary through this page only. Never mention later events.", 900),
+                            "remember" to string("Replace with the few facts worth keeping, such as friends' names and distinguishing details.", 500),
+                            "in_play" to string("The current interest or little wish, if any. Leave empty when it has passed.", 300)
+                        ).apply { addProperty("description", "Private continuity notes for resuming here. Never spoken.") }))
                 }))
             })
         }
@@ -128,7 +148,7 @@ internal class StoryPage private constructor(private val data: JsonObject) {
             require(batch.keySet() == setOf("pages"))
             val pages = batch["pages"].asJsonArray
             require(pages.size() == BATCH_SIZE)
-            return pages.map { decode(it.toString().toByteArray()) }
+            return pages.map { decode(it.toString().toByteArray(), single = false, batch = true) }
         }
 
         fun legacy(scene: String): StoryPage {
@@ -154,28 +174,46 @@ internal class StoryPage private constructor(private val data: JsonObject) {
             return text.trim()
         }
 
-        fun decode(bytes: ByteArray): StoryPage {
+        fun decode(bytes: ByteArray) = decode(bytes, single = false)
+
+        fun decodeSingle(bytes: ByteArray) = decode(bytes, single = true)
+
+        // Only join adjacent descriptive sentences. Leave initials, titles and
+        // other dotted forms for the existing strict picture validator to reject.
+        private val abbreviation = Regex("""(?i)\b(?:[a-z]|mr|mrs|ms|dr|prof|jr|sr|st|no|etc|vs|fig|inc|co|ltd|dept|est|oz|lb|ft|in|approx|min|sec|vol|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.$""")
+
+        private fun joinPicture(scene: String): String {
+            val parts = scene.split(". ")
+            if (parts.size != 2) return scene
+            val (first, second) = parts
+            if (second.firstOrNull() !in 'A'..'Z' || abbreviation.containsMatchIn("$first.") ||
+                parts.any { it.count { c -> c == ' ' } < 2 }) return scene
+            return "$first, $second"
+        }
+
+        private fun decode(bytes: ByteArray, single: Boolean, batch: Boolean = false): StoryPage {
             require(bytes.size in 1..MAX_BYTES)
             val page = bytes.json()
             require(page.keySet() == setOf("illustration", "lines", "memory"))
-            val scene = page.words("illustration", 240).removeSuffix(".").removeSuffix("!").replace('’', '\'')
+            val caption = page.words("illustration", 240).removeSuffix(".").removeSuffix("!").replace('’', '\'')
                 .replace(separator, ", ")
+            val scene = if (batch) joinPicture(caption) else caption
             require(scene == SEED || NextScene.isPicture(scene))
             page.addProperty("illustration", scene)
             val lines = page["lines"].asJsonArray
-            require(lines.size() == 2)
+            require(if (single) lines.size() == 2 else lines.size() > 0)
             for (entry in lines) {
                 val line = entry.asJsonObject
                 require(line.keySet() == setOf("cue", "text"))
                 require(line["cue"].asString in cues && line["cue"].asJsonPrimitive.isString)
-                line.addProperty("text", line.words("text", 120))
+                line.addProperty("text", line.words("text", if (single) 120 else MAX_SPEECH_CHARS))
             }
             val notes = page["memory"].asJsonObject
             require(notes.keySet() == setOf("story_so_far", "remember", "in_play"))
             notes.words("story_so_far", 900)
             notes.words("remember", 500, optional = true)
             notes.words("in_play", 300, optional = true)
-            return StoryPage(page)
+            return StoryPage(page).also { require(it.speech().length <= MAX_SPEECH_CHARS) }
         }
     }
 }

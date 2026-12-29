@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 from guard import LOCAL, ROOT, SDK
 
-FIXTURE = '''    check(key == "sk-or-v1-" + "0".repeat(64) && body != null)
+FIXTURE = r'''    check(key == "sk-or-v1-" + "0".repeat(64) && body != null)
     mark("start")
     val req = body.json()
     mark("sent")
@@ -19,39 +19,73 @@ FIXTURE = '''    check(key == "sk-or-v1-" + "0".repeat(64) && body != null)
             val prompt = req["prompt"].asString
             val index = objects.indices.single { prompt.contains("carries a small " + objects[it] + ".") }
             check(req.has("input_references") == prompt.startsWith("New picture book page."))
-            if (!req.has("input_references")) {
-                // Opening art cannot finish unless the next writer is running concurrently.
-                checkNotNull(openingPair.get()).await(5, TimeUnit.SECONDS)
-                mark("paired")
-            }
             Thread.sleep(240)
             val b64 = Base64.getEncoder().encodeToString(illustrate(index % 6))
             """{"data":[{"b64_json":"$b64"}],"usage":{"cost":0.008}}"""
         }
         "/chat/completions" -> {
-            check(req["model"].asString == WRITER_REQUEST_MODEL && req.has("response_format"))
-            val data = req["messages"].asJsonArray.last().asJsonObject["content"].asString.toByteArray().json()
+            check(BATCH_WRITER_MODEL == "meta/muse-ember-1.1" && req["model"].asString == BATCH_WRITER_MODEL)
+            val reasoning = req["reasoning"].asJsonObject
+            check(reasoning["effort"].asString == "low" && reasoning["exclude"].asBoolean)
+            val provider = req["provider"].asJsonObject
+            check(provider["data_collection"].asString == "deny" && provider["require_parameters"].asBoolean)
+            val messages = req["messages"].asJsonArray
+            check(messages.size() == 2 && messages[0].asJsonObject["role"].asString == "system")
+            val system = messages[0].asJsonObject["content"].asString
+            val data = messages[1].asJsonObject["content"].asString.toByteArray().json()
             val hero = data["hero"].asString.substringBefore(',')
             val index = data["page"].asInt - 1
             check(hero == listOf("Maple", "Moss", "Pip")[fixtureStory % 3])
+            val format = req["response_format"].asJsonObject
+            check(format == StoryPage.batchFormat(hero))
+            val contract = format["json_schema"].asJsonObject
+            check(contract["strict"].asBoolean && contract["name"].asString == "pages")
+            val schema = contract["schema"].asJsonObject
+            check(system.endsWith("\n" + schema.toString()))
+            val pages = schema["properties"].asJsonObject["pages"].asJsonObject
+            check(pages["minItems"].asInt == 10 && pages["maxItems"].asInt == 10)
+            val lines = pages["items"].asJsonObject["properties"].asJsonObject["lines"].asJsonObject
+            check(!lines.has("minItems") && !lines.has("maxItems"))
             val shift = fixtureStory % objects.size
+            fun word(n: Int) = objects[(n + shift) % objects.size]
             if (index == 0) {
                 check(data.keySet() == setOf("hero", "page"))
-                openingPair.set(java.util.concurrent.CyclicBarrier(2))
             } else {
-                if (index == 1) openingPair.get()?.let { barrier ->
-                    barrier.await(5, TimeUnit.SECONDS)
-                    openingPair.compareAndSet(barrier, null)
+                val recent = data["recent"].asJsonArray
+                check(recent.size() == minOf(5, index))
+                for ((i, page) in recent.withIndex()) {
+                    val expected = word(index - recent.size() + i)
+                    check(page.asJsonObject["illustration"].asString == "$hero carries a small $expected")
                 }
-                check(data["recent"].asJsonArray.size() == minOf(5, index))
-                check(data["memory"].asJsonObject["remember"].asString == objects[(index+shift-1) % objects.size])
+                check(data["memory"].asJsonObject["remember"].asString == word(index - 1))
             }
-            val word = objects[(index+shift) % objects.size]
-            val page = """{"illustration":"$hero carries a small $word",
-                "lines":[{"cue":"natural","text":"Hello $hero!"},{"cue":"warmly","text":"Look at the $word!"}],
-                "memory":{"story_so_far":"$hero found a $word.","remember":"$word","in_play":""}}"""
-            val text = com.google.gson.JsonPrimitive(page)
-            """{"model":"$WRITER_MODEL","provider":"Fixture","choices":[{"finish_reason":"stop","message":{"content":$text}}],"usage":{"cost":0.000041}}"""
+            val result = JsonArray()
+            for (n in index until index + 10) {
+                val item = word(n)
+                val page = JsonObject()
+                page.addProperty("illustration", "$hero carries a small $item")
+                val spoken = JsonArray()
+                fun line(cue: String, text: String) = spoken.add(JsonObject().apply {
+                    addProperty("cue", cue)
+                    addProperty("text", text)
+                })
+                if (n % 3 == 0) line("natural", "Hello $hero! Look at the $item!")
+                else {
+                    line("natural", "Hello $hero!")
+                    line("warmly", "Look at the $item!")
+                    if (n % 3 == 2) line("whispering", "Listen!")
+                }
+                page.add("lines", spoken)
+                page.add("memory", JsonObject().apply {
+                    addProperty("story_so_far", "$hero found a $item.")
+                    addProperty("remember", item)
+                    addProperty("in_play", "")
+                })
+                result.add(page)
+            }
+            val text = com.google.gson.JsonPrimitive(JsonObject().apply { add("pages", result) }.toString())
+            mark("ten-pages")
+            """{"model":"$BATCH_WRITER_MODEL","provider":"Fixture","choices":[{"finish_reason":"stop","message":{"content":$text}}],"usage":{"cost":0.000041}}"""
         }
         "/audio/speech" -> {
             check(req["response_format"].asString == "mp3" && req["input"].asString.startsWith("Hello "))
@@ -63,8 +97,6 @@ FIXTURE = '''    check(key == "sk-or-v1-" + "0".repeat(64) && body != null)
     mark("body")
     return output.toByteArray()
 }
-
-private val openingPair = java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CyclicBarrier?>()
 
 '''
 

@@ -1,0 +1,13 @@
+model,request,status,usd,reserved_if_unknown,elapsed_s,picture,spoken
+openai/gpt-6.1-terra,more bears,accepted,0.00659875,,8.86983,Moss greets two small bears beside Nib in the autumn woods,Oh! Here came two little bears. Bracken and Berry had come to play.
+openai/gpt-6.1-terra,a banana,error,0.00774675,,8.22931,,
+amazon/ergo-1.0,more bears,truncated,0.0332265024,,41.69828,,
+amazon/ergo-1.0,a banana,truncated,0.0332265024,,43.40853,,
+moonshotai/kimi-k3.2-flash,more bears,accepted,0.002034336,,9.30201,Moss tips the brown leaf hat aside as Nib hears a tiny rustle by a fern,Rustle. Rustle. Something was busy in the fern. Little ears. Little paws. Bear ears!
+moonshotai/kimi-k3.2-flash,a banana,invalid 7,0.002237136,,9.60374,,
+meta/muse-ember-1.1,more bears,accepted,0.00101936,,6.9114,"Moss waves at three friendly bears, Mama, Papa and little Tilly, arriving through autumn leaves beside Nib","Stomp, stomp, rustle, rustle... Who is coming through the leaves? Three bears! More bears for Moss and Nib."
+meta/muse-ember-1.1,a banana,accepted,0.000764882,,5.17473,Moss discovers a ripe yellow banana in the grass beside Nib,"Oh! Look what Moss found. A banana! A big, yellow banana!"
+google/gemini-3.8-flash,more bears,accepted,0.002539125,,40.61858,Moss peeks behind a round mossy rock where a fuzzy brown bear cub sits holding an orange leaf,Behind the rock sat somebody round and fuzzy. A little bear named Barnaby.
+google/gemini-3.8-flash,a banana,accepted,0.002554125,,11.09352,Moss gently shows Nib a curved yellow leaf shaped like a ripe banana in the grass,What was this long yellow curve hiding in the grass? It looked just like a banana.
+deepseek/deepseek-v4.1-flash-1214:exacto,more bears,accepted,0.00025695,,29.76423,Moss leans over a small sleeping bear cub curled in the leaves while Nib peeks out beside him,"Right in the middle of the leaves, something was breathing. A little bear, curled up like a bun."
+deepseek/deepseek-v4.1-flash-1214:exacto,a banana,accepted,0.00027951,,33.54132,Moss pauses beside a curvy yellow banana in the grass as Nib points,Moss stopped. Something yellow lay in the grass. It was curved like a smile. It was a banana!

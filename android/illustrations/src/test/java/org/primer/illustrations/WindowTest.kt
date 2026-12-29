@@ -23,7 +23,7 @@ class WindowTest {
     private val key = { "fake" }
     private val active = AtomicBoolean(true)
     private val direct = Executor { it.run() }
-    private val scenes = "drum boat hat bell cup shell sail sock shoe kite pear plum ring leaf tent rose bag train cart star acorn spoon pot chair stick".split(" ")
+    private val scenes = "drum boat hat bell cup shell sail sock shoe kite pear plum ring leaf tent rose bag train cart star acorn spoon pot chair stick moon candle bead spoonful scarf rope button basket".split(" ")
         .map { "Maple makes a little $it" }
     private val pictures by lazy {
         val source = listOf("../../fixtures/packs/demo.primer", "fixtures/packs/demo.primer").map(::File).first { it.isFile }
@@ -36,6 +36,7 @@ class WindowTest {
     private val contexts = CopyOnWriteArrayList<JsonObject>()
     private val references = ConcurrentHashMap<Int, String>()
     private val scripts = CopyOnWriteArrayList<String>()
+    private var batchRows: (Int) -> Int = { 10 }
     private var writing: (Int) -> Unit = {}
     private var drawing: (Int) -> Unit = {}
 
@@ -45,10 +46,14 @@ class WindowTest {
         val i = contexts.size
         contexts.add(messages[1].asJsonObject["content"].asString.toByteArray().json())
         writing(i)
-        val text = """{"illustration":"${scenes[i]}",
+        fun entry(i: Int) = """{"illustration":"${scenes[i]}",
             "lines":[{"cue":"natural","text":"${scenes[i]}."},{"cue":"warmly","text":"Look!"}],
             "memory":{"story_so_far":"${scenes[i]}.","remember":"","in_play":""}}"""
-        """{"model":"$WRITER_MODEL","choices":[{"finish_reason":"stop","message":{"content":${JsonPrimitive(text)}}}],
+        val text = if (body.json()["response_format"].asJsonObject["json_schema"].asJsonObject["name"].asString == "pages") {
+            assertEquals("low", body.json()["reasoning"].asJsonObject["effort"].asString)
+            (0 until batchRows(i)).joinToString(",", "{\"pages\":[", "]}") { entry(10 * i + it) }
+        } else entry(i)
+        """{"model":"${body.json()["model"].asString}","choices":[{"finish_reason":"stop","message":{"content":${JsonPrimitive(text)}}}],
             "usage":{"cost":0.00002}}""".toByteArray()
     }
 
@@ -71,9 +76,9 @@ class WindowTest {
         frame + frame
     }
 
-    private fun open(overlap: Boolean = false): MapleBook {
-        val speech = StorySpeech(temp.root.resolve(storyFolder(0)), 0, speaker, direct, direct) { it.first() }
-        return MapleBook(temp.root, { it }, draw, writer, 0, speech, overlapOpening = overlap)
+    private fun open(ten: Boolean = false, requests: Executor = direct): MapleBook {
+        val speech = StorySpeech(temp.root.resolve(storyFolder(0)), 0, speaker, requests, direct) { it.first() }
+        return MapleBook(temp.root, { it }, draw, writer, 0, speech, tenPages = ten)
     }
     private fun seed() = open().apply { advance(0, key, active::get, {}) }
     private fun MapleBook.fill(from: Int) = prepareWindow(from, key, active::get, {})
@@ -92,76 +97,84 @@ class WindowTest {
     private fun assertReference(plan: Int, anchor: Int) =
         assertEquals("data:image/jpeg;base64,${encoded(anchor)}", references[plan])
 
-    @Test fun firstWriterOverlapsOpeningButNoOtherMediaRunsBeforePageIsVisible() {
-        val writerBlocked = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        writing = { if (it == 1) { writerBlocked.countDown(); check(release.await(8, SECONDS)) } }
-        drawing = { i -> if (i == 0) check(writerBlocked.await(3, SECONDS)) }
-        val book = open(overlap = true)
-        try {
-            book.advance(0, key, active::get, {})
-            assertTrue(book.isVisible(0))
-            assertFalse(book.isVisible(1))
-            assertEquals(2, contexts.size)
-            assertEquals(1, scripts.size)
-            assertEquals(setOf(0), references.keys)
-            assertTrue(book.status().contains("pending=true"))
-            assertArrayEquals(jpeg(0), book.page(0))
-        } finally { release.countDown() }
-        book.fill(0)
-        assertPurchases(11)
-        assertHistory(1, 2, 0)
-        assertReference(1, 0)
-        assertTrue(book.status().endsWith("readyFrom=1 buffered=10"))
-        assertEquals(1, open().tap(0))
-    }
-
-    @Test fun supersededOpeningWriterCanStillSettleItsActualCost() {
-        val book = open(overlap = true)
-        val entered = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        writing = { if (it == 1) { entered.countDown(); check(release.await(8, SECONDS)) } }
-        try {
-            book.advance(0, key, active::get, {})
-            assertTrue(entered.await(3, SECONDS))
-            book.supersedeWindow()
-            val directed = book.voiceTurnFrom(0, "more bears", key, active::get, {})
-            assertEquals(2, directed)
-            book.seen(directed)
-            assertTrue(book.status().contains("spendMicros=16040 unknownPrices=1"))
-        } finally { release.countDown() }
-        val end = System.nanoTime() + SECONDS.toNanos(3)
-        while (book.status().contains("unknownPrices=1") && System.nanoTime() < end) Thread.sleep(5)
-        assertTrue(book.status().contains("spendMicros=16060 unknownPrices=0"))
-        assertEquals(open().status(), book.status())
-    }
-
-    @Test fun occupiedDraftSlotCannotPoisonOrOverwriteTheOpening() {
-        val book = open(overlap = true)
-        val earlier = temp.root.resolve(book.folder).resolve("1-scene")
-        earlier.writeText("reserved")
+    @Test fun oneResponsePerTenIncludingOpeningAndRollingRefillSurvivesRestart() {
+        val book = open(true)
         book.advance(0, key, active::get, {})
-        assertTrue(book.isVisible(0))
-        assertEquals("reserved", earlier.readText())
-        assertArrayEquals(jpeg(0), book.page(0))
-        assertPurchases(1)
-        assertFalse(open().status().contains("pending=true"))
-    }
-
-    @Test fun earlyFailureNeverPoisonsOpeningOrTriggersABlindRetry() {
-        writing = { if (it == 1) error("unsettled writer") }
-        val book = open(overlap = true)
-        book.advance(0, key, active::get, {})
-        assertThrows(ExecutionException::class.java) { book.fill(0) }
+        assertEquals(1, contexts.size)
+        assertEquals(1, references.size)
+        assertTrue(book.openingOnly())
+        open(true).fill(0)
+        assertEquals(1, contexts.size)
+        assertEquals(10, references.size)
+        assertEquals(10, scripts.size)
+        val current = open(true)
+        assertTrue(current.status().endsWith("readyFrom=1 buffered=9"))
+        assertTrue(current.status().contains("spendMicros=80020"))
+        for (n in 1..4) current.seen(current.tap(n-1))
+        current.fill(4)
+        assertHistory(1, 11, 5, 6, 7, 8, 9)
         assertEquals(2, contexts.size)
-        assertEquals(1, scripts.size)
-        for (reader in listOf(book, open())) {
-            assertTrue(reader.openingOnly())
-            assertArrayEquals(jpeg(0), reader.page(0))
-            assertTrue(reader.status().contains("pages=1 pending=false spendMicros=8020 unknownPrices=1"))
+        assertEquals(15, references.size)
+        assertEquals(15, scripts.size)
+        assertTrue(current.status().endsWith("readyFrom=5 buffered=10"))
+        val resumed = open(true)
+        for (n in 5..9) resumed.seen(resumed.tap(n-1))
+        resumed.fill(9)
+        assertEquals(2, contexts.size)
+        assertEquals(20, scripts.size)
+        assertEquals(20, references.size)
+        assertTrue(open(true).status().contains("spendMicros=160040"))
+        assertTrue(resumed.status().endsWith("readyFrom=10 buffered=10"))
+    }
+
+    @Test fun explicitHistoryAndVoiceBranchesDiscardUnusedText() {
+        for (idea in listOf(false, true)) {
+            val book = open(true)
+            if (!idea) {
+                book.advance(0, key, active::get, {})
+                book.seen(book.tap(0))
+                assertEquals(1, contexts.size)
+            }
+            val branch = if (idea) book.voiceTurnFrom(0, "more bears", key, active::get, {}) else book.tap(0)
+            book.seen(branch)
+            val plan = if (idea) 2 else 1
+            assertHistory(plan, 2, 0)
+            assertReference(plan * 10, 0)
+            val next = book.tap(branch)
+            book.seen(next)
+            assertReference(plan * 10 + 1, plan * 10)
+            assertEquals(plan + 1, contexts.size)
+            if (idea) {
+                for (page in listOf(branch, next)) {
+                    val logs = book.inferences(page + 1)
+                    assertTrue(logs.isNotEmpty())
+                    assertTrue(logs.none { "more bears" in it || "prompt" in it })
+                }
+            }
         }
-        assertEquals(2, book.tap(0))
-        assertHistory(2, 2, 0)
+    }
+
+    @Test fun partialBatchNeverProducesMediaAndOnePricedRetryCoversTheWholeBatch() {
+        val book = open(true)
+        batchRows = { if (it == 0) 9 else 10 }
+        book.advance(0, key, active::get, {})
+        assertEquals(2, contexts.size)
+        assertEquals(setOf(10), references.keys)
+        assertEquals(1, scripts.size)
+        book.seen(book.tap(0))
+        assertEquals(setOf(10, 11), references.keys)
+        assertEquals(2, contexts.size)
+        assertTrue(open(true).status().contains("spendMicros=16040"))
+    }
+
+    @Test fun damagedPlanCannotSpendOrReplaceEarlierPages() {
+        val book = open(true)
+        book.advance(0, key, active::get, {})
+        temp.root.resolve(book.folder).resolve("0-plan-set").appendText(" ")
+        assertThrows(IllegalArgumentException::class.java) { open(true).fill(0) }
+        assertThrows(IllegalArgumentException::class.java) { book.tap(0) }
+        assertArrayEquals(jpeg(0), open(true).page(0))
+        assertPurchases(1)
     }
 
     @Test fun tenStayHiddenAcrossRestartAndOnlyFiveRemainingTriggersAnotherFive() {
@@ -464,6 +477,57 @@ class WindowTest {
         restored.seen(2)
         assertEquals(2, open().neighbor(0, true))
         assertTrue(open().status().contains("pending=false spendMicros=16060 unknownPrices=0"))
+    }
+
+    private fun queuedAfterDrawFailure(beforeSpeech: (MapleBook) -> Unit) {
+        open(true).advance(0, key, active::get, {})
+        val queued = ArrayDeque<Runnable>()
+        val book = open(true, Executor { queued.addLast(it) })
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        drawing = { n ->
+            if (n == 2) {
+                entered.countDown()
+                check(release.await(10, SECONDS))
+                error("Lost second response")
+            }
+        }
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            val fill = pool.submit { book.fill(0) }
+            assertTrue(entered.await(5, SECONDS))
+            assertEquals(1, book.awaitCached(0) { true })
+            book.seen(1)
+            release.countDown()
+            assertThrows(ExecutionException::class.java) { fill.get(10, SECONDS) }
+            assertNull(book.awaitCached(1) { true })
+            assertTrue(queued.size >= 2)
+            assertEquals(1, scripts.size)
+            beforeSpeech(book)
+            queued.forEach { it.run() }
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+            pool.awaitTermination(5, SECONDS)
+        }
+    }
+
+    @Test fun queuedSpeechSurvivesLaterFailedDrawingOnlyForPublishedPages() {
+        queuedAfterDrawFailure {}
+        assertEquals(listOf("${scenes[0]}. Look!", "${scenes[1]}. Look!"), scripts)
+        var clip: File? = null
+        open(true).narration(1) { clip = it }
+        assertTrue(clip?.isFile == true)
+    }
+
+    @Test fun queuedSpeechStillRequiresForegroundAfterLaterDrawingFails() {
+        queuedAfterDrawFailure { active.set(false) }
+        assertEquals(1, scripts.size)
+    }
+
+    @Test fun supersedingAFinishedRefillStillCancelsQueuedSpeech() {
+        queuedAfterDrawFailure { it.supersedeWindow() }
+        assertEquals(1, scripts.size)
     }
 
     @Test fun failedFirstImageOrphansPaidDescendantsWithoutRebuyingOrExposingThem() {

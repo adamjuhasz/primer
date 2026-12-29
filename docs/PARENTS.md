@@ -23,7 +23,7 @@ This version prepares one page ahead. A fresh turn can buy two pages. **Release 
 ## In the newer test reader
 
 - **Wait for the storyteller to finish.** An early tap may make a soft sound. Tap again when the voice stops. The wheel and story button also wait. Each story keeps one voice, Sarah, George or Lily. A new story picks a different voice.
-- **A fresh story can buy eleven pages.** Primer can prepare ten more pages after the one you asked for, even on a new branch. It can draw three pictures at once. When a turn leaves five or fewer pages ready, it can refill to ten. Unseen pictures can still cost money. Only revealed pages appear on the wheel.
+- **A fresh story can buy ten pages.** The writer plans the first picture and nine more at once, even on a new branch. It can draw three pictures at once. When a turn leaves five or fewer pages ready, it can refill to ten. Unseen pictures can still cost money. Only revealed pages appear on the wheel.
 - **Triple-click for a fresh beginning.** The writer invents a story for Maple the bear, Moss the dinosaur or Pip the bunny. Earlier adventures stay saved.
 - **Let go after speaking and wait.** A tap while holding cancels listening. A tap after release during **Thinking** gives your idea priority. If the words are unclear, that tap can order one ordinary page. No tap is needed to use an idea.
 - **Keep the eight-second limit on stage 4**, even after an app update. Longer speech requires a separate [stage 5 system change](PUSH_TO_TALK.md) that still needs physical testing.

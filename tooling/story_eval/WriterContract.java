@@ -48,7 +48,7 @@ public final class WriterContract {
             var request = JsonParser.parseString(new String(body, StandardCharsets.UTF_8)).getAsJsonObject();
             result.add("request", request);
             // Python checks the actual provider envelope and model identity separately.
-            // Only normalize the model for the reader's hard-coded DeepSeek allowlist.
+            // Only normalize the model for the reader's allowlist.
             var message = Map.of("content", input.has("output") ? input.get("output").getAsString() : "");
             var choice = Map.of("finish_reason", "stop", "message", message);
             return GSON.toJson(Map.of("usage", Map.of("cost", 0), "choices", List.of(choice),
@@ -58,6 +58,8 @@ public final class WriterContract {
         List<String> openings = new ArrayList<>();
         for (var scene : input.getAsJsonArray("openings")) openings.add(scene.getAsString());
         boolean batch = input.has("batch") && input.get("batch").getAsBoolean();
+        boolean rhythm = input.has("rhythm") && input.get("rhythm").getAsBoolean();
+        if (rhythm && !batch) throw new IllegalArgumentException("Expected a batch");
         try {
             if (batch) {
                 var plan = client.planBatch$illustrations_debug(FIXTURE, input.get("hero").getAsString(),
@@ -65,8 +67,12 @@ public final class WriterContract {
                         input.has("idea") ? input.get("idea").getAsString() : null, null, retry);
                 if (input.has("output")) {
                     var pages = new JsonArray();
-                    for (var page : plan.getPages())
+                    var speech = new JsonArray();
+                    for (var page : plan.getPages()) {
                         pages.add(JsonParser.parseString(new String(page.encode(), StandardCharsets.UTF_8)));
+                        if (rhythm) speech.add(page.speech());
+                    }
+                    if (rhythm) result.add("speech", speech);
                     result.add("pages", pages);
                 }
             } else {

@@ -32,10 +32,10 @@ def state(d):
     return fields
 
 
-def expect(d, story, visible, buffered, slots, last=None):
+def expect(d, story, visible, buffered, slots, batches, last=None):
     """Count all paid slots, including inaccessible former continuations on branches."""
     expected = dict(story=str(story), pages=str(visible), pending='false', unknownPrices='0',
-                    spendMicros=str(slots * 8041), buffered=str(buffered), keyStored='true',
+                    spendMicros=str(slots * 8000 + batches * 41), buffered=str(buffered), keyStored='true',
                     readyFrom=str(last or visible), speechUnresolved='0', speechSkipped='0')
     deadline = time.monotonic() + 16
     while time.monotonic() < deadline:
@@ -72,12 +72,12 @@ def test(d):
         # A 3.2-second synthetic silent clip exercises real MediaPlayer completion.
         time.sleep(3.7)
 
-    def verify_overlap():
-        # The fixture marks this only after both real app workers reached their
-        # transport barrier. No timing thresholds or assumptions about scheduling.
+    def verify_batch():
+        # The transport marks this after validating the exact system schema,
+        # Ember route and reasoning settings and generating ten structured pages.
         timing = d.shell('content', 'query', '--user', '0', '--uri', 'content://org.primer.book.setup/timing')
-        require(re.search(r'\bdrawing-paired=\d+', timing), 'Missing opening overlap: ' + timing)
-        print('PASS_EMULATOR opening draw and next writer overlapped', timing, flush=True)
+        require(re.search(r'\bwriting-ten-pages=\d+', timing), 'Missing validated batch: ' + timing)
+        print('PASS_EMULATOR one structured ten-page opening', timing, flush=True)
 
     def restart():
         verify(d)
@@ -98,71 +98,71 @@ def test(d):
         finish_speech()
         press(d, 3)
         story += 1
-    start = expect(d, story, 1, 10, 11)
+    start = expect(d, story, 1, 9, 10, 1)
     if before['keyStored'] == 'false' or int(before['pages']) > 1:
-        verify_overlap()
+        verify_batch()
     finish_speech()
     seed = frame()
     wheel('DOWN')
     require(frame() == seed, 'Wheel exposed a hidden draft')
     press(d, 2)
     time.sleep(1.1)
-    expect(d, story, 1, 10, 11)
+    expect(d, story, 1, 9, 10, 1)
     require(frame() == seed, 'Double click advanced')
-    print('PASS_EMULATOR 10 hidden pages, no wheel leak, double click cancels', flush=True)
+    print('PASS_EMULATOR one opening and nine hidden pages, no wheel leak, double click cancels', flush=True)
 
     # Two taps in one guarded shell deliberately hit the same swirl.
     d.shell('input tap 224 310; input tap 224 310')
-    expect(d, story, 2, 9, 11)
+    expect(d, story, 2, 8, 10, 1)
     second = frame()
     require(second != seed, 'Repeated tap did not change the picture')
     d.shell('input tap 224 310; input keyevent KEYCODE_DPAD_UP')
     press(d, 3)
     finish_speech()
-    expect(d, story, 2, 9, 11)
+    expect(d, story, 2, 8, 10, 1)
     require(frame() == second, 'Narration failed to gate tap, wheel or reset')
     print('PASS_EMULATOR repeated taps advance once, narration blocks tap, wheel and reset', flush=True)
     press(d, 1)
     wheel('UP')
     finish_speech()
-    expect(d, story, 2, 9, 11)
+    expect(d, story, 2, 8, 10, 1)
     require(frame() == seed, 'Delayed click followed the wheel')
     wheel('DOWN')
     finish_speech()
     require(frame() == second, 'Wheel did not return to the published page')
     press(d, 1)
-    expect(d, story, 3, 8, 11)
+    expect(d, story, 3, 7, 10, 1)
     finish_speech()
     require(frame() != second, 'Single click did not advance')
     for visible in range(4, 7):
         tap()
-        if visible < 6:
-            expect(d, story, visible, 11 - visible, 11)
+        if visible < 5:
+            expect(d, story, visible, 10 - visible, 10, 1)
         else:
-            expect(d, story, 6, 10, 16)
+            expect(d, story, visible, 15 - visible, 15, 2)
         finish_speech()
     print('PASS_EMULATOR cached single click, wheel cancellation, five more drafts at threshold', flush=True)
     wheel('UP')
     finish_speech()
     parent = frame()
     tap()
-    branch = expect(d, story, 7, 10, 27, last=17)
+    branch = expect(d, story, 7, 9, 25, 3, last=16)
     finish_speech()
     sparse = frame()
     require(sparse != parent, 'Branch did not change picture')
     restart()
-    reopened = expect(d, story, 7, 10, 27, last=17)
+    reopened = expect(d, story, 7, 9, 25, 3, last=16)
     finish_speech()
     require(frame() == sparse and reopened['speechEstimateMicros'] == branch['speechEstimateMicros'],
             'Sparse position or speech archive changed across boot')
     tap()
-    expect(d, story, 8, 9, 27, last=18)
+    expect(d, story, 8, 8, 25, 3, last=17)
     finish_speech()
     require(frame() != sparse, 'Restored branch did not use its own continuation')
     wheel('UP')
     finish_speech()
     require(frame() == sparse, 'Wrong cold branch parent')
-    print('PASS_EMULATOR cold restart at sparse slot 17 and cached tap to 18', flush=True)
+    print('PASS_EMULATOR cold restart at sparse slot 16 and cached tap to 17', flush=True)
     wheel('UP')
     finish_speech()
     require(frame() == parent, 'Branch lost its parent')
@@ -170,18 +170,18 @@ def test(d):
 
     press(d, 3)
     story += 1
-    reset = expect(d, story, 1, 10, 11)
-    verify_overlap()
+    reset = expect(d, story, 1, 9, 10, 1)
+    verify_batch()
     finish_speech()
     saved = frame()
     require(saved != seed and reset['narrator'] != start['narrator'], 'No new character or voice')
     restart()
-    restored = expect(d, story, 1, 10, 11)
+    restored = expect(d, story, 1, 9, 10, 1)
     finish_speech()
     require(frame() == saved and restored['narrator'] == reset['narrator'] and
             restored['speechEstimateMicros'] == reset['speechEstimateMicros'], 'Cold boot lost seed or voice')
     tap()
-    expect(d, story, 2, 9, 11)
+    expect(d, story, 2, 8, 10, 1)
     finish_speech()
     require(frame() != saved, 'Cold cache did not advance')
     verify(d)

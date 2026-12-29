@@ -16,6 +16,7 @@ javac -proc:none -d "$work" -cp "$classpath" tooling/story_eval/WriterContract.j
 module=writers
 case "${1:-}" in
     ten) module=ten_pages; shift ;;
+    branch) module=ten_branch; shift ;;
     picnic) module=writer_endurance; shift ;;
     media) module=media_trial; shift ;;
     window) module=writer_window; shift ;;

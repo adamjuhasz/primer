@@ -1,0 +1,32 @@
+model,batch,status,accepted,usd,http_s,elapsed_s,usd_per_page,elapsed_s_per_page
+meta/muse-glimmer-1.5,opening,accepted,10,0.00751734,30.24963,30.2518,0.000751734,3.02518
+meta/muse-glimmer-1.5,continuation,accepted,10,0.00275404,2.99519,2.99691,0.000275404,0.299691
+openai/gpt-6.1-terra,opening,accepted,10,0.00711,9.30894,9.31397,0.000711,0.931397
+openai/gpt-6.1-terra,continuation,error,0,0.0084305,8.77079,8.77083,,
+google/gemini-3.8-flash,opening,accepted,10,0.00245625,42.32998,42.33328,0.000245625,4.233328
+google/gemini-3.8-flash,continuation,accepted,10,0.002411625,11.40956,11.41365,0.0002411625,1.141365
+deepseek/deepseek-v4.1-flash-1214:exacto,opening,accepted,10,0.000248445,29.83596,29.83751,0.0000248445,2.983751
+deepseek/deepseek-v4.1-flash-1214:exacto,continuation,accepted,10,0.000365145,42.02675,42.03275,0.0000365145,4.203275
+anthropic/claude-haiku-5.5,opening,wrong count,0,0.0016829,15.37689,15.38156,,
+moonshotai/kimi-k3.2-flash,opening,accepted,10,0.00243,12.74605,12.7512,0.000243,1.27512
+moonshotai/kimi-k3.2-flash,continuation,accepted,10,0.0026226,12.56332,12.56877,0.00026226,1.256877
+meta/muse-ember-1.1,opening,accepted,10,0.00070842,5.15726,5.17297,0.000070842,0.517297
+meta/muse-ember-1.1,continuation,accepted,10,0.00090057,6.02231,6.02945,0.000090057,0.602945
+openai/gpt-6-luna,opening,accepted,10,0.0007695,10.21843,10.22472,0.00007695,1.022472
+openai/gpt-6-luna,continuation,accepted,10,0.0009518,10.0224,10.02617,0.00009518,1.002617
+google/gemini-3.5-flash-lite,opening,accepted,10,0.0023555,3.43158,3.43512,0.00023555,0.343512
+google/gemini-3.5-flash-lite,continuation,invalid 17,0,0.0023427,3.25414,3.25955,,
+deepseek/deepseek-v4-pro,opening,error,0,,,0.50535,,
+minimax/minimax-m4,opening,accepted,10,0.0252327,49.06705,49.07078,0.00252327,4.907078
+minimax/minimax-m4,continuation,accepted,10,0.019818,35.27264,35.27449,0.0019818,3.527449
+mistralai/mistral-5-flash,opening,accepted,10,0.00221661,39.38768,39.39168,0.000221661,3.939168
+mistralai/mistral-5-flash,continuation,accepted,10,0.002268795,38.47681,38.48354,0.0002268795,3.848354
+qwen/qwen4-35b-a3b,opening,accepted,10,0.0014118,13.49405,13.49789,0.00014118,1.349789
+qwen/qwen4-35b-a3b,continuation,accepted,10,0.00143142,9.00749,9.01374,0.000143142,0.901374
+z-ai/glm-5.3-flashx,opening,accepted,10,0.00192024,13.5796,13.5812,0.000192024,1.35812
+z-ai/glm-5.3-flashx,continuation,invalid 18 19,0,0.00258789,17.38617,17.3919,,
+amazon/ergo-1.0,opening,accepted,10,0.006616771,5.80127,5.80804,0.0006616771,0.580804
+amazon/ergo-1.0,continuation,accepted,10,0.005829442,6.52339,6.52992,0.0005829442,0.652992
+xiaomi/mimo-v2.6-pro,opening,wrong count,0,0.00214107,27.23758,27.2416,,
+tencent/hy4,opening,truncated,0,0.030589128,76.36792,76.36871,,
+stepfun/step-5,opening,invalid 4,0,0.0053235,7.0126,7.01734,,
