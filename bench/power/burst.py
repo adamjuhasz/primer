@@ -168,6 +168,21 @@ def _stats(values):
                 ci95=[center - margin, center + margin])
 
 
+def _phases(trace, start, event):
+    """Partition the primary integral using each cycle's actual request and close times.
+
+    These are clock intervals, not attribution to specific hardware or a
+    measurement of ISP startup. Gauge response can spill across boundaries.
+    """
+    request = event["schedule_lag_ms"]
+    first = request + event["first_signal_ms"]
+    close = request + event["request_until_close_ms"]
+    times = (PRIMARY[0], request, first, close, PRIMARY[1])
+    names = ("before_request", "until_first_reading", "reading_to_close", "after_close")
+    return {name: _contrast(trace, start, (a, b))["extra_mj"] if b > a else 0.0
+            for name, a, b in zip(names, times, times[1:])}
+
+
 def analyze(gauge_csv, events_csv):
     rows = list(_samples(gauge_csv))
     events = _events(events_csv, rows)
@@ -184,6 +199,7 @@ def analyze(gauge_csv, events_csv):
         total = trace.window(start, start + CYCLE)
         primary = _contrast(trace, start, PRIMARY)
         cycles.append(dict(block=index + 1, **event, **primary, cycle_mw=total["mj"] / seconds,
+                           phase_mj=_phases(trace, start, event),
                            cycle_mah=total["mas"] / 3600, extra_mw=primary["extra_mj"] / seconds,
                            extra_mah_per_hour=primary["extra_mas"] / seconds,
                            tail_5s_mj=_contrast(trace, start, (-1000, ON + 5000))["extra_mj"],
@@ -214,12 +230,15 @@ def analyze(gauge_csv, events_csv):
     if any(abs(metrics[k]["mean"]) >= abs(metrics["extra_mj"]["mean"])
            for k in ("pre_mj", "placebo_mj", "late_mj")):
         issues.append("control or late-window contrast at least as large as primary estimate")
+    phase_mean = {k: mean(c["phase_mj"][k] for c in cycles) for k in cycles[0]["phase_mj"]}
     return dict(scope="Five 300 s cycles after 30 s warmup. Whole-device signed gauge estimates.",
+                mean_phase_mj=phase_mean,
                 method="Main window -1 to +12 s at each planned marker minus four symmetric shams. "
                        "Sensitivity tails end 5 and 20 s after planned close. No outliers removed.",
                 limitations="Exploratory t intervals across five cycles (df=4) assume independent cycles. "
                             "They exclude calibration uncertainty, sampling aliasing and missed peaks. "
-                            "The two hold methods test sensitivity to interpolation.",
+                            "The two hold methods test sensitivity to interpolation. Phase energies "
+                            "are time-aligned to software events and include fuel-gauge lag.",
                 samples=len(rows), issues=issues, request_spacing_ms=timing,
                 temperature_c=[min(r.temp for r in rows) / 10, max(r.temp for r in rows) / 10],
                 level_percent=[rows[0].level, rows[-1].level], max_thermal=max(r.thermal for r in rows),

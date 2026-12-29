@@ -74,6 +74,10 @@ class BurstTests(unittest.TestCase):
             for key in ("pre_mj", "late_mj", "placebo_mj"):
                 self.assertAlmostEqual(cycle[key], 0)
         self.assertAlmostEqual(r["metrics"]["extra_mj"]["mean"], 1080)
+        self.assertAlmostEqual(sum(r["mean_phase_mj"].values()), 1080)
+        self.assertAlmostEqual(r["mean_phase_mj"]["after_close"], 200)
+        for cycle in r["cycles"]:
+            self.assertAlmostEqual(sum(cycle["phase_mj"].values()), cycle["extra_mj"])
         self.assertAlmostEqual(r["measured_mean_mw"], 4 * (150 + 7.8) + 3.6)
         self.assertAlmostEqual(r["measured_mwh"], r["measured_mean_mw"] * 1500 / 3600)
 

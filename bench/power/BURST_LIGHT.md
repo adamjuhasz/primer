@@ -1,5 +1,7 @@
 # Two-second meter bursts on the R1
 
+**Not run on hardware.** The owner chose full brightness on startup during the diagnostic update. No physical burst trial was started. The earlier [continuous measurements](COVERED_LIGHT.md) remain the available R1 data.
+
 This experiment asks how much energy it costs to start the parked camera, read a relative light value and shut down once every five minutes. The [continuous trial](COVERED_LIGHT.md) left the stream open for 60 seconds at a time. Its steady power cannot measure a cold start or a shutdown tail.
 
 ## Protocol fixed before the trial
