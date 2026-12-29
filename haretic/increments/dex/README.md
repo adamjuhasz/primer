@@ -129,3 +129,5 @@ PhoneWindowManager and its nested classes, missing relay or shutdown replacement
 changes to the existing focus or sleep hooks, and JAR or framework resource
 drift. A missing or incomplete report is a failed comparison. Neither outcome
 certifies safety on hardware.
+
+The first stage 5 comparison reported a changed focus hook. R8 moved its callback from `ExternalSyntheticLambda13` to `ExternalSyntheticLambda14`. The comparison now disassembles that one hook and both complete generated classes, including their call target. It requires byte-for-byte equality of the disassembly after substituting the generated class name. The original record hashes remain in `changes`, and `focus_rename` lists the two names. Inspect the implementation the callback invokes as part of the review. A different instruction, missing callback or changed sleep hook still blocks the comparison.

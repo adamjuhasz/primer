@@ -1,6 +1,7 @@
 """Offline HOST comparison of stage 5 against the pinned stage 4 voice services."""
 import argparse
 import json
+import re
 from pathlib import Path
 
 if __package__:
@@ -19,12 +20,43 @@ NEW = (PRESS, voice.PWM + ";->interceptPrimerSide(Landroid/view/KeyEvent;ZZ)Z",
 HOOKS = tuple(voice.PWM + ";->" + method for method in voice.HOOKS)
 
 
-def audit(before, after, resources, framework):
+def focus_sources(path, dex):
+    """Read only the focus hook and the generated class it instantiates."""
+    def inspect(name):
+        return "\n".join(compare.run(
+            "java", "-Xmx768m", "-Dinspect=" + name, "-cp",
+            compare.SDK / "cmdline-tools/latest/lib/apkanalyzer-classpath.jar",
+            Path(__file__).with_name("Inventory.java"), path, *sorted(dex)))
+
+    text = inspect(voice.PWM + ";")
+    method = re.findall(r"^\.method [^\n]* " + re.escape(voice.HOOKS[1]) +
+                        r"\n.*?^\.end method$", text, re.M | re.S)
+    compare.require(len(method) == 1, "expected one focus hook")
+    targets = re.findall(re.escape(voice.PWM) + r"\$\$ExternalSyntheticLambda[0-9]+;", method[0])
+    compare.require(len(targets) == 2 and targets[0] == targets[1], "unexpected focus targets")
+    return method[0], targets[0], inspect(targets[0])
+
+
+def focus_rename(old, new):
+    """Compare the entire hook and generated class, including its invocation target."""
+    hook, name, body = old
+    other_hook, other_name, other_body = new
+    if (name != other_name and body and name in body and name in hook
+            and hook.replace(name, other_name) == other_hook
+            and body.replace(name, other_name) == other_body):
+        return [name, other_name]
+    return None
+
+
+def audit(before, after, resources, framework, focus=None):
     delta = compare.changes(before, after)
     outside, missing = compare.scope("button", delta)
     missing.extend("remove " + key for key in OLD if key not in before or key in after)
     missing.extend("add " + key for key in NEW if key in before or key not in after)
+    renamed = focus_rename(*focus) if focus else None
     for key in HOOKS:
+        if key == HOOKS[1] and renamed and key in before and key in after:
+            continue
         if key not in before or key not in after or (key == HOOKS[0]) != (key in delta):
             missing.append(("change " if key == HOOKS[0] else "preserve ") + key)
     blocked = []
@@ -36,7 +68,7 @@ def audit(before, after, resources, framework):
         blocked.append("framework resource IDs, names or visibility changed")
     return {"kind": "HOST_INCREMENT_ONLY", "status": "BLOCKED" if blocked else "REVIEW",
             "blocked": blocked, "outside": outside, "missing": missing, "changes": delta,
-            "resources": resources, "framework_changes": framework}
+            "resources": resources, "framework_changes": framework, "focus_rename": renamed}
 
 
 def main():
@@ -52,9 +84,13 @@ def main():
     compare.require(hashes["stock"] == compare.STOCK_FRAMEWORK, "wrong archived framework")
     old, old_resources = compare.entries(args.voice)
     new, new_resources = compare.entries(args.raw)
-    report = audit(compare.inventory(args.voice, old), compare.inventory(args.raw, new),
+    before, after = compare.inventory(args.voice, old), compare.inventory(args.raw, new)
+    focus = None
+    if before.get(HOOKS[1]) != after.get(HOOKS[1]):
+        focus = focus_sources(args.voice, old), focus_sources(args.raw, new)
+    report = audit(before, after,
                    compare.changes(old_resources, new_resources),
-                   compare.changes(compare.framework(args.stock), compare.framework(args.framework)))
+                   compare.changes(compare.framework(args.stock), compare.framework(args.framework)), focus)
     compare.require(hashes == {k: compare.digest(p) for k, p in paths.items()}, "input changed during analysis")
     report.update(sha256=hashes, dex={"voice": old, "raw": new})
     print(json.dumps(report, indent=2))

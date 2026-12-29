@@ -37,3 +37,19 @@ class RawTest(unittest.TestCase):
             self.new[key] = "old" if key == raw.HOOKS[0] else "changed"
             self.assertEqual(self.audit()["status"], "BLOCKED")
             self.new[key] = value
+
+    def test_renumbered_focus_callback_requires_exact_body_and_caller(self):
+        self.new[raw.HOOKS[1]] = "changed"
+        a = raw.voice.PWM + "$$ExternalSyntheticLambda13;"
+        b = raw.voice.PWM + "$$ExternalSyntheticLambda14;"
+        old = ("new-instance v1, " + a, a, ".class " + a + "\ncall original")
+        new = ("new-instance v1, " + b, b, ".class " + b + "\ncall original")
+        def check(other):
+            return raw.audit(self.old, self.new, {}, {}, (old, other))["status"]
+        self.assertEqual(check(new), "REVIEW")
+        self.assertEqual(check((new[0].replace("v1", "v2"), b, new[2])), "BLOCKED")
+        self.assertEqual(check((new[0], b, new[2].replace("original", "other"))), "BLOCKED")
+        self.assertEqual(check((new[0], b, "")), "BLOCKED")
+        self.assertEqual(check(old), "BLOCKED")
+        self.new[raw.HOOKS[2]] = "changed"
+        self.assertEqual(check(new), "BLOCKED")

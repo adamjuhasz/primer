@@ -49,6 +49,25 @@ class RawButtonTest(unittest.TestCase):
     def test_key_routing(self):
         self.run_policy()
 
+    def test_shutdown_exemption_matches_reader_click_and_gap_boundaries(self):
+        # Companion to the Kotlin tap-duration and inter-tap boundary tests.
+        # Android must decide independently even if the reader cannot answer.
+        self.run_policy("""
+            for (long duration : new long[]{349, 350, 351}) {
+                for (long gap : new long[]{1, 349, 350, 351}) {
+                    RawTest t = new RawTest();
+                    t.press(100);
+                    t.up(100 + duration);
+                    long second = 100 + duration + gap;
+                    t.press(second);
+                    t.mHandler.advance(second + 9999);
+                    check(t.shutdowns == 0);
+                    t.mHandler.advance(second + 10000);
+                    check(t.shutdowns == (duration <= 350 && gap <= 350 ? 0 : 1));
+                }
+            }
+        """)
+
     def test_long_speech_then_click_matches_android_reader_fixture(self):
         trace = Path(__file__).resolve().parents[2] / "android/app/src/testConnectedLab/resources/side-button.events"
         events = self.run_policy("""

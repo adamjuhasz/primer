@@ -17,6 +17,12 @@ For example, on stage 5 a first press wakes a sleeping R1 and produces no app ev
 
 Ordinary reader bindings can change with an APK update. Changes to wake, shutdown, input routing or the physical sample schedule require a firmware update.
 
+## Device-wide coordination
+
+Keep one routing decision per physical press. Android's [input pipeline](https://source.android.com/docs/core/interaction/input) already routes ordinary input to the appropriate window. Keep touch and wheel handling there. Inside Primer, the exit slider has priority over the story, followed by the speech and narration gates. An interrupted sequence ends in cancellation. Never deliver the remaining release to a new screen or replay a rejected press as an Android shortcut.
+
+Stage 5 makes a small timing check in both processes. The OS must decide immediately whether shutdown is armed even when the app is unresponsive. The reader needs a consistent interval to group clicks. Host tests cover both sides of 350 ms. If the protocol needs to evolve, have Android attach the preceding qualifying press's down time to a continuation and require a local match before starting speech. That would let the OS be the sole authority on the shutdown exemption. This extra field is a design option for later firmware and is absent from the 1700 package.
+
 ## Adding a gesture
 
 [ButtonGestureDetector](../android/core/src/main/kotlin/primer/ButtonGestureDetector.kt) follows Android's [GestureDetector listener pattern](https://developer.android.com/develop/ui/views/touch-and-input/gestures/detector). One detector owns a sequence. Its listener can override only the callbacks it uses. Return true from `onDown` to track the press. Pass each authenticated event to `onButtonEvent` on the main thread. Its Boolean result tells the caller whether the detector accepted the event. It has no effect on system power handling.

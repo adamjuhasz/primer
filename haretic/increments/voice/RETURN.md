@@ -15,7 +15,7 @@ The builder verifies stage 4 AVB, regenerates the signed metadata with the new v
 
 ## Limits
 
-The simulator supplies the stage 5 version and uses synthetic storage with readback. A separate file-backed rehearsal with both actual packages is required before installation. The update simulation skips userdata, metadata and md_udc. The normal installer rewrites both LK copies with their existing payload. Physical boot, data retention, device identity and recovery still require separate checks. This procedure never connects to a device.
+The simulator supplies the stage 5 version and uses synthetic storage with readback. The file-backed rehearsal below also tests both actual packages in order. The update simulation skips userdata, metadata and md_udc. The normal installer rewrites both LK copies with their existing payload. Physical boot, data retention, device identity and recovery still require separate checks. This procedure never connects to a device.
 
 A firmware return leaves the reader APK in place. Pair it with a stage 4 compatible reader and recheck the voice controls. **Release the second press before eight seconds** on stage 4. A ten-second hold can request shutdown. Keep a compatible reader backup and separate hardware recovery evidence.
 
@@ -57,3 +57,5 @@ python3 -IBu tooling/device/rehearse_key.py --return-only \
 ```
 
 HOST passed the four targeted tests and the return-only check. The installer detected 1000 and 1800 from storage. All 16 operations completed and 2,239,066,112 super bytes matched. The first Mac attempt encountered the system’s `/var` alias. Resolving the private scratch root before extraction kept the checks against linked images intact.
+
+**HOST PASS · December 29** · The full run used stage 5 SHA-256 `fcf794205053dfc3a69635f921236983df87f6a719f700912b96d44b1e61e6f0` and the return SHA-256 above. On the same temporary disk the stock installer detected 1000, applied 1700, detected 1700, applied 1800 and detected 1800. Each leg completed 16 operations and matched 2,239,066,112 bytes of populated super extents. The fixed partition checks and synthetic protected markers passed both times. The last readback matches stage 4 services with the forward 1800 version stamp. No physical boot or rollback was tested.
