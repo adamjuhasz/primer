@@ -16,4 +16,4 @@ If you see **Paused** or something feels scary, stop and show your grown-up.
 
 All done? Put the book down. It’ll go to sleep.
 
-[Help for grown-ups](PARENTS.md)
+[Help for grown-ups](PARENTS.md) · [Print the picture guide](../output/pdf/primer-family-guide.pdf)

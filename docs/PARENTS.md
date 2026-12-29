@@ -1,5 +1,7 @@
 # Reading Primer together
 
+[Print the two-sided guide](../output/pdf/primer-family-guide.pdf) on letter paper, flipping on the long edge. The first side labels the controls for children. The back is for grown-ups.
+
 **An adult should operate this test R1.** New pictures and narration can appear without review. Anyone who knows the exit gesture can reach Android without a PIN.
 
 Primer opens when the R1 starts. If the screen is asleep, press the side button once to wake it. Preview saved pages and narration yourself, then read the [children’s guide](KIDS.md) together.

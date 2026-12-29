@@ -1,3 +1,6 @@
 # Unified diffs encode unchanged blank lines as a single space.
 haretic/*.patch whitespace=-blank-at-eol
 haretic/**/*.patch whitespace=-blank-at-eol
+
+# Preserve PDF stream bytes and cross-reference offsets.
+output/pdf/*.pdf binary
