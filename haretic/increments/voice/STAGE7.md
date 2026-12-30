@@ -54,6 +54,7 @@ The 0410 package uses the name `primergesture` to fit the existing version descr
 | System EROFS before AVB | `b4df124c6545445db50fb664ad652a86436db2a43d9ed7c670b0bdfeeda90418` |
 | 0410 super.img | `0085be6cb82f66ee2675bcee7c47d3bee0492b75c3079bfb72973dd0c6dcb820` |
 | 0410 vbmeta.img | `4fc966494fd8ea2c4da78f23b13512a81f1e1659e0666f710c90b52389d74ac5` |
+| 0410 update archive | `b8d3f9663f992b8f3295c7901cfdbecccbdce69353649aa660026bcd6281c782` |
 | 0410 boot metadata digest | `1bba8f8a9cb44a05edfa7e0b5865fbd6d61843af2c851c9ad113dfaf380cb218` |
 | 0420 forward return | `9f99993ec20a136cb5a7084e5f6bf8073754d2df61be00201a382f7435d18231` |
 | 0420 boot metadata digest | `83ede3fb1768e316b7ce6df27b9df3f60942e00871adfd8b7b45de85094df484` |

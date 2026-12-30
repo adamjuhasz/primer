@@ -1,6 +1,6 @@
 # R1 installation checks
 
-Check the [hardware record](HARDWARE_SESSION.md) for the running pair. For 0200 use the [stage 6 package and recovery pins](../haretic/increments/voice/STAGE6.md#0200-build--2026-12-30-utc) and verify the 0210 return. The [1750 session](HARDWARE_SESSION.md#stage-5-linked-side-button-update) and [1800 return](../haretic/increments/voice/RETURN.md) describe the previous update. The running Android version property still names the nightly. Verify the boot metadata and all four active roots.
+Check the [hardware record](HARDWARE_SESSION.md) for the running pair. For 0410 use the [stage 7 package and recovery pins](../haretic/increments/voice/STAGE7.md#build-record) and verify the 0420 return. The [0200 session](HARDWARE_SESSION.md#stage-6-configurable-side-button-update) and [0210 return](../haretic/increments/voice/STAGE6.md#0200-build--2026-12-30-utc) describe the previous update. The running Android version property still names the nightly. Verify the boot metadata and all four active roots.
 
 Before any write, verify the exact unit and storage identity, active slot A, unlocked state, both loaders, current metadata and partition roots, retained data, battery, stable power, pinned installer and both archives. Check the receipt ledger and recovery path. Stop on ambiguity, a mismatch, a failed read or uncertain write. Never reuse an apply marker or assume a second bootable slot. The update preserves userdata, metadata and md_udc but rewrites both LK copies. Do not disconnect during writes.
 
