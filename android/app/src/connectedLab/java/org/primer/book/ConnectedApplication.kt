@@ -243,6 +243,7 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
             override fun createNarration() = StoryNarrator(archive::narration)
             override fun hasIllustration(page: Int) = archive.isVisible(page)
             override fun hasPreview(page: Int) = archive.hasPreview(page)
+            override fun isSetEnd(page: Int) = archive.isSetEnd(page)
             override val packId = archive.folder
             override val revision = 1
             override val pageCount get() = maxOf(1, archive.visibleLimit)

@@ -47,6 +47,36 @@ def expect(d, story, visible, buffered, sheets, batches, last=None):
     raise RuntimeError(f'Expected {expected}, saw {actual}')
 
 
+def wait_for_keep_going(d, eighth):
+    """Wait for the prompt, then leave it untouched through another full turn."""
+    def check_stationary():
+        actual = state(d)
+        fields = ('story', 'pages', 'readyFrom', 'buffered', 'pending', 'spendMicros',
+                  'unknownPrices', 'speechEstimateMicros', 'speechUnresolved', 'speechSkipped')
+        require(all(actual.get(name) == eighth[name] for name in fields),
+                'Page 8 changed before Keep going was tapped: ' + str(actual))
+
+    def frame():
+        return d.run('exec-out', 'screencap', '-p')
+
+    picture = frame()
+    deadline = time.monotonic() + 12
+    while time.monotonic() < deadline:
+        check_stationary()
+        prompt = frame()
+        if prompt != picture:
+            break
+        time.sleep(.25)
+    else:
+        raise RuntimeError('No Keep going prompt after page 8')
+
+    # The silent clip lasts 3.2 s and the paper turn takes 980 ms.
+    time.sleep(5)
+    check_stationary()
+    require(frame() == prompt, 'Keep going did not remain on screen')
+    print('PASS_EMULATOR page 8 waits for an explicit tap without buying the third set', flush=True)
+
+
 def test(d):
     require(d.serial in CONNECTED_FIXTURES and lab_owner(d), 'Use the isolated fixture AVD')
     check_apk(d)
@@ -167,15 +197,18 @@ def test(d):
     finish_speech()
     require(frame() == second, 'Wheel did not return to the published page')
     press(d, 1)
-    for visible in range(3, 9):
+    for visible in range(3, 8):
         expect(d, story, visible, 16 - visible, 4, 2)
+    eighth = expect(d, story, 8, 8, 4, 2)
+    wait_for_keep_going(d, eighth)
+    tap()
     expect(d, story, 9, 15, 6, 3)
     expect(d, story, 10, 14, 6, 3)
     pause_after_page()
     verify_flip()
     expect(d, story, 10, 14, 6, 3)
     require(frame() != second, 'Single click did not start autoplay')
-    print('PASS_EMULATOR autoplay reaches page 10, buying the third set only at page 9', flush=True)
+    print('PASS_EMULATOR Keep going resumes autoplay and buys the third set at page 9', flush=True)
     for _ in range(2):
         wheel('UP')
         finish_speech()

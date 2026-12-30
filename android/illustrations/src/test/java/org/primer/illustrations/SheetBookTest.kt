@@ -121,6 +121,46 @@ class SheetBookTest {
     private fun MapleBook.fill(from: Int) = prepareWindow(from, key, { true }, {})
     private fun MapleBook.tap(from: Int) = turnFrom(from, key, { true }, {})
 
+    @Test fun setBoundarySurvivesRestartAndDoesNotBuyOrRevealTheNextSet() {
+        val fixture = Fixture()
+        val book = fixture.open()
+        book.advance(0, key, { true }, {})
+        assertFalse(book.isSetEnd(3)) // The first sheet is not the whole plan.
+        book.fill(0)
+        for (archive in listOf(book, fixture.open())) {
+            for (slot in 0..15) assertEquals(slot == 7 || slot == 15, archive.isSetEnd(slot))
+            assertTrue(archive.isSetEnd(-1))
+            assertTrue(archive.isSetEnd(16))
+            assertFalse(archive.isVisible(8))
+        }
+        for (parent in 0..6) {
+            val offered = book.tap(parent)
+            assertEquals(offered == 7, book.isSetEnd(offered))
+            book.seen(offered)
+        }
+        book.fill(7)
+        fixture.assertLinearPurchases(2)
+        assertFalse(book.isVisible(8))
+        assertEquals(8, book.tap(7))
+        assertFalse(book.isSetEnd(8))
+    }
+
+    @Test fun branchUsesItsOwnPlanOriginEvenWhenItsSlotsAreNotAligned() {
+        val fixture = Fixture()
+        val book = fixture.open()
+        book.advance(0, key, { true }, {})
+        val branch = book.voiceTurnFrom(0, "more bears", key, { true }, {})
+        assertEquals(4, branch)
+        book.seen(branch)
+        book.fill(branch)
+        for (archive in listOf(book, fixture.open())) {
+            assertFalse(archive.isSetEnd(7))
+            assertTrue(archive.isSetEnd(11))
+            assertFalse(archive.isSetEnd(12))
+            assertTrue(archive.isSetEnd(19))
+        }
+    }
+
     @Test fun queuedClipsSurviveForwardTurnsButNeverFollowAnotherBranchOrSession() {
         for (branch in listOf(false, true)) {
             val fixture = Fixture(SheetLayout(4, 4))
@@ -367,6 +407,10 @@ class SheetBookTest {
             val fixture = Fixture(SheetLayout(columns, 4))
             val book = fixture.open()
             book.advance(0, key, { true }, {})
+            val last = columns * 4 - 1
+            assertFalse(book.isSetEnd(last - 1))
+            assertTrue(book.isSetEnd(last))
+            assertTrue(fixture.open().isSetEnd(last))
             fixture.assertLinearPurchases(1)
             fixture.open().fill(0)
             fixture.assertLinearPurchases(2)

@@ -92,7 +92,7 @@ class MapleBook @JvmOverloads internal constructor(parent: File, private val con
     private val dir = File(parent, folder).apply { check(isDirectory || mkdir()) }
     private val storage = Book(dir)
     private data class Page(val scene: String, val proof: String, val tag: String, val parent: Int,
-                            val draft: Boolean = false)
+                            val draft: Boolean = false, val setEnd: Boolean = true)
     private fun file(n: Int, part: String) = File(dir, "$n-$part")
     private fun digest(tag: String, bytes: ByteArray): String {
         val hash = MessageDigest.getInstance("SHA-256")
@@ -131,6 +131,7 @@ class MapleBook @JvmOverloads internal constructor(parent: File, private val con
         }
     }
     @Volatile private var index = Index(buildList<Page?> {
+        var plan: Script? = null
         while (true) {
             val n = size
             if (n > 0 && file(n, "abandoned").isFile) {
@@ -151,7 +152,18 @@ class MapleBook @JvmOverloads internal constructor(parent: File, private val con
                 if (n > 0 && get(page.parent)?.draft != false) {
                     if (!page.draft || get(page.parent) == null || !(batch || sheetMember(n))) break
                 }
-                add(page)
+                // Read each authenticated plan once, while rebuilding the archive.
+                // A missing or damaged journal must not prevent a picture from
+                // opening, but it cannot authorize an automatic continuation.
+                val owner = if (file(n, "bill-plan").isFile) runCatching { planOwner(n) }.getOrNull() else null
+                if (owner == n) {
+                    plan = runCatching { Script(n, loadBatch(n, page.parent), false) }.getOrNull()
+                }
+                plan = plan?.takeIf {
+                    owner == it.first && it.pages.getOrNull(n - it.first)?.scene == page.scene &&
+                        (n == it.first || page.parent == n - 1)
+                }
+                add(page.copy(setEnd = plan?.endsAt(n) ?: true))
             }
         }
     })
@@ -187,6 +199,8 @@ class MapleBook @JvmOverloads internal constructor(parent: File, private val con
     val visibleLimit get() = index.visibleLimit
     fun isOffered(n: Int) = n >= 0 && index.offered == n
     fun isVisible(n: Int) = index.visible(n)
+    /** Unknown slots and individual legacy pages require an explicit next turn. */
+    fun isSetEnd(slot: Int): Boolean = index.pages.getOrNull(slot)?.setEnd != false
     // Snapshot only. The storage lane still verifies the actual page before offering it.
     fun hasPreview(parent: Int): Boolean {
         val path = tail(index)
@@ -569,6 +583,7 @@ class MapleBook @JvmOverloads internal constructor(parent: File, private val con
                     }.also { history.add(it) }
                 }
                 val hideText = script?.privateText == true
+                val setEnd = script?.endsAt(n) ?: true
                 if (!active()) break
                 try {
                     // Failed draws stop the refill, but the already published prefix
@@ -591,7 +606,7 @@ class MapleBook @JvmOverloads internal constructor(parent: File, private val con
                             log.image(receipt.image)
                             receipt.cost?.toBigDecimal()?.toMicros()
                         }
-                        val page = commitPicture(n, from, plan.scene) {}
+                        val page = commitPicture(n, from, plan.scene, setEnd) {}
                         synchronized(this) {
                             completed[n] = page
                             // Ordered publication keeps the first page usable even when the
@@ -675,7 +690,9 @@ class MapleBook @JvmOverloads internal constructor(parent: File, private val con
         }
     }
 
-    private data class Script(val first: Int, val pages: List<StoryPage>, val privateText: Boolean)
+    private data class Script(val first: Int, val pages: List<StoryPage>, val privateText: Boolean) {
+        fun endsAt(slot: Int) = slot - first == pages.lastIndex
+    }
 
     private fun planOwner(n: Int): Int {
         val bill = file(n, "bill-plan").read(64).decodeToString()
@@ -1011,7 +1028,12 @@ class MapleBook @JvmOverloads internal constructor(parent: File, private val con
             }
         }
         check(file(n, "bill-draw").isFile && (n == 0 || file(n, "bill-plan").isFile))
-        val published = pages + commitPicture(n, parent, scene, progress)
+        val setEnd = if (planned && planBill.isFile) {
+            val owner = planOwner(n)
+            val script = loadBatch(owner, if (owner == n) parent else requireNotNull(pages[owner]).parent)
+            n - owner == script.lastIndex
+        } else true
+        val published = pages + commitPicture(n, parent, scene, setEnd, progress)
         index = Index(if (n == 0 && file(1, "batch").isFile) published + listOf(null) else published)
     }
 
@@ -1096,7 +1118,8 @@ class MapleBook @JvmOverloads internal constructor(parent: File, private val con
                 if (bill.exists()) check(bill.read(64).decodeToString() == shared)
                 else bill.writeSafely(shared.toByteArray())
             }
-            publishJpeg(first + i, if (i == 0) parent else first + i - 1, panels[i].scene, cells[i], progress)
+            publishJpeg(first + i, if (i == 0) parent else first + i - 1, panels[i].scene, cells[i],
+                first + i - owner == grid.batchSize - 1, progress)
         }.asReversed()
         synchronized(this) {
             check(count == first)
@@ -1105,16 +1128,16 @@ class MapleBook @JvmOverloads internal constructor(parent: File, private val con
         }
     }
 
-    private fun commitPicture(n: Int, parent: Int, scene: String, progress: (String) -> Unit): Page {
+    private fun commitPicture(n: Int, parent: Int, scene: String, setEnd: Boolean, progress: (String) -> Unit): Page {
         val raw = file(n, "raw")
         progress("normalize")
         // Only reuse raw bytes with a settled receipt. An uncommitted JPEG can be incomplete.
         val jpeg = convert(raw.read(8 * 1024 * 1024))
-        return publishJpeg(n, parent, scene, jpeg, progress)
+        return publishJpeg(n, parent, scene, jpeg, setEnd, progress)
     }
 
     private fun publishJpeg(n: Int, parent: Int, scene: String, jpeg: ByteArray,
-                            progress: (String) -> Unit): Page {
+                            setEnd: Boolean, progress: (String) -> Unit): Page {
         validate(jpeg)
         file(n, "page").writeSafely(jpeg)
         progress("publish")
@@ -1123,6 +1146,6 @@ class MapleBook @JvmOverloads internal constructor(parent: File, private val con
         storage.syncDirectory()
         file(n, "commit").writeSafely(proof.toByteArray())
         storage.syncDirectory()
-        return Page(scene, proof, tag, parent, file(n, "ahead").isFile)
+        return Page(scene, proof, tag, parent, file(n, "ahead").isFile, setEnd)
     }
 }

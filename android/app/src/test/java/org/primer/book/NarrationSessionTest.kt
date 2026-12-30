@@ -42,6 +42,61 @@ class NarrationSessionTest {
         assertEquals((0 until 32).toList(), pages)
     }
 
+    @Test fun aPreparedSecondSetDoesNotPlayUntilAnExplicitNewVisit() {
+        val automatic = mutableListOf<Int>()
+        val prompts = mutableListOf<Int>()
+        val session = NarrationSession({ prompts += it }, { automatic += it })
+        val player = Fake()
+        session.bind(player)
+        // Archive slots after a branch need not start at a multiple of eight.
+        for (first in listOf(25, 33)) {
+            for (slot in first..first + 7) {
+                session.visit(autoplay = true)
+                session.present(slot, lastInSet = slot == first + 7)
+                session.drawn(slot)
+                assertEquals(false, slot in prompts)
+                player.finish()
+                player.finish()
+                session.drawn(slot)
+                assertEquals(slot != first + 7, slot in automatic)
+            }
+            val played = player.played.toList()
+            repeat(20) {
+                session.present(first + 7, lastInSet = true)
+                session.drawn(first + 7)
+            }
+            assertEquals(played, player.played)
+            assertEquals(false, session.busy)
+            assertEquals(first + 7, prompts.last())
+        }
+        assertEquals(listOf(32, 40), prompts)
+        assertEquals(14, automatic.size)
+    }
+
+    @Test fun lastPageInHistoryOrInterruptedPlaybackNeverOpensAPrompt() {
+        val player = Fake()
+        val session = NarrationSession({ error("unexpected prompt") }, { error("unexpected advance") })
+        session.bind(player)
+        fun visit(auto: Boolean) {
+            session.visit(auto)
+            session.present(7, lastInSet = true)
+            session.drawn(7)
+        }
+        visit(false)
+        player.finish()
+        visit(true)
+        session.pauseAfterPage()
+        player.finish()
+        visit(true)
+        val stale = player.finish
+        session.stop()
+        stale()
+        visit(true)
+        stale()
+        session.bind(null)
+        player.finish()
+    }
+
     @Test fun staleCompletionFocusLossWheelPauseAndUnarmedVisitsStayOnPage() {
         val player = Fake()
         val session = NarrationSession { error("interrupted visit advanced") }

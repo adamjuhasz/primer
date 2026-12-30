@@ -108,6 +108,7 @@ internal interface GrowingStory : PageSource {
     fun createNarration(): PageNarration? = null
     fun hasIllustration(page: Int): Boolean = false
     fun hasPreview(page: Int): Boolean = false
+    fun isSetEnd(page: Int): Boolean
     fun markFrame(page: Int, stage: String): Boolean
     fun neighbor(page: Int, forward: Boolean): Int?
     fun turnTarget(page: Int): Int? = neighbor(page, true)
@@ -117,8 +118,17 @@ internal interface GrowingStory : PageSource {
 
 class BookActivity : Activity() {
     private var exiting = false
-    private val narration = NarrationSession { page ->
+    private val narration = NarrationSession(setFinished = ::finishSet) { page ->
         if (page == visiblePage && page == reader.index && activeReader()) advance(null, automatic = true)
+    }
+
+    private fun finishSet(page: Int) {
+        if (page != visiblePage || page != reader.index || !acceptsSideButton() || waiting || surface.revealing) return
+        // Stay on the final published picture. Showing the button must not
+        // visit a draft, change the bookmark or authorize another refill.
+        (application as? ReaderLibrary)?.cancelButtonGestures()
+        turn++
+        surface.showKeepGoing()
     }
     private var flipForward: Boolean? = null
     private var resetSession = -1L
@@ -179,6 +189,7 @@ class BookActivity : Activity() {
     internal fun acceptsSideButton() = activeReader() && !surface.sliderVisible
 
     internal fun beginStoryReset() {
+        surface.hideKeepGoing()
         flipForward = null
         (application as? ReaderLibrary)?.cancelButtonGestures()
         cancelTurn()
@@ -200,6 +211,7 @@ class BookActivity : Activity() {
 
     internal fun storyChanged() {
         if (isDestroyed || isFinishing) return
+        surface.hideKeepGoing()
         (application as? ReaderLibrary)?.cancelButtonGestures()
         cancelTurn()
         turn++
@@ -229,6 +241,7 @@ class BookActivity : Activity() {
 
     internal fun voiceCue(text: String?) {
         if (text != null) {
+            surface.hideKeepGoing()
             narration.stop()
             surface.sound?.stop()
         }
@@ -284,6 +297,7 @@ class BookActivity : Activity() {
             if (active && !success) surface.showPaused()
         }
         if (source.requestNext(page, idea, automatic, pending.cancelled, { token == turn }) { success -> main.post { pending.result(success) } }) {
+            surface.hideKeepGoing()
             if (!automatic) nextTapAt = now + 2000L
             pendingTurn = pending
             waiting = true
@@ -521,6 +535,7 @@ class BookActivity : Activity() {
         reader = reader.reduce(Event.ClockAdvance(now - lastClock)).reduce(navigation)
         lastClock = now
         if (reader.index != before) {
+            surface.hideKeepGoing()
             (application as? ReaderLibrary)?.cancelButtonGestures()
             cancelTurn()
             if (event == Event.WheelNext || event == Event.WheelPrevious) surface.setWaiting(false)
@@ -607,7 +622,7 @@ class BookActivity : Activity() {
                 if (generation == ticket && reader.index == index) source.markFrame(index, "commit")
             }
         }
-        if (source != null) narration.present(index)
+        if (source != null) narration.present(index, source.isSetEnd(index))
     }
 
     internal fun drawn() {

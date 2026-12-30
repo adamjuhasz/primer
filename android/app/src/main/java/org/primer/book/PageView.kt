@@ -34,6 +34,37 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
 
     var sound: GenerationSound? = null
     private val pointer = Pointer()
+    private val keepGoing by lazy { KeepGoingView(resources) }
+    private var promptSince = -1L
+    internal val awaitingContinuation get() = promptSince >= 0L
+
+    override fun getAccessibilityClassName(): CharSequence =
+        if (awaitingContinuation) KeepGoingView.ROLE else super.getAccessibilityClassName()
+
+    override fun drawableStateChanged() {
+        super.drawableStateChanged()
+        if (awaitingContinuation) invalidate()
+    }
+
+    fun showKeepGoing() {
+        // A finger already down during narration cannot accept this prompt.
+        pointer.cancel()
+        promptSince = SystemClock.uptimeMillis()
+        isClickable = true
+        contentDescription = KeepGoingView.LABEL
+        invalidate()
+    }
+
+    fun hideKeepGoing() {
+        if (!awaitingContinuation) return
+        pointer.cancel()
+        isPressed = false
+        promptSince = -1L
+        isClickable = false
+        contentDescription = null
+        invalidate()
+    }
+
     private val slider = if (host.application is ReaderLibrary) ExitSlider(this) else null
     fun dismissSlider() = slider?.cancel() == true
     val sliderVisible get() = slider?.visible == true
@@ -257,6 +288,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     fun show(bitmap: Bitmap?, next: Mode, animateArrival: Boolean = false) {
         cancelFlip()
         if (bitmap !== image || next != mode) {
+            hideKeepGoing()
             if (!animateArrival || bitmap == null || next != Mode.PAGE || !returnCloud(bitmap)) clearEffects()
         }
         image = bitmap
@@ -266,6 +298,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
 
     fun cancel() {
         pointer.cancel()
+        isPressed = false
         dismissSlider()
     }
 
@@ -273,6 +306,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
         val obscured = event.flags and (MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0
         if (slider != null && visiblePage()) {
             if (slider.touch(event, obscured, host::exitToLauncher)) {
+                hideKeepGoing()
                 host.interruptReader()
                 pointer.cancel()
                 return true
@@ -284,13 +318,21 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
                 x0 = event.x
                 y0 = event.y
                 pointer.down(event.getPointerId(0))
-                if (obscured || revealing) pointer.reject()
+                if (obscured || revealing || event.downTime < promptSince) pointer.reject()
+                else if (awaitingContinuation) isPressed = true
             }
-            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> pointer.reject()
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
+                isPressed = false
+                pointer.reject()
+            }
             MotionEvent.ACTION_CANCEL -> cancel()
             MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
                 if (event.pointerCount != 1 || hypot(event.x - x0, event.y - y0) > slop || obscured
-                ) pointer.reject()
+                ) {
+                    isPressed = false
+                    pointer.reject()
+                }
+                if (event.actionMasked == MotionEvent.ACTION_UP) isPressed = false
                 if (event.actionMasked == MotionEvent.ACTION_UP && pointer.up(event.getPointerId(0))) {
                     // Binder delivery of the key release and UI processing can arrive
                     // in either order. Use the actual touch time to compare the two.
@@ -311,6 +353,12 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (awaitingContinuation) {
+            // A static button, not a story visit. Do not republish the page,
+            // arm audio or run the lookahead gate on a redraw.
+            keepGoing.draw(canvas, width, height, isPressed)
+            return
+        }
         if (cloudPending) {
             cloudPending = false
             when {

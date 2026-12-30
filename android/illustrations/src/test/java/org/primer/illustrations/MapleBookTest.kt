@@ -85,6 +85,16 @@ class MapleBookTest {
     private fun MapleBook.next(index: Int = count) = advance(index, { "fake" }, { true }, {})
     private fun fails(block: () -> Unit) = assertThrows(Exception::class.java) { block() }
 
+    @Test fun oldSingleImagePagesRequireAnExplicitTurn() {
+        val book = open()
+        book.next()
+        book.next()
+        assertTrue(book.isVisible(0))
+        assertTrue(book.isSetEnd(0))
+        assertTrue(book.isSetEnd(1))
+        assertTrue(open().isSetEnd(1))
+    }
+
     @Test fun tappingEarlierScenesBranchesWithoutReplacingCachedImagesOrReusingTheirFuture() {
         val book = open()
         repeat(5) { book.next() }

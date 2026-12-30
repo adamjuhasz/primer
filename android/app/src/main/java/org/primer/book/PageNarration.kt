@@ -9,10 +9,14 @@ internal interface PageNarration {
 }
 
 /** Main-thread state. Only a new visit can arm speech. Resume and redraw cannot. */
-internal class NarrationSession(private val next: (Int) -> Unit = {}) {
+internal class NarrationSession(
+    private val setFinished: (Int) -> Unit = {},
+    private val next: (Int) -> Unit = {}
+) {
     private var player: PageNarration? = null
     private var pending = false
     private var presented: Int? = null
+    private var lastInSet = false
     private var visitId = 0L
     private var autoplay = false
 
@@ -47,8 +51,10 @@ internal class NarrationSession(private val next: (Int) -> Unit = {}) {
         return true
     }
 
-    fun present(page: Int) {
-        if (pending) presented = page
+    fun present(page: Int, lastInSet: Boolean = false) {
+        if (!pending) return
+        presented = page
+        this.lastInSet = lastInSet
     }
 
     fun drawn(page: Int) {
@@ -56,10 +62,13 @@ internal class NarrationSession(private val next: (Int) -> Unit = {}) {
         pending = false
         presented = null
         val ticket = visitId
+        // Capture the published plan boundary for this visit. A refill can
+        // finish during playback without authorizing another set to play.
+        val finished = if (lastInSet) setFinished else next
         player?.play(page) {
             if (autoplay && visitId == ticket) {
                 autoplay = false
-                next(page)
+                finished(page)
             }
         }
     }

@@ -85,6 +85,21 @@ class BatchRecoveryTest {
         assertFalse(dir.resolve("$slot-bill-speak").exists())
     }
 
+    @Test fun tenPageArchiveUsesItsVerifiedPlanAndStopsOnDamage() {
+        val book = open()
+        book.start()
+        for (parent in 0..8) book.turn(parent)
+        for (archive in listOf(book, open())) {
+            for (slot in 0..9) assertEquals(slot == 9, archive.isSetEnd(slot))
+        }
+        dir.resolve("0-plan-set").appendText("!")
+        val damaged = open()
+        assertTrue(damaged.isVisible(0))
+        assertTrue(damaged.isSetEnd(0))
+        assertTrue(damaged.isSetEnd(1))
+        assertEquals(1, requests.size)
+    }
+
     @Test fun interruptedSharedMemberUsesOwnerWithoutBuyingAnotherPlan() {
         val first = open()
         first.start()
