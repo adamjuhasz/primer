@@ -12,6 +12,10 @@ else:
 
 
 PREDECESSOR = "4b85df911cfb878b5c74ecd0667ab4618628c476b9b8167b987afa5ed39c6158"
+HOLD_JAR = "58074084edbc7e0cd955954fac58c0c1fd28c75e047e7856a207dd90c47f1d5b"
+MIDI = "Lcom/android/server/midi/MidiService$Device;"
+SERVER = "setDeviceServer(Landroid/media/midi/IMidiDeviceServer;)V"
+MIDI_RECORD = MIDI + "->" + SERVER
 PRESS = raw.PRESS
 POLICY = raw.voice.PWM + ";"
 OBSERVER = raw.voice.PWM + "$SettingsObserver;"
@@ -92,9 +96,29 @@ def inspect_class(path, dex, owner):
         Path(__file__).with_name("Inventory.java"), path, *sorted(dex)))
 
 
-def audit(before, after, resources, framework, focus, actions):
+def encoding_only(old, new):
+    # On this pinned pair a single unchanged literal crossed the 16-bit DEX
+    # index boundary. All 18 branch/try labels target code after that string.
+    # Check the exact widening, including every destination and reference.
+    load = '    const-string p1, "mServer already set in setDeviceServer"'
+    if old.splitlines().count(load) != 1:
+        return False
+    widened = old.replace(load, load.replace("const-string ", "const-string/jumbo "))
+    expected, count = re.subn(r"(:[a-z_]+_)([0-9a-f]+)\b",
+                              lambda m: m[1] + format(int(m[2], 16) + 1, "x"), widened)
+    return count == 36 and expected == new
+
+
+def audit(before, after, resources, framework, focus, actions, midi=None):
     delta = compare.changes(before, after)
     outside, missing = compare.scope("button", delta)
+    encoding = []
+    if midi is not None and MIDI in outside:
+        jar, old, new = midi
+        records = [key for key in delta if key.partition("->")[0] == MIDI]
+        if jar == HOLD_JAR and records == [MIDI_RECORD] and encoding_only(old, new):
+            outside.remove(MIDI)
+            encoding.append(MIDI_RECORD)
     # Do not allow other press/observer methods to drift under the broad policy scope.
     for key in delta.keys() - set(OLD + NEW + CHANGED):
         if key.startswith((PRESS + "->", OBSERVER + "->")):
@@ -127,7 +151,7 @@ def audit(before, after, resources, framework, focus, actions):
     return {"kind": "HOST_INCREMENT_ONLY", "status": "BLOCKED" if blocked else "REVIEW",
             "blocked": blocked, "outside": outside, "missing": missing, "changes": delta,
             "resources": resources, "framework_changes": framework, "focus_rename": renamed,
-            "actions": actions}
+            "actions": actions, "encoding_only": encoding}
 
 
 def main():
@@ -147,11 +171,15 @@ def main():
     check_layout(inspect_class(args.hold, new, POLICY), inspect_class(args.hold, new, OBSERVER))
     press = inspect_class(args.hold, new, PRESS)
     check_claim(press)
+    midi = None
+    if hashes["hold"] == HOLD_JAR and before.get(MIDI_RECORD) != after.get(MIDI_RECORD):
+        midi = (hashes["hold"], method(inspect_class(args.raw, old, MIDI), SERVER),
+                method(inspect_class(args.hold, new, MIDI), SERVER))
     report = audit(before, after, compare.changes(old_resources, new_resources),
                    compare.changes(compare.framework(args.stock), compare.framework(args.framework)),
                    (raw.focus_sources(args.raw, old), raw.focus_sources(args.hold, new)),
                    (relay_action(inspect_class(args.raw, old, PRESS)),
-                    relay_action(press)))
+                    relay_action(press)), midi=midi)
     compare.require(hashes == {k: compare.digest(p) for k, p in paths.items()}, "input changed during analysis")
     report.update(sha256=hashes, dex={"raw": old, "hold": new})
     print(json.dumps(report, indent=2))

@@ -37,3 +37,19 @@ python3 -IBu tooling/device/rehearse_key.py --stage 6 --system-sha256 "$SYSTEM_S
 Run `make test-reader build-voice-lab test-host`. The Java policy and Kotlin reader share traces for a 12.1-second direct hold, a claimed double-click suppressing a third tap, a later ordinary triple and a confirmed single. A synthetic claim exercises system priority. It does not install a system double-click shortcut.
 
 See [status](../../../docs/STATUS.md) and the [hardware record](../../../docs/HARDWARE_SESSION.md) for the actual installed version. Host tests cannot prove physical button timing, a hard reset threshold, successful installation or recovery on the device.
+
+## 0200 build · 2026-12-30 UTC
+
+**HOST.** The restored build workspace matched the pinned revision, installed packages, five previous artifact sets, reports and Ninja history. The incremental services compile took 5 minutes 27 seconds. The prior JAR and profile were identical to the installed stage 5 pair. The ART boot classpath checksums matched. The final patch SHA-256 is `1edb06ff2acb592c8d245ce3ba85bd836c8e032965d15e397e20e09ac1102add`.
+
+The first DEX report stopped at a change outside the window policy. Out of 57 changed records, 56 were in PhoneWindowManager or its nested classes. The other was `MidiService$Device.setDeviceServer`. A log literal moved from string index 65528 to 65538. Its instruction widened by one code unit. Independently checked all 36 adjusted label references and declarations, including branch targets and exception regions. After that one substitution and offset adjustment the disassembled methods matched exactly.
+
+The [auditor](../dex/hold.py) only classifies this as encoding-only for the pinned pair, one method and exact transformation. It retains the raw change in the report. Any other change in that class blocks review. Tests also reject differences in registers, labels and strings. No changes to JAR resources or framework resource identifiers were found. Reviewed policy differences covered the settings observer, effective value in the dump, press ownership, timers, cancellation and compiler-generated callbacks. Logs and both reports are private under `.local/hold-build/`.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| services.jar | `58074084edbc7e0cd955954fac58c0c1fd28c75e047e7856a207dd90c47f1d5b` |
+| services.jar.prof | `111c9dd46718001f929bb8d73d209e019e4360e2070bcb02eab6ccd718803ab9` |
+| System EROFS payload | `83a8a59e4a527d38cc0f64b24b34e315037559a432252e8f6103c5f2ea9bb870` |
+| 0210 stage 5 return archive | `98bbe6444f75aac97c1270d3a2ca2eb03d6a57a7601b6631e169f915cf010800` |
+| 0210 boot metadata digest | `a5eb16e47f4c6c44aea1b241b9dbb568cf5dfa35e480e5c99ddf089f5fc94799` |

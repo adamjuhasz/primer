@@ -18,6 +18,22 @@ class HoldTest(unittest.TestCase):
         args.update(extra)
         return hold.audit(self.before, self.after, **args)["status"]
 
+    def test_only_the_pinned_jumbo_encoding_with_all_offsets_can_reach_review(self):
+        load = '    const-string p1, "mServer already set in setDeviceServer"'
+        before = load + "\n" + "    if-eqz p1, :cond_18\n    :cond_18\n" * 18
+        after = before.replace("const-string ", "const-string/jumbo ").replace(":cond_18", ":cond_19")
+        self.before[hold.MIDI_RECORD] = "old"
+        self.after[hold.MIDI_RECORD] = "new"
+        self.assertEqual(self.audit(), "BLOCKED")
+        midi = (hold.HOLD_JAR, before, after)
+        self.assertEqual(self.audit(midi=midi), "REVIEW")
+        self.assertEqual(self.audit(midi=("unverified", before, after)), "BLOCKED")
+        for invalid in (after.replace(":cond_19", ":cond_18", 1), after.replace("p1", "p0", 1),
+                        after.replace("already", "never"), after + "    return-void"):
+            self.assertEqual(self.audit(midi=(hold.HOLD_JAR, before, invalid)), "BLOCKED")
+        self.after[hold.MIDI + "->other()V"] = "new"
+        self.assertEqual(self.audit(midi=midi), "BLOCKED")
+
     def test_scope_and_resources(self):
         self.assertEqual(hold.PREDECESSOR, builder.RAW[0])
         self.assertEqual(self.audit(), "REVIEW")
