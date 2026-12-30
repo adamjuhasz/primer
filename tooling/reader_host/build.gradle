@@ -11,9 +11,10 @@ kotlin {
         '../../android/illustrations/src/main/java',
         '../../android/core/src/main/kotlin',
         '../../android/app/src/main/java',
+        '../../android/app/src/connectedLab/java/org/primer',
         '../../android/content/src/main/kotlin'
     )
-    sourceSets.test.kotlin.include '*.kt', 'org/primer/illustrations/*.kt', 'primer/*.kt', 'primer/content/*.kt', 'org/primer/book/*.kt'
+    sourceSets.test.kotlin.include '*.kt', 'book/GenerationCoordinator.kt', 'book/TurnTiming.kt', 'org/primer/illustrations/*.kt', 'primer/*.kt', 'primer/content/*.kt', 'org/primer/book/*.kt'
 
 }
 configurations {
@@ -55,6 +56,7 @@ tasks.register('bootstrap') {
 }
 test {
     dependsOn bootstrap
+    systemProperty 'reader.book', file('../../fixtures/packs/demo.primer').absolutePath
     systemProperty 'reader.font', file('../../android/app/src/main/res/font/primer_story.ttf').absolutePath
     classpath += fileTree(layout.buildDirectory.dir('aars')) { include '*.jar' }
     systemProperty 'robolectric.offline', 'true'

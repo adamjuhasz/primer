@@ -200,6 +200,58 @@ class SheetBookTest {
         assertArrayEquals(picture(0), fixture.open().page(0))
     }
 
+    @Test fun interruptedOpeningKeepsEveryCellHiddenUntilTheOwnerCommits() {
+        for (stop in 1..SheetLayout.DEFAULT.cells) {
+            val fixture = Fixture()
+            val book = fixture.open()
+            var publishes = 0
+            assertThrows(IllegalStateException::class.java) {
+                book.advance(0, key, { true }) {
+                    if (it == "publish" && ++publishes == stop) error("Interrupted before commit")
+                }
+            }
+            assertEquals(stop, publishes)
+            val resumed = fixture.open()
+            assertEquals(0, resumed.count)
+            assertEquals(0, resumed.visibleLimit)
+            resumed.advance(0, { error("Unexpected purchase") }, { true }, {})
+            val restored = fixture.open()
+            assertEquals(4, restored.count)
+            assertEquals(1, restored.visibleLimit)
+            for (slot in 0..3) {
+                if (slot > 0) {
+                    assertEquals(slot, restored.awaitCached(slot - 1) { true })
+                    restored.seen(slot)
+                }
+                assertArrayEquals(picture(slot), restored.page(slot))
+                assertFalse(restored.isSetEnd(slot))
+            }
+            assertEquals(listOf(1), fixture.starts)
+            assertEquals(1, fixture.panels.size)
+            assertEquals((0..3).map(::words), fixture.spoken)
+            assertTrue(restored.status().contains("pending=false spendMicros=8020 unknownPrices=0"))
+        }
+    }
+
+    @Test fun readingStatusDuringEveryDrawNeverSettlesAPendingSheetOrDoubleCountsSharedCells() {
+        val fixture = Fixture()
+        val book = fixture.open()
+        val expected = listOf(20, 8020, 16040, 24040)
+        fixture.onDraw = {
+            val sheet = fixture.panels.lastIndex
+            assertEquals(sheet * 4, book.count)
+            repeat(2) {
+                val status = book.status()
+                assertTrue(status, status.contains("pending=true spendMicros=${expected[sheet]} unknownPrices=0"))
+            }
+        }
+        book.advance(0, key, { true }, {})
+        book.fill(0)
+        fixture.assertLinearPurchases(2)
+        assertTrue(book.status().contains("pending=false spendMicros=32040 unknownPrices=0"))
+        assertEquals(fixture.open().status(), book.status())
+    }
+
     @Test fun autoplayRecoversAReservedSheetAfterItsSplitWasInterrupted() {
         val fixture = Fixture()
         val book = fixture.open()
