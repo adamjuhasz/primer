@@ -1,0 +1,12 @@
+NotePageBenchmark old pass=1 frames=60 processCpuMs=488 firstEffectUs=63618 mean/p95_us recordThread=898/1350 wallWithReadback=9150/11499 over16.7ms=1 over33.3ms=0
+NotePageBenchmark old pass=2 frames=60 processCpuMs=471 firstEffectUs=63618 mean/p95_us recordThread=741/840 wallWithReadback=8788/11174 over16.7ms=0 over33.3ms=0
+NotePageBenchmark mesh pass=1 frames=60 processCpuMs=546 firstEffectUs=12318 mean/p95_us recordThread=1084/1636 wallWithReadback=10473/13019 over16.7ms=0 over33.3ms=0
+NotePageBenchmark mesh pass=2 frames=60 processCpuMs=514 firstEffectUs=12318 mean/p95_us recordThread=850/999 wallWithReadback=9787/11555 over16.7ms=0 over33.3ms=0
+NotePageBenchmark shader pass=1 frames=60 processCpuMs=195 firstEffectUs=6996 mean/p95_us recordThread=217/272 wallWithReadback=5706/7794 over16.7ms=0 over33.3ms=0
+NotePageBenchmark shader pass=2 frames=60 processCpuMs=208 firstEffectUs=6996 mean/p95_us recordThread=224/262 wallWithReadback=5960/8204 over16.7ms=0 over33.3ms=0
+NotePageBenchmark shader pass=1 frames=60 processCpuMs=201 firstEffectUs=10046 mean/p95_us recordThread=214/259 wallWithReadback=5838/8139 over16.7ms=0 over33.3ms=0
+NotePageBenchmark shader pass=2 frames=60 processCpuMs=208 firstEffectUs=10046 mean/p95_us recordThread=227/257 wallWithReadback=5981/8130 over16.7ms=0 over33.3ms=0
+NotePageBenchmark mesh pass=1 frames=60 processCpuMs=511 firstEffectUs=12852 mean/p95_us recordThread=661/723 wallWithReadback=9572/11778 over16.7ms=0 over33.3ms=0
+NotePageBenchmark mesh pass=2 frames=60 processCpuMs=505 firstEffectUs=12852 mean/p95_us recordThread=659/738 wallWithReadback=9444/11219 over16.7ms=0 over33.3ms=0
+NotePageBenchmark old pass=1 frames=60 processCpuMs=485 firstEffectUs=10089 mean/p95_us recordThread=647/778 wallWithReadback=9273/11862 over16.7ms=0 over33.3ms=0
+NotePageBenchmark old pass=2 frames=60 processCpuMs=465 firstEffectUs=10089 mean/p95_us recordThread=630/731 wallWithReadback=8895/11532 over16.7ms=1 over33.3ms=0

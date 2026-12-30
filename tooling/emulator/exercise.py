@@ -162,6 +162,16 @@ def exercise(d):
     print('Three densities, 20 force-stops, fallback and tamper checks complete')
 
 
+def bench_tear(d):
+    require(d.serial in READER_PROFILES, 'Use a non-kiosk AVD for paper benchmarks')
+    install(d, True)
+    for method, route in [('meshOffscreen', 'mesh'), ('compareOffscreen', 'shader')]:
+        report = instrument(d, 'NotePageBenchmark#' + method)
+        passes = re.findall(r'NotePageBenchmark ' + route + r' pass=(\d+) frames=60 ', report)
+        require(passes == ['1', '2'], 'Incomplete ' + route + ' benchmark')
+        (OUT / f'{d.name}-tear-{route}.txt').write_text(report)
+
+
 def bench(d):
     sys.path.insert(0,str(ROOT))
     from bench.power.traces import percentiles
@@ -348,7 +358,7 @@ if __name__=='__main__':
     target=Device(os.getenv('SERIAL'))
     commands = {
         'demo': demo, 'provision-kiosk': kiosk,
-        'test-emulator': exercise, 'bench-emulator': bench, 'test-kiosk': kiosk,
+        'test-emulator': exercise, 'bench-emulator': bench, 'bench-tear': bench_tear, 'test-kiosk': kiosk,
         'test-boots': cycles, 'test-crashes': crashes,
     }
     if sys.argv[1] in ('demo', 'test-emulator', 'bench-emulator'):

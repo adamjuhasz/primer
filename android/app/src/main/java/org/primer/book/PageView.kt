@@ -4,9 +4,11 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.graphics.*
+import android.os.Build
 import android.os.SystemClock
 import android.os.Trace
 import android.view.*
+import android.view.animation.LinearInterpolator
 import primer.Mode
 import primer.Pointer
 import kotlin.math.*
@@ -54,6 +56,16 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     private var settleAt = 0L
     private val flip = FlipSession<ValueAnimator>(host::pageSettled)
     private val paper by lazy { NotePageRenderer() }
+    private var prepareOnce = true
+    private var prepareOnDraw = false
+    private fun narratedStill() = !waiting && !revealing && !sliderVisible && visiblePage() &&
+        ValueAnimator.areAnimatorsEnabled() && host.waitForNarration(cue = false)
+    private val preparePaper = Runnable {
+        if (narratedStill()) {
+            prepareOnDraw = true
+            invalidate()
+        }
+    }
     private var previous: Bitmap? = null
     private var forward = true
     val flipping get() = flip.active != null
@@ -136,6 +148,8 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     }
 
     private fun clearEffects() {
+        removeCallbacks(preparePaper)
+        prepareOnDraw = false
         cancelFlip()
         setWaiting(false)
         removeCallbacks(clearPause)
@@ -188,13 +202,19 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     }
 
     private fun startFlip() {
+        prepareOnce = false
+        removeCallbacks(preparePaper)
+        prepareOnDraw = false
         val turn = ValueAnimator.ofFloat(0f, 1f)
         flip.start(turn)
         turn.duration = 980L
+        // NotePage models elapsed time, including acceleration as the binding lets go.
+        turn.interpolator = LinearInterpolator()
         turn.addUpdateListener { invalidate() }
         turn.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
                 if (flip.active !== animation) return
+                paper.release()
                 previous = null
                 invalidate()
                 if (visiblePage()) flip.finish(turn) else flip.cancel()
@@ -211,6 +231,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     private fun cancelFlip() {
         previous = null
         val turn = flip.active ?: return
+        paper.release()
         flip.cancel()
         turn.removeAllUpdateListeners()
         turn.removeAllListeners()
@@ -334,9 +355,12 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
                     val progress = checkNotNull(flip.active).animatedFraction
                     if (forward) paper.draw(canvas, old, page, bounds, progress)
                     else paper.draw(canvas, page, old, bounds, 1f - progress)
+                } else if (prepareOnDraw && narratedStill()) {
+                    paper.drawFlat(canvas, page, bounds)
                 } else {
                     canvas.drawBitmap(page, null, bounds, brush)
                 }
+                prepareOnDraw = false
                 if (!flipping && !waiting && !paused && host.stillWaiting() && !sliderVisible) {
                     // The animation and sound have a power budget. The request may still
                     // be live. Keep a static cue so the old page doesn't look tappable.
@@ -368,7 +392,15 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
             }
             canvas.restore()
             slider?.draw(canvas)
-            if (!animating && !flipping) host.drawn()
+            if (!animating && !flipping) {
+                host.drawn()
+                // First let the real page and narration start. One identical
+                // frame during narration keeps compilation out of the curl.
+                if (prepareOnce && Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated && narratedStill()) {
+                    prepareOnce = false
+                    postDelayed(preparePaper, 300L)
+                }
+            }
         } finally { if (!animating) Trace.endSection() }
     }
 

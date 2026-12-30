@@ -53,7 +53,7 @@ run_task() {
     test-home) python3 -u tooling/emulator/haretic.py ;;
     test-matrix) python3 tooling/emulator/matrix.py ;;
     test-stress) python3 tooling/emulator/stress.py ;;
-    demo|provision-kiosk|test-emulator|bench-emulator|test-kiosk|test-boots|test-crashes) python3 tooling/emulator/exercise.py "$1" ;;
+    demo|provision-kiosk|test-emulator|bench-emulator|bench-tear|test-kiosk|test-boots|test-crashes) python3 tooling/emulator/exercise.py "$1" ;;
     battery-model) python3 bench/power/model.py --output bench/results ;;
     hardware-plan) python3 tooling/device/plan.py ;;
     evidence) python3 tooling/evidence.py ;;

@@ -33,7 +33,7 @@ Run `make build-voice-lab` for the updated APK. It works with the older stage 4 
 
 - A reset starts a [fresh story](docs/SEED_STORIES.md) with Maple the bear, Moss the dinosaur or Pip the bunny. Each story has its own voice.
 - Muse Ember 1.1 writes [eight pages together](docs/R1_BOOK.md#preparing-eight-pages-at-a-time). Muse Image 2 draws [two sheets of four](docs/SHEET_TRIAL.md). Primer can show the first picture once the first sheet is ready. It completes this set and prepares one more set ahead. **Autoplay can keep spending without further taps.** Unused drafts can still incur charges.
-- After each narration the bottom-right corner curls up. The illustration shows through the paper as it tears across the top. The next narration starts once the new picture settles. Turn the wheel during narration to stop after that page. A tap or click continues. A speech suggestion or a tap in history changes the continuation.
+- After each narration the [bottom-right corner curls up and left](docs/PAGE_TURN.md). The illustration shows through the paper as it tears across the top. The next narration starts once the new picture settles. Turn the wheel during narration to stop after that page. A tap or click continues. A speech suggestion or a tap in history changes the continuation.
 - Wait for the storyteller to finish. Early taps play a [soft reminder](android/app/src/connectedLab/res/raw/wait_soft.wav) and queue nothing. A tap during **Thinking** waits for the voice result and can produce at most one turn.
 - See the [image and playback trials](docs/BATCH_EVAL.md), [six matched scenes](docs/evidence/illustrations-sequence.jpg) and [high-resolution sheets](docs/evidence/illustrations-sheets.jpg).
 

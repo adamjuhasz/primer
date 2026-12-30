@@ -441,3 +441,9 @@ The stage 5 DEX audit initially blocked a changed focus hook. The only differenc
 ## 2026-12-30 UTC · Preserve one incremental checkpoint
 
 - Keep the compiler tree after the successful five-stage build in private Spaces. Preserve the original Mac archive as a separate starting point. Direct upload and independent readback on the builder avoid moving another 102 GiB through the Mac. Publish only the manifest and report digests, the restore procedure and the verifier. Verify the restored source, output files and Ninja state before compiling any new policy.
+
+## 2026-12-30 UTC · Page motion and HWUI
+
+- Use an analytic curled sheet parameterized by elapsed time. The top stays attached until the tear advances past each section. Forward mesh projection and inverse shader sampling share a pose. The old rigid diagonal bend was too mechanical. A change in pull direction, foreshortening and acceleration on release give the corner and binding different motion. A single-cell allowance guards the partly attached mesh segments.
+- The refined mesh alone cost more CPU and wall time on the R1 than its predecessor. Choose AGSL on accelerated API 33+ canvases after [controlled comparisons](PAGE_TURN.md) with both meshes. Keep the Canvas path for compatibility. The shader uses the existing two pictures, samples the visible face and shares a small torn-fiber path with the fallback. No renderer thread, separate surface or page snapshot in the app.
+- A cold program caused a long first frame. Schedule one real draw with the current picture flat during the first eligible narration. Avoid delaying first display, preparing hidden or paused content or continuously drawing. Drop bitmap inputs on cancellation or completion. Keep process CPU, wall time and whole-device energy separate.
