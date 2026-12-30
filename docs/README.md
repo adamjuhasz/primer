@@ -5,7 +5,7 @@ Start with the [project overview and Mac setup](../README.md). The [hardware han
 ## Read together
 
 - [For children](KIDS.md) · [For parents](PARENTS.md) · [Printable family guide](../output/pdf/primer-family-guide.pdf)
-- [Controls, sleep and launcher exit](R1_CONTROLS.md) · [Speaking to the storyteller](PUSH_TO_TALK.md)
+- [Controls, sleep and launcher exit](R1_CONTROLS.md) · [Speaking to the storyteller](PUSH_TO_TALK.md) · [Check the V3 layout](../tooling/device/BUTTON_LAYOUT.md)
 - [Stories, autoplay, storage and charges](R1_BOOK.md) · [New openings](SEED_STORIES.md)
 
 ## Develop and test

@@ -8,9 +8,9 @@
 
 <img src="evidence/primer-keep-going.png" width="180" alt="The orange Primer fox holds an open book marked Keep going. Tap anywhere on this screen.">
 
-## Reading with stage 5
+## Reading with PrimerLink V3
 
-The [test R1](HARDWARE_SESSION.md) runs the locked reader with the speech model ready. Physical controls still need testing. Press once to wake a dark screen. The [printable family guide](../output/pdf/primer-family-guide.pdf) fits two sides of a letter-size sheet.
+These controls use the default `hold_to_talk` layout. Check the [hardware handoff](HARDWARE_SESSION.md) for the installed pair and [show](../tooling/device/BUTTON_LAYOUT.md) for the V3 preset. Give the button a quick click to wake a dark screen. The [printable family guide](../output/pdf/primer-family-guide.pdf) fits two sides of a letter-size sheet.
 
 | To do this | Use this control |
 | --- | --- |
@@ -18,14 +18,14 @@ The [test R1](HARDWARE_SESSION.md) runs the locked reader with the speech model 
 | Pause after this page | Turn the wheel once in either direction during automatic narration. The storyteller finishes the clip and stays on this picture. |
 | Browse saved pages | After the voice stops, roll the wheel up to go back or down to go forward. Each visit plays just that picture’s saved narration. |
 | Change the story | Scroll back and tap an earlier picture. The wheel now follows the new branch. |
-| [Suggest a change by voice](PUSH_TO_TALK.md) | Click once, then press again within **350 ms** and hold. Wait for **Listening**, say “More bears” and release before eight seconds. |
+| [Suggest a change by voice](PUSH_TO_TALK.md) | Hold the first press for at least 450 ms. Wait for **Listening**, say “More bears” and release. |
 | Start over | Click three times quickly while reading. New stories cycle through Maple the bear, Moss the dinosaur and Pip the bunny. |
 
-**If you have both PrimerLink V3 firmware and the updated reader**, hold the first press to speak. To power off while the book is awake and locked, click once, press again within 350 ms and hold for ten seconds. The installed V2 controls below still apply after an APK-only update. See the [control guide](R1_CONTROLS.md#primerlink-v3-controls).
+**Other layouts.** With V3 `click_hold_to_talk` or V2, click once and press again within **350 ms** to hold for speech. A fresh ten-second hold powers off. On V2, release the speech press before eight seconds during testing. See [controls](R1_CONTROLS.md#other-layouts).
 
 **Wait for the storyteller to finish.** An early tap can make a soft sound. Tap again when the voice stops. A new drawing can make the old picture swirl before it comes back together. Watch the bottom-right corner lift and the page tear across the top. The next narration starts after the new picture settles.
 
-**Let go after speaking and wait.** A tap while holding cancels listening. A tap after release during **Thinking** gives your idea priority. If the words are unclear, that tap can order one ordinary page. No tap is needed to use an idea. On V2, keep the second press under eight seconds during testing. If you wait too long between V2 presses, the first click can order a page and the second press can count as a separate shutdown hold.
+**Let go after speaking and wait.** A tap while holding cancels listening. A tap after release during **Thinking** gives your idea priority. If the words are unclear, that tap can order one ordinary page. No tap is needed to use an idea.
 
 **A fresh story or branch can buy eight pages at once.** Primer draws two sheets of four pictures. Showing the first page can start another eight. Showing page nine can start eight more. Page nine waits for you to continue. Unseen pictures and narration can still cost money.
 
@@ -41,7 +41,7 @@ Primer sets the screen to **100% brightness** when the book first opens after a 
 
 When you’re done, **pause automatic reading first**. Turn the wheel once during narration and let the voice finish. Leave the R1 idle for **60 seconds** to let it sleep. A short press while awake can order a page. If the fox is waiting, simply leave the screen untouched.
 
-On the installed V2 pair, to request shutdown, wait for any new page or software update to finish, release the button, wait a second, then **hold the side button continuously for 10 seconds**. There’s no confirmation menu.
+For **V3 default shutdown**, wait for any new page or software update to finish. In the awake, locked book, click once, press again within 350 ms and hold the second press for **10 seconds**. From sleep or a known non-Primer window, hold once for ten seconds. Release early to cancel. There’s no confirmation menu.
 
 ## If something goes wrong
 

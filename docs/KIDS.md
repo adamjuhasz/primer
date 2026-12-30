@@ -4,7 +4,7 @@
 
 Snuggle up with a grown-up. Can you find the star above the fox?
 
-**Is the screen dark?** Ask your grown-up to press the side button once to wake the book.
+**Is the screen dark?** Ask your grown-up to give the side button a quick click to wake the book.
 
 **Watch the page turn.** When the story keeps going, look at the bottom-right corner. Can you see the picture through the paper as it lifts and flies away?
 

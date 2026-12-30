@@ -8,21 +8,21 @@ Primer is a narrated picture book for the Rabbit R1. It opens at boot on a modif
 
 ## On the R1
 
-The [verified installation](docs/HARDWARE_SESSION.md) pairs **1750-primerlink** firmware with the separate **voiceLab** Android app. The R1 booted into the locked book and passed the [reader update and launcher return checks](docs/HARDWARE_SESSION.md#reader-architecture-and-compatibility-update). The following controls describe the intended behavior. [Hands-on checks](docs/R1_CONTROLS.md#remaining-checks) remain open on this pair.
+These controls assume **PrimerLink V3 with the default `hold_to_talk` layout** and the matching voiceLab reader. Check the [hardware handoff](docs/HARDWARE_SESSION.md) for the installed pair and use the [layout tool](tooling/device/BUTTON_LAYOUT.md) to confirm the V3 preset.
 
 | To | What to do |
 | --- | --- |
-| Wake the screen | Press once. To stop early, pause automatic reading first. The display normally sleeps after 60 idle seconds. |
+| Wake the screen | Press briefly and release. To stop early, pause automatic reading first. The display normally sleeps after 60 idle seconds. |
 | Continue reading | After narration, tap or click once. The book reads to the end of the current eight-page set. |
 | Start the next set | When the [Keep going fox](docs/evidence/primer-keep-going.png) appears, tap anywhere or click once. The book waits even if all eight new pages are ready. |
 | Pause after this page | Turn the wheel once during automatic narration. Wait for the voice to finish. |
 | Browse saved pages | When quiet, roll up to go back or down to go forward. Tap an earlier picture to start a new branch. |
 | Start a fresh story | Triple-click while awake and quiet. |
-| Suggest an idea | Click, press again within 350 ms and hold. Wait for **Listening**, speak and release. Keep it under eight seconds during testing. |
+| Suggest an idea | Hold the first press for at least 450 ms. Wait for **Listening**, speak and release. |
 | Leave or return | Swipe almost the full width to the right, then slide the arrow right within eight seconds. Open the Primer fox in the app drawer to return. |
-| Power off | Let updates and turns finish. Wait a second after any click, then hold the side button for ten seconds. |
+| Power off | Let updates and turns finish. In the awake, locked book, click once, press again within 350 ms and hold for ten seconds. From sleep or a known non-Primer window, hold once for ten seconds. |
 
-**PrimerLink V3 changes two gestures.** With the new firmware and matching voiceLab reader, hold the first press to speak. To power off in the awake, focused, locked book, click once, press again within 350 ms and hold for ten seconds. The installed V2 pair still uses the table above. An APK update alone cannot switch these controls.
+**Other layouts.** V3 with `click_hold_to_talk` and V2 use click then hold for speech and a fresh ten-second hold for power. An APK update alone cannot switch the firmware controls. See [timing and alternatives](docs/R1_CONTROLS.md#other-layouts).
 
 Read the [control guide](docs/R1_CONTROLS.md) for brightness, startup, pause and retry behavior. A new story uses [one of three characters](docs/SEED_STORIES.md). The reader plans [eight pages at a time](docs/R1_BOOK.md#preparing-eight-pages-at-a-time), draws two sheets of four and prepares one set ahead. During automatic reading the [paper tears up and left](docs/PAGE_TURN.md) between narrations.
 

@@ -2,32 +2,32 @@
 
 [Read together](KIDS.md) · [Guide for parents](PARENTS.md)
 
-These controls describe the [stage 5 system](../haretic/increments/voice/STAGE5.md) and the supervised voice reader `111e771c`. The [R1 booted into the locked reader](HARDWARE_SESSION.md) with the speech model ready. Physical gestures still need testing. **Adult supervision required.** Content is unreviewed, spending is uncapped in the app and the exit gesture has no PIN.
+These instructions use **PrimerLink V3 with the default `hold_to_talk` layout** and the matching voiceLab reader. Check the [hardware handoff](HARDWARE_SESSION.md) for the installed pair. On configurable V3, use [show](../tooling/device/BUTTON_LAYOUT.md) to confirm the active layout. **Adult supervision required.** Content is unreviewed, spending is uncapped in the app and the exit gesture has no PIN.
 
 ## Controls
 
 | What you want | What to do |
 | --- | --- |
-| Wake | Press the side button once. A wake press never counts as a story click. |
+| Wake | Click briefly and release. The wake press never counts as a story click. |
 | Sleep | Pause automatic reading first, then leave the reader idle for 60 seconds. A short press while awake can buy another page. |
 | Continue | Tap the picture or click the side button once while reading. Android normally confirms a single click about 400 ms after release. Manual turns share a two-second cooldown. |
 | Browse | Turn the wheel up for the previous picture or down for the next saved one. The wheel stops at the newest visible page. |
 | Branch | Scroll back and tap the picture. Scrolling forward follows the newest branch. Older alternatives stay archived. |
 | Double-click | Two quick clicks cancel the pending single click. |
-| [Suggest a change](PUSH_TO_TALK.md) | Click once, press again within 350 ms and hold. Wait for **Listening**, say “More bears” and release before eight seconds. |
+| [Suggest a change](PUSH_TO_TALK.md) | Hold the first press for at least 450 ms. Wait for **Listening**, say “More bears” and release. |
 | Start over | Triple-click while reading. New stories cycle through Maple the bear, Moss the dinosaur and Pip the bunny. Earlier stories stay archived. |
-| **Power off** | Release the button, wait a second, then **hold it continuously for 10 seconds.** The system requests shutdown without a menu. Releasing early cancels it. Wait for generation and software updates to finish first. |
+| **Power off** | Wait for generation and updates to finish. In the awake, focused, locked book, click once, press again within 350 ms and hold the second press for **10 seconds**. Release early to cancel. From sleep or a known non-Primer window, hold once for ten seconds. |
 
-Keep each short click and gap within **350 ms**. After a triple, wait one second. A voice turn needs a settled picture and a fresh first click after waking. The second press can start listening after 450 ms. Stage 5 checks that the second press stays down.
+Keep each short click and gap within **350 ms**. Android gives power priority over provisional reader actions. It claims the power hold at the first verified held sample, after the short-click window. Three quick releases still reset the story. Wait one second after a triple.
 
-## PrimerLink V3 controls
+## Other layouts
 
-The table above applies to the installed V2 pair. With **both V3 firmware and the updated voiceLab reader**, use these gestures in the awake, focused, locked book. Updating the APK alone leaves the V2 gestures in place.
+| Layout | Speak | Power off in the awake book |
+| --- | --- | --- |
+| V3 `click_hold_to_talk` | Click, then press again within 350 ms and hold. | Hold a fresh press for ten seconds. |
+| V2 | Click, then press again within 350 ms and hold. Release before eight seconds during testing. | Hold a fresh press for ten seconds. |
 
-- **Speak** by holding the first press for at least 450 ms. Wait for **Listening**, speak and release.
-- **Power off** by clicking once, pressing again within 350 ms and holding that second press for ten seconds. Android handles shutdown even if the reader stalls. Outside Primer, use the original long power hold.
-
-Wake, single click and triple-click work as before.
+For a fresh press, wait more than 350 ms after any click. V3 requires matching firmware and reader. Updating only the APK keeps the earlier firmware gestures.
 
 ## Reading together
 
@@ -54,4 +54,4 @@ Each story keeps one voice across branches, chosen from Sarah, George and Lily. 
 
 ## Remaining checks
 
-The R1 passed locked reader, watchdog, registered button receiver and [two-swipe launcher return checks](HARDWARE_SESSION.md#reader-checks-on-the-r1) with injected inputs. Physical wheel detents, wake clicks, linked presses, speech, the end-of-set button and ten-second shutdown still need hands-on confirmation. Injected power events bypass the relay. See the [host replay tests](BUTTON_GESTURES.md#replay-checks) and [hardware record](HARDWARE_SESSION.md).
+Physical wheel detents, wake clicks, linked presses, speech, the end-of-set button and ten-second shutdown still need hands-on confirmation. Injected power events bypass the relay. See the [host replay tests](BUTTON_GESTURES.md#replay-checks) and [hardware record](HARDWARE_SESSION.md).
