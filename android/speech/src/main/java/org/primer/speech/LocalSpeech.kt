@@ -62,13 +62,14 @@ class LocalSpeech(private val app: Context) {
         start({ deadline }, false, partial, complete)
 
     /** A nonblocking, thread-safe absolute uptime deadline refreshed by authenticated held events. */
-    fun listen(deadline: () -> Long, partial: (String) -> Unit, complete: (String?) -> Unit): Input? =
-        start(deadline, true, partial, complete)
+    fun listen(deadline: () -> Long, partial: (String) -> Unit, complete: (String?) -> Unit,
+               deliveryMs: Long = SpeechHold.DELIVERY_MS): Input? =
+        start(deadline, true, partial, complete, deliveryMs)
 
     private fun start(deadline: () -> Long, rolling: Boolean, partial: (String) -> Unit,
-                      complete: (String?) -> Unit): Input? {
+                      complete: (String?) -> Unit, deliveryMs: Long = SpeechHold.DELIVERY_MS): Input? {
         if (!permitted() || !busy.compareAndSet(false, true)) return null
-        val turn = Capture(deadline, rolling, partial, complete)
+        val turn = Capture(deadline, rolling, partial, complete, deliveryMs)
         Thread(turn::decode, "story-speech").start()
         Thread(turn::record, "story-mic").start()
         return turn
@@ -80,9 +81,10 @@ class LocalSpeech(private val app: Context) {
         private val deadline: () -> Long,
         private val rolling: Boolean,
         private val partial: (String) -> Unit,
-        private val complete: (String?) -> Unit
+        private val complete: (String?) -> Unit,
+        deliveryMs: Long
     ) : Input {
-        private val cutoff = ReleaseCutoff()
+        private val cutoff = ReleaseCutoff(deliveryMs)
         private val released get() = cutoff.released
         @Volatile private var canceled = false
         @Volatile private var closed = false

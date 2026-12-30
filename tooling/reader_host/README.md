@@ -24,3 +24,9 @@ source tooling/env.sh
 The shell query is read-only. Each v1 row shows milliseconds since the oldest retained event and a signal or an input, snapshot and decision. Snapshot flags in order are active, slider, waiting, revealing, cooling, cached, visible, narrating and able to pause. The last digit is 0 for no turn, 1 for manual and 2 for automatic. Records contain no page numbers, story content, device identifiers, touch locations or audio. No background worker exports them. The existing supervised inference archive is separate.
 
 Replay verifies ordering and runs each decision through the production controller on the host. It fails on mismatches, unrecognized events or malformed data. It never injects device input or makes a provider request. The activation checks, audio and frame callbacks that produced the snapshots are exercised separately by the activity tests. A trace with only lifecycle signals can be valid and contain zero decisions.
+
+## Gesture replay on Android
+
+Run `bash tooling/reader_host/build_gesture_replay.sh` on the host after the ordinary reader and Android builds. It tests the wire adapter and packages just the detector, button bindings, intent parser, Kotlin runtime and [test entry point](src/test/kotlin/DeviceGestureReplay.kt) into a temporary DEX JAR. It prints the SHA-256 and path. The script never connects to a device.
+
+On a verified development target the test entry point takes the rows of [the V4 fixture](../../android/app/src/testConnectedLab/resources/side-button-v4.events) as arguments. Each event passes through Android Parcel and Intent before the reader sees it. The fake clock and callbacks exercise cancellation, an independent triple, a third-press speech hold and an intercepted power hold. No audio or network request is made. The test cannot establish physical key delivery, microphone quality, wake or power-off behavior. See the [hardware record](../../docs/HARDWARE_SESSION.md) for any runs on a real R1.

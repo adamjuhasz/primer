@@ -38,6 +38,7 @@ class ReaderButtonGesturesTest {
     private val advances = mutableListOf<ButtonEvent>()
     private val resets = mutableListOf<ButtonEvent>()
     private val speech = mutableListOf<Voice>()
+    private val armed = mutableListOf<Long>()
     private var cancellations = 0
     private val reader = ReaderButtonGestures(
         clock,
@@ -48,7 +49,8 @@ class ReaderButtonGesturesTest {
         newStory = { resets.add(it) },
         voice = { phase, first, event -> speech.add(Voice(phase, first, event)) },
         cancelSpeech = { cancellations++ },
-        protocol = { protocol }
+        protocol = { protocol },
+        armSpeech = { at, _ -> armed.add(at) }
     )
 
     private fun send(action: ButtonEvent.Action, down: Long, at: Long = down, now: Long = at,
@@ -65,6 +67,71 @@ class ReaderButtonGesturesTest {
     private fun noTurn() {
         assertTrue(advances.isEmpty())
         assertTrue(resets.isEmpty())
+    }
+
+    private fun policy(speech: Int, power: Int, sleep: Int = 0, consume: Int = 0) =
+        checkNotNull(PrimerLink.Protocol.parse(
+            "250,350,50,300,200,300,500,5000,1200,0,200,1100,600,$speech,$power,$sleep,$consume"))
+
+    @Test fun eachHoldUsesItsOwnPredecessorAndOnlySpeechCanListen() {
+        var start = 100L
+        for (talk in 1..3) for (power in 1..3) {
+            if (talk == power) continue
+            protocol = policy(talk, power)
+            for (press in 1..3) {
+                armed.clear()
+                speech.clear()
+                var previous = -1L
+                repeat(press - 1) {
+                    tap(start, previous)
+                    previous = start
+                    start += 100
+                }
+                send(DOWN, start, previous = previous)
+                send(HELD, start, start + 300, previous = previous)
+                send(UP, start, start + 350, previous = previous)
+                if (press == talk) {
+                    val anchor = if (press == 1) start else start - 50
+                    assertEquals(listOf(anchor), armed)
+                    assertEquals(listOf("down", "start", "finish"), speech.map { it.phase })
+                    assertTrue(speech.all { it.anchor == anchor })
+                } else assertTrue(speech.none { it.phase == "start" || it.phase == "finish" })
+                noTurn()
+                start += 1000
+            }
+        }
+    }
+
+    @Test fun reservedTapNeverCommitsEvenWhenAnUpArrivesBeforeCancellation() {
+        for ((index, assignment) in listOf(policy(1, 2, sleep = 2), policy(2, 1, consume = 2),
+            policy(1, 3, sleep = 3), policy(3, 2, consume = 3)).withIndex()) {
+            protocol = assignment
+            val down = index * 1000L + 100
+            tap(down)
+            tap(down + 100, down)
+            tap(down + 200, down + 100)
+            send(CONFIRM, down + 200, down + 650, previous = down + 100)
+            noTurn()
+        }
+        assertEquals(4, cancellations)
+        assertTrue(speech.none { it.phase == "start" })
+    }
+
+    @Test fun assignedThirdHoldLeavesShortDoubleQuietAndTripleStillResets() {
+        protocol = policy(3, 2)
+        tap(100)
+        tap(200, 100)
+        send(CONFIRM, 200, 650, previous = 100)
+        assertEquals(listOf(250L), armed)
+        assertEquals(1, cancellations)
+        assertTrue(speech.isEmpty())
+        noTurn()
+        tap(700)
+        tap(800, 700)
+        val triple = tap(900, 800)
+        assertEquals(listOf("down", "click"), speech.map { it.phase })
+        assertEquals(listOf(triple), resets)
+        assertTrue(advances.isEmpty())
     }
 
     @Test fun singlePreparesAtReleaseAndAdvancesExactlyOnceAtOsConfirmation() {

@@ -30,21 +30,25 @@ def require(ok, message):
         raise usb.SetupError(message)
 
 
-def load_layout(path):
+def load_json(path, limit):
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as source:
-        require(stat.S_ISREG(os.fstat(source.fileno()).st_mode), "Expected a regular layout file")
-        raw = source.read(257)
-    require(len(raw) <= 256, "Layout file exceeds 256 bytes")
+        require(stat.S_ISREG(os.fstat(source.fileno()).st_mode), "Expected a regular configuration file")
+        raw = source.read(limit + 1)
+    require(len(raw) <= limit, f"Configuration file exceeds {limit} bytes")
     try:
-        data = json.loads(raw, object_pairs_hook=usb.unique)
+        return json.loads(raw, object_pairs_hook=usb.unique)
     except (ValueError, RecursionError):
-        raise usb.SetupError("Invalid layout JSON") from None
+        raise usb.SetupError("Invalid configuration JSON") from None
+
+
+def load_layout(path):
+    data = load_json(path, 256)
     require(type(data) is dict and set(data) == {"layout"} and data["layout"] in PRESETS,
             "Expected exactly one supported layout")
     return data["layout"]
 
 
-def registered_reader(dump, pid):
+def registered_reader(dump, pid, action=ACTION):
     # A broadcast history entry or a resolver table entry cannot prove a live
     # receiver. Match the action within the foreground reader's ReceiverList.
     section = re.search(r"(?ms)^ *Registered Receivers: *\n(.*?)(?=^ *\S[^\n]*: *$|^\S|\Z)", dump)
@@ -52,12 +56,18 @@ def registered_reader(dump, pid):
         return False
     records = re.split(r"(?m)^\s*\* ReceiverList\{", section.group(1))[1:]
     matches = [record for record in records
-               if re.search(r'(?m)^\s*Action: "' + re.escape(ACTION) + r'"\s*$', record)]
+               if re.search(r'(?m)^\s*Action: "' + re.escape(action) + r'"\s*$', record)]
     return len(matches) == 1 and bool(re.search(
         rf"\b{pid} {re.escape(BOOK)}:reader/\d+/u0(?:\s|\}})", matches[0].splitlines()[0]))
 
 
-def verify(args):
+def validate_target(args):
+    require(re.fullmatch("[1-9][0-9]{0,18}", args.transport)
+            and re.fullmatch("[A-Za-z0-9]{6,40}", args.serial)
+            and re.fullmatch("[a-f0-9]{64}", args.vbmeta_sha256), "Invalid target identity")
+
+
+def verify(args, action=ACTION):
     config = {"serial_sha256": hashlib.sha256(args.serial.encode("ascii")).hexdigest(),
               "vbmeta_sha256": args.vbmeta_sha256}
     require(usb.target(config) == args.transport, "Wrong USB transport")
@@ -80,8 +90,8 @@ def verify(args):
             "Expected awake reader")
     pid = usb.shell(tid, "pidof", BOOK + ":reader")
     require(re.fullmatch("[1-9][0-9]*", pid) and registered_reader(
-        usb.shell(tid, "dumpsys", "activity", "broadcasts", BOOK), pid),
-        "Expected one live Primer V3 receiver")
+        usb.shell(tid, "dumpsys", "activity", "broadcasts", BOOK), pid, action),
+        "Expected one live Primer " + action.rsplit("_", 1)[-1] + " receiver")
     return identity, pid
 
 
@@ -109,15 +119,19 @@ def checked_layout(tid):
     return value
 
 
-def confirm(tid, expected):
+def confirm_setting(tid, expected, read, effective, default):
     require(read(tid) == expected, "Readback mismatch")
     for attempt in range(10):
-        if effective(tid) == (expected or PRESETS[0]):
-            require(read(tid) == expected, "Layout changed during verification")
+        if effective(tid) == (expected or default):
+            require(read(tid) == expected, "Setting changed during verification")
             return
         if attempt < 9:
             time.sleep(0.2)
-    raise usb.SetupError("Firmware observer did not apply layout")
+    raise usb.SetupError("Firmware observer did not apply setting")
+
+
+def confirm(tid, expected):
+    confirm_setting(tid, expected, read, effective, PRESETS[0])
 
 
 def describe(value):
@@ -125,9 +139,7 @@ def describe(value):
 
 
 def execute(args):
-    require(re.fullmatch("[1-9][0-9]{0,18}", args.transport)
-            and re.fullmatch("[A-Za-z0-9]{6,40}", args.serial)
-            and re.fullmatch("[a-f0-9]{64}", args.vbmeta_sha256), "Invalid target identity")
+    validate_target(args)
     require(args.action in ("show", "set", "reset"), "Invalid layout command")
     after = None
     if args.action == "set":
@@ -156,23 +168,27 @@ def execute(args):
     return describe(after) + " (verified)"
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+def cli(description, run):
+    parser = argparse.ArgumentParser(description=description, allow_abbrev=False)
     parser.add_argument("--transport", required=True)
     parser.add_argument("--serial", required=True)
     parser.add_argument("--vbmeta-sha256", required=True)
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("show")
-    choice = actions.add_parser("set").add_mutually_exclusive_group(required=True)
+    choice = actions.add_parser("set", allow_abbrev=False).add_mutually_exclusive_group(required=True)
     choice.add_argument("preset", nargs="?", choices=PRESETS)
     choice.add_argument("--config", type=Path)
     actions.add_parser("reset")
     try:
-        print(execute(parser.parse_args()))
+        print(run(parser.parse_args()))
     except usb.SetupError as error:
         sys.exit(str(error))
     except (OSError, subprocess.SubprocessError, UnicodeError):
         sys.exit("ADB verification failed")
+
+
+def main():
+    cli(__doc__, execute)
 
 
 if __name__ == "__main__":

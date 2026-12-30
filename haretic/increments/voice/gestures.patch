@@ -1,0 +1,305 @@
+--- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
++++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+@@ -972,7 +972,7 @@
+                     Settings.Secure.SYSTEM_NAVIGATION_KEYS_ENABLED), false, this,
+                     UserHandle.USER_ALL);
+             resolver.registerContentObserver(Settings.Global.getUriFor(
+-                    PRIMER_SIDE_LAYOUT), false, this, UserHandle.USER_ALL);
++                    PRIMER_SIDE_POLICY), false, this, UserHandle.USER_ALL);
+             resolver.registerContentObserver(Settings.Global.getUriFor(
+                     Settings.Global.POWER_BUTTON_SHORT_PRESS), false, this,
+                     UserHandle.USER_ALL);
+@@ -1355,13 +1355,76 @@
+ 
+     // Raw R1 button. Input thread owns routing, policy handler owns delivery and timers.
+     private static final String PRIMER_BOOK = "org.primer.book";
+-    private static final long PRIMER_CLICK_MS = 350;
+-    private static final long PRIMER_CONFIRM_GUARD_MS = 50;
+-    private static final long PRIMER_SHUTDOWN_MS = 10_000;
+-    private static final String PRIMER_SIDE_LAYOUT = "primer_side_button_layout";
+-    private static final String PRIMER_HOLD_TO_TALK = "hold_to_talk";
+-    private static final String PRIMER_CLICK_HOLD_TO_TALK = "click_hold_to_talk";
+-    private volatile boolean mPrimerClickHoldToTalk;
++    private static final String PRIMER_SIDE_POLICY = "primer_side_button_policy";
++
++    // Immutable per sequence. Parsing runs on a settings refresh, never on input.
++    // Keep wire order, defaults and bounds in sync with contracts/primerlink-v4.json.
++    private static final class PrimerGesturePolicy {
++        static final PrimerGesturePolicy DEFAULT = parse(
++                "350,350,50,300,250,450,1000,10000,3000,1000,350,2500,1000,1,2,0,0");
++        final String wire;
++        final int clickMs, gapMs, confirmGuardMs, confirmLimitMs, dispatchMs;
++        final int firstSampleMs, sampleMs, shutdownMs, veryLongMs, quietMs;
++        final int deliveryMs, leaseMs, confirmExpiryMs;
++        final int speechPress, powerPress, sleepClicks, consumeClicks;
++
++        private PrimerGesturePolicy(String wire, int[] values) {
++            this.wire = wire;
++            clickMs = values[0];
++            gapMs = values[1];
++            confirmGuardMs = values[2];
++            confirmLimitMs = values[3];
++            dispatchMs = values[4];
++            firstSampleMs = values[5];
++            sampleMs = values[6];
++            shutdownMs = values[7];
++            veryLongMs = values[8];
++            quietMs = values[9];
++            deliveryMs = values[10];
++            leaseMs = values[11];
++            confirmExpiryMs = values[12];
++            speechPress = values[13];
++            powerPress = values[14];
++            sleepClicks = values[15];
++            consumeClicks = values[16];
++        }
++
++        static PrimerGesturePolicy parse(String value) {
++            if (value == null || value.length() > 100) return DEFAULT;
++            final int[] min = {100, 100, 10, 100, 100, 200, 300, 3000, 500, 0, 100, 1000, 300, 1, 1, 0, 0};
++            final int[] max = {700, 1000, 200, 600, 500, 1500, 1500, 30000, 15000, 3000, 600, 4000, 2000, 3, 3, 3, 3};
++            final int[] v = new int[min.length];
++            int pos = 0;
++            for (int i = 0; i < v.length; i++) {
++                final int start = pos;
++                while (pos < value.length() && value.charAt(pos) != ',') {
++                    final int digit = value.charAt(pos++) - '0';
++                    if (digit < 0 || digit > 9 || (v[i] == 0 && pos > start + 1)) return DEFAULT;
++                    v[i] = v[i] * 10 + digit;
++                    if (v[i] > max[i]) return DEFAULT;
++                }
++                if (pos == start || v[i] < min[i]) return DEFAULT;
++                if ((pos == value.length()) != (i == v.length - 1)) return DEFAULT;
++                pos++;
++            }
++            final PrimerGesturePolicy policy = new PrimerGesturePolicy(value, v);
++            return policy.valid() ? policy : DEFAULT;
++        }
++
++        private boolean valid() {
++            // A claimed click must never make a configured hold unreachable.
++            final int lastHold = Math.max(speechPress, powerPress);
++            return firstSampleMs > clickMs && veryLongMs > firstSampleMs
++                    && dispatchMs <= deliveryMs && confirmLimitMs > confirmGuardMs
++                    && confirmExpiryMs > confirmLimitMs + deliveryMs
++                    && leaseMs > Math.max(firstSampleMs, sampleMs) + deliveryMs
++                    && speechPress != powerPress
++                    && (sleepClicks == 0 || (sleepClicks >= lastHold && consumeClicks == 0))
++                    && (consumeClicks == 0 || consumeClicks >= lastHold);
++        }
++    }
++
++    private volatile PrimerGesturePolicy mPrimerGesturePolicy = PrimerGesturePolicy.DEFAULT;
+     private volatile Object mPrimerSession = new Object();
+     private volatile PrimerPress mPrimerPressed;
+     private PrimerPress mPrimerDelivered;
+@@ -1411,9 +1474,9 @@
+             mPrimerPressed = null; // Revoke even a dequeued shutdown or heartbeat.
+             final boolean release = match && event.getAction() == KeyEvent.ACTION_UP
+                     && event.getRepeatCount() == 0 && !event.isLongPress() && interactive;
+-            if (release && old.reader && at - down <= PRIMER_CLICK_MS
++            if (release && old.reader && at - down <= old.policy.clickMs
+                     && primerActive(old.focus, old.session)) {
+-                old.continueUntil = at + PRIMER_CLICK_MS;
++                old.continueUntil = at + old.policy.gapMs;
+                 mPrimerClick.set(old);
+             }
+             mHandler.post(() -> old.end(release, at));
+@@ -1433,19 +1496,20 @@
+         // Only the immediate physical predecessor can link this press.
+         final long previousDown = reader && prior != null && session == prior.session
+                 && focus == prior.focus && prior.sameDevice(input)
+-                && down > prior.continueUntil - PRIMER_CLICK_MS && down <= prior.continueUntil
++                && down > prior.continueUntil - prior.policy.gapMs && down <= prior.continueUntil
+                 ? prior.down : -1;
+         // Snapshot the cached setting once per sequence. Never consult Settings on input.
+-        final boolean clickHoldToTalk = previousDown >= 0
+-                ? prior.clickHoldToTalk : mPrimerClickHoldToTalk;
++        final PrimerGesturePolicy policy = previousDown >= 0 ? prior.policy : mPrimerGesturePolicy;
++        // Saturate after the third press. Never wrap a longer chain back to a shortcut.
++        final int ordinal = previousDown < 0 ? 1 : Math.min(4, prior.ordinal + 1);
+         final PrimerPress press = new PrimerPress(input, down, session, focus, reader, wake,
+-                previousDown, clickHoldToTalk);
++                previousDown, policy, ordinal);
+         mPrimerPressed = press;
+         // Decide once at DOWN. A lost focus, ambiguous route or delayed
+         // lock-task transition must never turn a speech hold into shutdown.
+         final String owner = focus == null ? null : focus.getOwningPackage();
+         if (wake || (!reader && owner != null && !owner.isEmpty() && !PRIMER_BOOK.equals(owner))) {
+-            mHandler.postAtTime(press.power, down + PRIMER_SHUTDOWN_MS);
++            mHandler.postAtTime(press.power, down + policy.shutdownMs);
+         }
+         mHandler.post(() -> press.begin(previousDown >= 0 ? prior : null));
+         if (wake) wakeUpFromWakeKey(event);
+@@ -1463,7 +1527,8 @@
+         final WindowState focus;
+         final boolean reader;
+         final boolean consume;
+-        final boolean clickHoldToTalk;
++        final PrimerGesturePolicy policy;
++        final int ordinal;
+         // Handler only. Physical routing and link metadata remain on the input thread.
+         boolean beganLocked;
+         boolean powerHold;
+@@ -1473,8 +1538,10 @@
+         final Runnable power = this::shutdown;
+ 
+         PrimerPress(InputDevice input, long down, Object session, WindowState focus,
+-                boolean reader, boolean wake, long previousDown, boolean clickHoldToTalk) {
+-            this.clickHoldToTalk = clickHoldToTalk;
++                boolean reader, boolean wake, long previousDown, PrimerGesturePolicy policy,
++                int ordinal) {
++            this.policy = policy;
++            this.ordinal = ordinal;
+             this.input = input;
+             generation = input.getGeneration();
+             this.down = down;
+@@ -1513,11 +1580,11 @@
+         }
+ 
+         void send(String phase, long at) {
+-            final Intent event = new Intent(PRIMER_BOOK + ".SIDE_KEY_V3")
++            final Intent event = new Intent(PRIMER_BOOK + ".SIDE_KEY_V4")
+                     .setPackage(PRIMER_BOOK).addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY
+                             | Intent.FLAG_RECEIVER_FOREGROUND)
+                     .putExtra("phase", phase).putExtra("down", down).putExtra("at", at)
+-                    .putExtra("layout", clickHoldToTalk ? PRIMER_CLICK_HOLD_TO_TALK : PRIMER_HOLD_TO_TALK)
++                    .putExtra("policy", policy.wire)
+                     .putExtra("previousDown", previousDown)
+                     .putExtra("continueUntil", "up".equals(phase) ? continueUntil : -1L);
+             mContext.sendBroadcastAsUser(event, UserHandle.CURRENT, null,
+@@ -1531,24 +1598,22 @@
+                 claimForSystem();
+                 return;
+             }
+-            // The handler checks lock task independently of app responsiveness
+-            // and event delivery deadlines. No third or later hold can arm power.
+-            beganLocked = eligible();
+-            final boolean second = predecessor != null && predecessor.beganLocked
+-                    && predecessor.previousDown < 0;
+-            powerHold = beganLocked && (clickHoldToTalk ? predecessor == null : second);
++            // Every link must have begun in this locked session. No app response
++            // is necessary to schedule or revoke a physical power hold.
++            beganLocked = (predecessor == null || predecessor.beganLocked) && eligible();
++            powerHold = beganLocked && ordinal == policy.powerPress;
+             if (powerHold && mPrimerPressed == this) {
+-                mHandler.postAtTime(power, down + PRIMER_SHUTDOWN_MS);
++                mHandler.postAtTime(power, down + policy.shutdownMs);
+             }
+             final PrimerPress prior = mPrimerDelivered;
+-            final boolean active = beganLocked && SystemClock.uptimeMillis() - down <= 250;
++            final boolean active = beganLocked && SystemClock.uptimeMillis() - down <= policy.dispatchMs;
+             if (prior != null && (!active || prior.session != session || prior.focus != focus
+                     || !prior.sameDevice(input))) prior.cancel();
+             if (!active) return;
+             if (prior != null) mHandler.removeCallbacks(prior.confirm);
+             mPrimerDelivered = this;
+             send("down", down);
+-            mHandler.postAtTime(tick, down + 450);
++            mHandler.postAtTime(tick, down + policy.firstSampleMs);
+         }
+ 
+         void shutdown() {
+@@ -1573,19 +1638,34 @@
+             }
+             final long now = SystemClock.uptimeMillis();
+             send("held", now);
+-            mHandler.postAtTime(tick, now + 1000);
++            mHandler.postAtTime(tick, now + policy.sampleMs);
+         }
+ 
+         void end(boolean release, long at) {
+             mHandler.removeCallbacks(power);
+             mHandler.removeCallbacks(tick);
++            // Claim synchronously before UP can commit an app triple. A linked
++            // successor queued on the input thread will see claimed in begin().
++            if (!claimed && beganLocked && release && continueUntil >= 0
++                    && (ordinal == policy.consumeClicks || ordinal == policy.sleepClicks)) {
++                claimForSystem();
++                // Never put the screen to sleep in response to stale input or
++                // after another physical press, a focus change or a lost lock.
++                if (ordinal == policy.sleepClicks && SystemClock.uptimeMillis() - at <= policy.dispatchMs
++                        && eligible() && physicalState(com.android.server.input.InputManagerService.KEY_STATE_UP)
++                        && mPrimerPressed == null && mPrimerClick.get() == this
++                        && primerActive(focus, session)) {
++                    goToSleep(at, PowerManager.GO_TO_SLEEP_REASON_POWER_BUTTON, 0);
++                }
++                return;
++            }
+             if (mPrimerDelivered != this) return;
+-            if (release && eligible() && SystemClock.uptimeMillis() - at <= 250) {
++            if (release && eligible() && SystemClock.uptimeMillis() - at <= policy.dispatchMs) {
+                 send("up", at);
+                 if (continueUntil < 0) {
+                     mPrimerDelivered = null;
+                 } else if (mPrimerClick.get() == this) {
+-                    mHandler.postAtTime(confirm, continueUntil + PRIMER_CONFIRM_GUARD_MS);
++                    mHandler.postAtTime(confirm, continueUntil + policy.confirmGuardMs);
+                 }
+             } else {
+                 cancel();
+@@ -1598,19 +1678,21 @@
+             final boolean released = active
+                     && physicalState(com.android.server.input.InputManagerService.KEY_STATE_UP);
+             final long now = SystemClock.uptimeMillis();
+-            if (active && !released && now < continueUntil + 300) {
++            if (active && !released && now < continueUntil + policy.confirmLimitMs) {
+                 // A physical DOWN can be ahead of input dispatch. Leave its link
+                 // intact. If no edge arrives, discard the click unconditionally.
+                 mHandler.postAtTime(() -> {
+-                    if (mPrimerDelivered == this && mPrimerClick.compareAndSet(this, null)) cancel();
+-                }, continueUntil + 300);
++                    // Retain the timestamped link. A late physical continuation
++                    // must never be reinterpreted as a fresh power hold.
++                    if (mPrimerDelivered == this && mPrimerClick.get() == this) claimForSystem();
++                }, continueUntil + policy.confirmLimitMs);
+                 return;
+             }
++            if (!released || now <= continueUntil || now - continueUntil > policy.confirmLimitMs) {
++                if (mPrimerClick.get() == this) claimForSystem();
++                return;
++            }
+             if (!mPrimerClick.compareAndSet(this, null)) return;
+-            if (!released || now <= continueUntil || now - continueUntil > 300) {
+-                cancel();
+-                return;
+-            }
+             mPrimerDelivered = null;
+             send("confirm", now);
+         }
+@@ -1620,9 +1702,10 @@
+         void claimForSystem() {
+             claimed = true;
+             final PrimerPress delivered = mPrimerDelivered;
+-            if (delivered == this || (delivered != null && delivered.down == previousDown
+-                    && delivered.session == session && delivered.focus == focus
+-                    && delivered.sameDevice(input))) {
++            if (delivered == this || (delivered != null && delivered.session == session
++                    && delivered.focus == focus && delivered.sameDevice(input)
++                    && (delivered.down == previousDown || delivered.previousDown == down))) {
++                delivered.claimed = true;
+                 delivered.cancelDelivery();
+             }
+         }
+@@ -3979,8 +4062,8 @@
+                 updateRotation = true;
+             }
+ 
+-            mPrimerClickHoldToTalk = PRIMER_CLICK_HOLD_TO_TALK.equals(
+-                    Settings.Global.getString(resolver, PRIMER_SIDE_LAYOUT));
++            mPrimerGesturePolicy = PrimerGesturePolicy.parse(
++                    Settings.Global.getString(resolver, PRIMER_SIDE_POLICY));
+             mShortPressOnPowerBehavior = Settings.Global.getInt(resolver,
+                     Settings.Global.POWER_BUTTON_SHORT_PRESS,
+                     mContext.getResources().getInteger(
+@@ -8125,8 +8208,8 @@
+ 
+     @Override
+     public void dump(String prefix, PrintWriter pw, String[] args) {
+-        pw.print(prefix); pw.print("mPrimerSideButtonLayout=");
+-        pw.println(mPrimerClickHoldToTalk ? PRIMER_CLICK_HOLD_TO_TALK : PRIMER_HOLD_TO_TALK);
++        pw.print(prefix); pw.print("mPrimerSideButtonPolicy=");
++        pw.println(mPrimerGesturePolicy.wire);
+         pw.print(prefix); pw.print("mSafeMode="); pw.print(mSafeMode);
+                 pw.print(" mSystemReady="); pw.print(mSystemReady);
+                 pw.print(" mSystemBooted="); pw.println(mSystemBooted);

@@ -67,6 +67,42 @@ class ButtonGestureDetectorTest {
         assertEquals(listOf("tap", "confirmed"), gestures)
     }
 
+    @Test fun timingChangesOnlyAtFreshDownAndNeverResurrectsExpiredWork() {
+        val custom = ButtonGestureDetector.Configuration(longPressTimeout = 300, firstSampleMs = 300,
+            veryLongPressTimeout = 800, deliveryMs = 200, leaseMs = 1100, confirmExpiryMs = 600, quietMs = 100)
+        var policy = custom
+        detector = ButtonGestureDetector(listener, clock) { policy }
+        tap(100, 150)
+        policy = ButtonGestureDetector.Configuration()
+        assertTrue(send(DOWN, 200, previous = 100))
+        assertTrue(send(HELD, 200, 500, previous = 100))
+        assertTrue(send(HELD, 200, 1000, previous = 100))
+        assertEquals(listOf("tap", "long:1", "held:1", "very:1"), gestures)
+        clock.advance(2099)
+        assertEquals(0, cancellations)
+        clock.advance(2100)
+        assertEquals(1, cancellations)
+        assertFalse(send(UP, 200, 2101, previous = 100))
+
+        // A fresh press restores the older delivery and first-sample bounds.
+        assertTrue(send(DOWN, 2200))
+        assertFalse(send(HELD, 2200, 2500))
+        policy = custom
+        tap(3000, 3050)
+        clock.advance(4000)
+        assertEquals(3, cancellations)
+        assertFalse(send(CONFIRM, 3000, 4000))
+        clock.advance(4401)
+        assertFalse(detector.onButtonEvent(ButtonEvent(DOWN, 4200, 4200, 1, -1, -1)))
+        tap(4500, 4550)
+        tap(4600, 4650, 4500)
+        tap(4700, 4750, 4600)
+        assertEquals(listOf(3), confirmedCounts)
+        policy = ButtonGestureDetector.Configuration()
+        assertFalse(send(DOWN, 4849))
+        assertTrue(send(DOWN, 4850))
+    }
+
     @Test fun disablingMultiTapCannotBypassOsConfirmation() {
         detector = ButtonGestureDetector(listener, clock, ButtonGestureDetector.Configuration(maxTapCount = 1))
         tap(100, 150)

@@ -34,8 +34,12 @@ data class ButtonEvent(
 class ButtonGestureDetector(
     private val listener: OnGestureListener,
     private val scheduler: Scheduler,
-    private val configuration: Configuration = Configuration()
+    configuration: Configuration = Configuration(),
+    private val newSequence: () -> Configuration = { configuration }
 ) {
+    // Keep timestamps, cancellation and the preceding quiet period across policy changes.
+    private var configuration = configuration
+
     /** Handler operations plus SystemClock.uptimeMillis, replaceable in deterministic JVM tests. */
     interface Scheduler {
         fun uptimeMillis(): Long
@@ -46,12 +50,19 @@ class ButtonGestureDetector(
     data class Configuration(
         val longPressTimeout: Long = FIRST_SAMPLE_MS,
         val veryLongPressTimeout: Long = 3000,
-        val maxTapCount: Int = 3
+        val maxTapCount: Int = 3,
+        val firstSampleMs: Long = FIRST_SAMPLE_MS,
+        val deliveryMs: Long = DELIVERY_MS,
+        val leaseMs: Long = LEASE_MS,
+        val quietMs: Long = 1000,
+        val confirmExpiryMs: Long = 1000
     ) {
         init {
-            require(longPressTimeout >= FIRST_SAMPLE_MS)
+            require(firstSampleMs > 0 && longPressTimeout >= firstSampleMs)
             require(veryLongPressTimeout > longPressTimeout)
             require(maxTapCount in 1..10)
+            require(deliveryMs > 0 && leaseMs - deliveryMs > firstSampleMs)
+            require(quietMs >= 0 && confirmExpiryMs > deliveryMs)
         }
     }
 
@@ -85,7 +96,6 @@ class ButtonGestureDetector(
     companion object {
         // Transport bounds only. The OS owns tap duration and continuation timing.
         private const val MAX_WINDOW_MS = 2000L
-        private const val CONFIRM_EXPIRY_MS = 1000L
         const val DELIVERY_MS = 350L
         const val LEASE_MS = 2500L
         const val FIRST_SAMPLE_MS = 450L
@@ -166,7 +176,7 @@ class ButtonGestureDetector(
             val up = release ?: return false
             if (up.session != event.session || up.downTime != down || up.previousDown != event.previousDown ||
                 event.continueUntil != -1L || at <= up.continueUntil || at > now ||
-                now - at > DELIVERY_MS || now >= lease) return false
+                now - at > configuration.deliveryMs || now >= lease) return false
             confirm(up)
             return true
         }
@@ -186,16 +196,19 @@ class ButtonGestureDetector(
             if (down > session && down <= at && at <= now) lastDown = maxOf(lastDown, down)
             return reject()
         }
+        val fresh = event.action == ButtonEvent.Action.DOWN && event.previousDown == -1L
+        val timing = if (fresh) newSequence() else configuration
         if (session < 0 || down <= session ||
-            at < down || at > now || now - at > DELIVERY_MS || event.previousDown < -1L ||
+            at < down || at > now || now - at > timing.deliveryMs || event.previousDown < -1L ||
             (event.action != ButtonEvent.Action.UP && event.continueUntil != -1L)) return reject()
         if (event.action == ButtonEvent.Action.DOWN) {
             if (origin >= 0 && down >= lease) cancel()
             if (origin >= 0 || down <= lastUp || down <= lastDown || at != down || down < quietUntil)
                 return reject()
             val up = release
-            if (event.previousDown == -1L) {
+            if (fresh) {
                 if (up != null) cancel()
+                configuration = timing
             } else if (tapCount >= configuration.maxTapCount || up == null || up.downTime != event.previousDown ||
                 down > up.continueUntil || now >= lease) return reject()
             release = null
@@ -203,7 +216,7 @@ class ButtonGestureDetector(
             lastDown = down
             origin = down
             lastEdge = at
-            expireAt(at + LEASE_MS)
+            expireAt(at + timing.leaseMs)
             if (!listener.onDown(event)) return reject()
             return true
         }
@@ -211,11 +224,11 @@ class ButtonGestureDetector(
             event.previousDown != predecessor) return reject()
         if (event.action == ButtonEvent.Action.HELD) {
             val duration = at - down
-            if (at == lastEdge || duration < FIRST_SAMPLE_MS ||
-                (!sampled && duration - FIRST_SAMPLE_MS > DELIVERY_MS)) return reject()
+            if (at == lastEdge || duration < timing.firstSampleMs ||
+                (!sampled && duration - timing.firstSampleMs > timing.deliveryMs)) return reject()
             sampled = true
             lastEdge = at
-            expireAt(at + LEASE_MS)
+            expireAt(at + timing.leaseMs)
             if (duration < configuration.longPressTimeout) return true
             val ticket = generation
             if (!held) {
@@ -237,8 +250,8 @@ class ButtonGestureDetector(
             return true
         }
         if (sampled || event.continueUntil <= at || event.continueUntil - at > MAX_WINDOW_MS ||
-            event.continueUntil > Long.MAX_VALUE - CONFIRM_EXPIRY_MS) return reject()
-        expireAt(event.continueUntil + CONFIRM_EXPIRY_MS)
+            event.continueUntil > Long.MAX_VALUE - timing.confirmExpiryMs) return reject()
+        expireAt(event.continueUntil + timing.confirmExpiryMs)
         release = event
         lastUp = at
         origin = -1
@@ -247,7 +260,7 @@ class ButtonGestureDetector(
         if (count == 1) listener.onSingleTapUp(event) else listener.onMultiTap(event, count)
         if (ticket != generation) return true
         if (count > 1 && count == configuration.maxTapCount) {
-            if (count >= 3) quietUntil = at + 1000
+            if (count >= 3) quietUntil = at + timing.quietMs
             confirm(event)
         }
         return true

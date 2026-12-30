@@ -1,5 +1,7 @@
 # R1 side-button layout
 
+Running PrimerLink V4 on stage 7? Use the [gesture policy tool](GESTURE_POLICY.md). The V3 layout setting is independent and only takes effect on V3 firmware.
+
 Use this host tool with the supervised R1 running configurable PrimerLink V3 firmware and its matching voiceLab reader. Wait for the story to settle and release the side button. Keep the book awake, focused and locked. The tool also requires the firmware policy field `mPrimerSideButtonLayout` to match the stored preset or default before any operation.
 
 From the repository root, set `SERIAL` to the verified unit serial, `TRANSPORT` to its current USB transport ID and `VBMETA` to the independently verified boot metadata digest for the configurable firmware. The transport ID changes between sessions. The tool checks the unit, boot, owner, user, lock, focus and live reader registration before writing.

@@ -10,14 +10,21 @@ internal class ReaderButtonGestures(
     private val newStory: (ButtonEvent) -> Unit,
     private val voice: (phase: String, anchor: Long, event: ButtonEvent) -> Unit,
     private val cancelSpeech: () -> Unit,
-    private val protocol: () -> PrimerLink.Protocol
+    private val protocol: () -> PrimerLink.Protocol,
+    private val armSpeech: (anchor: Long, event: ButtonEvent) -> Unit = { _, _ -> }
 ) : ButtonGestureDetector.SimpleOnGestureListener() {
-    val detector = ButtonGestureDetector(this, scheduler)
+    val detector = ButtonGestureDetector(this, scheduler) { protocol().timing }
     private var anchor = -1L
     private val speechTaps get() = protocol().speechTaps
     private var page: (() -> Unit)? = null
+    private var eligiblePrefix = false
 
     private var suppressed = false
+
+    private fun arm(at: Long, event: ButtonEvent) {
+        anchor = at
+        if (speechTaps == 0 || eligiblePrefix) armSpeech(at, event)
+    }
 
     // A simultaneous picture tap may cancel a still-provisional speech hold.
     // A short release cannot then buy a page, even if UP beat the touch here.
@@ -30,7 +37,7 @@ internal class ReaderButtonGestures(
         if (detector.tapCount == 0) suppressed = false else page = null
         if (detector.tapCount == speechTaps) {
             // DOWN only pins the visit. A live HELD sample opens the mic.
-            if (speechTaps == 0) anchor = event.downTime
+            if (speechTaps == 0) arm(event.downTime, event)
             voice("down", anchor, event)
         }
         return true
@@ -38,8 +45,9 @@ internal class ReaderButtonGestures(
 
     override fun onSingleTapUp(event: ButtonEvent) {
         if (speechTaps == 0) voice("click", anchor, event)
-        else anchor = event.eventTime
         page = if (suppressed) null else preparePage(event)
+        eligiblePrefix = page != null
+        if (speechTaps == 1) arm(event.eventTime, event)
     }
 
     override fun onSingleTapConfirmed(event: ButtonEvent) {
@@ -49,10 +57,18 @@ internal class ReaderButtonGestures(
     }
 
     override fun onMultiTap(event: ButtonEvent, tapCount: Int) {
-        if (tapCount == 2 && speechTaps == 1) voice("click", anchor, event)
+        // A reserved release normally arrives as CANCEL. Never commit a reader
+        // action even if a relay delivers the short UP before claiming it.
+        if (protocol().reserved(tapCount)) {
+            detector.cancel()
+            return
+        }
+        if (tapCount == speechTaps + 1) voice("click", anchor, event)
+        if (tapCount == speechTaps) arm(event.eventTime, event)
     }
 
     override fun onMultiTapConfirmed(event: ButtonEvent, tapCount: Int) {
+        if (tapCount == speechTaps) cancelSpeech()
         if (tapCount == 3) newStory(event)
     }
 

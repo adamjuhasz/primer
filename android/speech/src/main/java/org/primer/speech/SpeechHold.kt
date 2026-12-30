@@ -8,13 +8,13 @@ class SpeechHold(
     private val anchor: Long,
     private val focus: Long,
     val token: Long,
-    private val trigger: Trigger = Trigger.CLASSIFIED
+    private val trigger: Trigger = Trigger.CLASSIFIED,
+    private val timing: ButtonGestureDetector.Configuration = ButtonGestureDetector.Configuration()
 ) {
     companion object {
         private const val LEGACY_GAP_MS = 350L
         internal const val DELIVERY_MS = ButtonGestureDetector.DELIVERY_MS
         internal const val LEASE_MS = ButtonGestureDetector.LEASE_MS
-        internal const val START_MS = ButtonGestureDetector.FIRST_SAMPLE_MS
     }
     enum class Trigger { CLASSIFIED, LINKED, DIRECT }
     private val raw = trigger != Trigger.CLASSIFIED
@@ -25,7 +25,7 @@ class SpeechHold(
     private var lastEdge = -1L
     private var tappedAt = -1L
     val tapped get() = tappedAt >= 0L
-    val tapDeadline get() = tappedAt + DELIVERY_MS
+    val tapDeadline get() = tappedAt + timing.deliveryMs
 
     // Touch dispatch can overtake the registered receiver carrying physical UP.
     // Only an UP which already happened at the first tap can use this grace.
@@ -64,25 +64,25 @@ class SpeechHold(
             Trigger.CLASSIFIED -> origin > anchor && origin - anchor <= LEGACY_GAP_MS
         }
         if (anchor <= focus || focus < 0 || anchor != first || !validOrigin ||
-            at < origin || now < at || now - at > DELIVERY_MS || (down != -1L && origin != down)) return discard()
+            at < origin || now < at || now - at > timing.deliveryMs || (down != -1L && origin != down)) return discard()
         if (raw && (at < lastEdge || (phase == "held" && at == lastEdge))) return discard()
         lastEdge = at
         state = when {
             phase == "down" && state == Effect.WAIT && down == -1L && at == origin -> {
                 down = origin
-                deadline = down + if (raw) LEASE_MS else 8000L
+                deadline = down + if (raw) timing.leaseMs else 8000L
                 Effect.WAIT
             }
             phase == "start" && state == Effect.WAIT && down >= 0L && now < deadline &&
-                (if (raw) at - down in START_MS..(START_MS + DELIVERY_MS) else at - down == START_MS) -> {
-                if (raw) deadline = at + LEASE_MS
+                at - down - timing.firstSampleMs in 0L..(if (raw) timing.deliveryMs else 0L) -> {
+                if (raw) deadline = at + timing.leaseMs
                 Effect.LISTEN
             }
             phase == "held" && raw && state == Effect.LISTEN && now < deadline -> {
-                deadline = at + LEASE_MS
+                deadline = at + timing.leaseMs
                 return Effect.WAIT
             }
-            phase == "finish" && state == Effect.LISTEN && at - down >= START_MS &&
+            phase == "finish" && state == Effect.LISTEN && at - down >= timing.firstSampleMs &&
                 (!tapped || at <= tappedAt) &&
                 (raw || at - down < 8000L) && now < deadline -> {
                 // Capture already ended at physical release. Allow extra time for a cold model.
@@ -120,14 +120,14 @@ class SpeechPress {
     }
 
     // Called only for authenticated gesture events, after raw classification.
-    fun edge(phase: String, down: Long, at: Long, raw: Boolean) {
+    fun edge(phase: String, down: Long, at: Long, raw: Boolean, leaseMs: Long = SpeechHold.LEASE_MS) {
         when (phase) {
             "down" -> {
                 origin = down
-                endExclusive = down + if (raw) SpeechHold.LEASE_MS else 8000L
+                endExclusive = down + if (raw) leaseMs else 8000L
             }
             "start", "held" -> if (raw && down == origin && at in down until endExclusive) {
-                endExclusive = at + SpeechHold.LEASE_MS
+                endExclusive = at + leaseMs
             }
             "click", "finish" -> if (down == origin) endExclusive = minOf(endExclusive, at)
             else -> reset()

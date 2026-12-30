@@ -1,0 +1,156 @@
+{
+  "version": 4,
+  "stage": 7,
+  "package": "org.primer.book",
+  "action": "org.primer.book.SIDE_KEY_V4",
+  "minApi": 34,
+  "senderUid": 1000,
+  "permission": "android.permission.DUMP",
+  "flags": [
+    "FLAG_RECEIVER_REGISTERED_ONLY",
+    "FLAG_RECEIVER_FOREGROUND"
+  ],
+  "extras": {
+    "phase": "String",
+    "down": "Long",
+    "at": "Long",
+    "previousDown": "Long",
+    "continueUntil": "Long",
+    "policy": "String"
+  },
+  "phases": [
+    "down",
+    "held",
+    "up",
+    "confirm",
+    "cancel"
+  ],
+  "absent": -1,
+  "reader": "org.primer.book.BookActivity",
+  "setting": "primer_side_button_policy",
+  "legacy": [
+    "org.primer.book.SIDE_CLICK",
+    "org.primer.book.SIDE_VOICE"
+  ],
+  "home": "org.primer.book.HomeActivity",
+  "readerProcess": ":reader",
+  "launcher": "com.android.launcher3",
+  "return": "org.primer.book.ReturnToPrimerActivity",
+  "heartbeat": "org.primer.book.HeartbeatService",
+  "watchdogMs": {
+    "period": 2000,
+    "timeout": 12000,
+    "grace": 4000,
+    "systemInterval": 30000,
+    "stable": 600000
+  },
+  "wireOrder": [
+    "clickMs",
+    "gapMs",
+    "confirmGuardMs",
+    "confirmLimitMs",
+    "dispatchMs",
+    "firstSampleMs",
+    "sampleMs",
+    "shutdownMs",
+    "veryLongMs",
+    "quietMs",
+    "deliveryMs",
+    "leaseMs",
+    "confirmExpiryMs",
+    "speechPress",
+    "powerPress",
+    "sleepClicks",
+    "consumeClicks"
+  ],
+  "defaultPolicy": {
+    "clickMs": 350,
+    "gapMs": 350,
+    "confirmGuardMs": 50,
+    "confirmLimitMs": 300,
+    "dispatchMs": 250,
+    "firstSampleMs": 450,
+    "sampleMs": 1000,
+    "shutdownMs": 10000,
+    "veryLongMs": 3000,
+    "quietMs": 1000,
+    "deliveryMs": 350,
+    "leaseMs": 2500,
+    "confirmExpiryMs": 1000,
+    "speechPress": 1,
+    "powerPress": 2,
+    "sleepClicks": 0,
+    "consumeClicks": 0
+  },
+  "bounds": {
+    "clickMs": [
+      100,
+      700
+    ],
+    "gapMs": [
+      100,
+      1000
+    ],
+    "confirmGuardMs": [
+      10,
+      200
+    ],
+    "confirmLimitMs": [
+      100,
+      600
+    ],
+    "dispatchMs": [
+      100,
+      500
+    ],
+    "firstSampleMs": [
+      200,
+      1500
+    ],
+    "sampleMs": [
+      300,
+      1500
+    ],
+    "shutdownMs": [
+      3000,
+      30000
+    ],
+    "veryLongMs": [
+      500,
+      15000
+    ],
+    "quietMs": [
+      0,
+      3000
+    ],
+    "deliveryMs": [
+      100,
+      600
+    ],
+    "leaseMs": [
+      1000,
+      4000
+    ],
+    "confirmExpiryMs": [
+      300,
+      2000
+    ],
+    "speechPress": [
+      1,
+      3
+    ],
+    "powerPress": [
+      1,
+      3
+    ],
+    "sleepClicks": [
+      0,
+      3
+    ],
+    "consumeClicks": [
+      0,
+      3
+    ]
+  },
+  "defaultWire": "350,350,50,300,250,450,1000,10000,3000,1000,350,2500,1000,1,2,0,0"
+}

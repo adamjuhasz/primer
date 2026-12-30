@@ -146,7 +146,7 @@ def inspect(apk, fault=False, connected=False, voice=False):
                         [LINK["action"], LINK["permission"], LINK["launcher"], *LINK["legacy"], *LINK["layouts"],
                          *LINK["extras"], *LINK["phases"]]), "PrimerLink relay drift")
             require(all(marker in dex for marker in (b"getSentFromUid", b".SIDE_VOICE", b".SIDE_KEY_V2", b".SIDE_KEY_V3",
-                    b"previousDown", b"continueUntil", b"confirm",
+                    b".SIDE_KEY_V4", b"policy", b"previousDown", b"continueUntil", b"confirm",
                     b"untrusted_story_idea", b"Lorg/vosk/Recognizer;", b"Landroid/media/AudioRecord;")),
                     "Incomplete voice reader")
         require({name for name in names if name.startswith("assets/")} == assets, "Unexpected assets")

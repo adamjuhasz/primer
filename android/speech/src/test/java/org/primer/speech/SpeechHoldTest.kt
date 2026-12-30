@@ -3,8 +3,39 @@ package org.primer.speech
 import org.junit.Assert.*
 import org.junit.Test
 import org.primer.speech.SpeechHold.Effect.*
+import primer.ButtonGestureDetector.Configuration
 
 class SpeechHoldTest {
+    @Test fun nonDefaultTimingControlsStartRenewalTouchAndReleaseTogether() {
+        val timing = Configuration(firstSampleMs = 950, longPressTimeout = 950,
+            deliveryMs = 500, leaseMs = 3500)
+        fun linked() = SpeechHold(150, 10, 7, SpeechHold.Trigger.LINKED, timing).apply {
+            assertEquals(WAIT, edge("down", 150, 500, 500, 1000))
+            assertEquals(4000L, deadline)
+        }
+        assertEquals(DISCARD, linked().edge("start", 150, 500, 1449, 1450))
+        assertEquals(DISCARD, linked().edge("start", 150, 500, 1951, 1951))
+        val hold = linked()
+        assertEquals(LISTEN, hold.edge("start", 150, 500, 1450, 1950))
+        assertEquals(4950L, hold.deadline)
+        assertEquals(WAIT, hold.edge("held", 150, 500, 4250, 4750))
+        assertEquals(7750L, hold.deadline)
+        assertTrue(hold.deferTap(4800))
+        assertEquals(5300L, hold.tapDeadline)
+        assertEquals(FINALIZE, hold.edge("finish", 150, 500, 4800, 5300))
+
+        val interval = SpeechPress()
+        interval.edge("down", 500, 500, true, timing.leaseMs)
+        interval.edge("held", 500, 3500, true, timing.leaseMs)
+        assertTrue(interval.contains(6999))
+        assertFalse(interval.contains(7000))
+        val gate = ReleaseCutoff(timing.deliveryMs)
+        assertTrue(gate.waitForRelease(4800, 5300))
+        assertTrue(gate.end(4800, 5300))
+        assertFalse(gate.includes(4800))
+        assertFalse(ReleaseCutoff(200).end(4800, 5001))
+    }
+
     private fun direct() = SpeechHold(100, 10, 7, SpeechHold.Trigger.DIRECT).apply {
         assertEquals(WAIT, edge("down", 100, 100, 100, 100))
     }

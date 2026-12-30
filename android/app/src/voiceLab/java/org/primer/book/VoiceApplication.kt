@@ -53,13 +53,13 @@ class VoiceApplication : ConnectedApplication() {
 
     internal override fun armVoice(activity: BookActivity, anchor: Long, protocol: PrimerLink.Protocol) {
         val token = activity.voiceToken() ?: return
-        val trigger = when (protocol) {
-            PrimerLink.Protocol.CLASSIFIED -> SpeechHold.Trigger.CLASSIFIED
-            PrimerLink.Protocol.LINKED -> SpeechHold.Trigger.LINKED
-            PrimerLink.Protocol.DIRECT -> SpeechHold.Trigger.DIRECT
+        val trigger = when {
+            !protocol.raw -> SpeechHold.Trigger.CLASSIFIED
+            protocol.speechTaps == 0 -> SpeechHold.Trigger.DIRECT
+            else -> SpeechHold.Trigger.LINKED
         }
         rawHold = protocol.raw
-        hold = SpeechHold(anchor, activity.activeSince, token, trigger)
+        hold = SpeechHold(anchor, activity.activeSince, token, trigger, protocol.timing)
         book = activity
     }
 
@@ -69,8 +69,10 @@ class VoiceApplication : ConnectedApplication() {
 
     internal override fun clearPressInterval() = speechPress.reset()
 
-    internal override fun voiceEdge(activity: BookActivity, phase: String, first: Long, down: Long, at: Long, raw: Boolean) {
-        speechPress.edge(phase, down, at, raw)
+    internal override fun voiceEdge(activity: BookActivity, phase: String, first: Long, down: Long, at: Long,
+                                    protocol: PrimerLink.Protocol) {
+        val raw = protocol.raw
+        speechPress.edge(phase, down, at, raw, protocol.timing.leaseMs)
         if (phase == "click") return
         val turn = hold ?: return
         if (raw != rawHold || !eligible(activity, turn)) {
@@ -101,7 +103,7 @@ class VoiceApplication : ConnectedApplication() {
                         else if (valid) feedback(activity, "Try again")
                     }
                 }
-                capture = if (raw) speech.listen({ turn.deadline }, preview, complete)
+                capture = if (raw) speech.listen({ turn.deadline }, preview, complete, protocol.timing.deliveryMs)
                     else speech.listen(turn.deadline, preview, complete)
                 if (capture != null && raw) activity.window.decorView.keepScreenOn = true
                 if (capture == null) {

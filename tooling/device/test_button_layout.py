@@ -24,7 +24,7 @@ RECEIVER = '''ACTIVITY MANAGER BROADCAST STATE
 '''
 
 
-class LayoutTests(unittest.TestCase):
+class ReaderUSB(unittest.TestCase):
     def setUp(self):
         self.args = Namespace(transport="42", serial=SERIAL, vbmeta_sha256=DIGEST,
                               action="set", preset=layout.PRESETS[1], config=None)
@@ -78,6 +78,8 @@ class LayoutTests(unittest.TestCase):
             return ""
         return self.responses[args]
 
+
+class LayoutTests(ReaderUSB):
     def test_show_set_noop_and_reset(self):
         self.args.action = "show"
         self.assertEqual(layout.execute(self.args), "hold_to_talk (default)")
