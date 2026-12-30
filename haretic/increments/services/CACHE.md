@@ -2,6 +2,17 @@
 
 The private SFO3 Spaces checkpoint contains the Android checkout and compiler output in `/work`, the five sets of services artifacts, reports, build scripts and logs. The starting state has the [1750 policy](../voice/STAGE5.md) applied. Use this for the next incremental change. Keep the original [Mac archives](../../../docs/CONNECTED_OS.md#restore-the-connected-checkpoint) separate. Never combine the layers or flash a ZIP found in the compiler tree.
 
+## Verified 1750 checkpoint · 2026-12-30 UTC
+
+The private Space holds 107 objects totaling 109,923,153,132 bytes. There are 103 compressed parts, three supporting files and the manifest. Use the stage scripts at `c30a040` for this checkpoint. The bucket name and access credentials stay outside source control.
+
+```bash
+PIN=a416764c17e1ce9a211fe2984e3898da85a702c05bcb45c550a545715a8c2a1a
+RAW_PIN=fabd5112c9c22e19e1def34bd5a833da05e4d7a6ed0eed056f1506ebce92880c
+```
+
+The builder compared the archive to the original tree, uploaded it directly to Spaces, then read back all objects against the pinned manifest. Anonymous requests for the manifest and first part returned HTTP 403. The warm verifier passed on the original tree. Restoring and compiling on a fresh host remains untested. The earlier cold archive is still on the Mac only.
+
 ## Prepare a disposable builder
 
 - Use the original Ubuntu 24.04 x86-64 environment, 32 GiB memory, 48 GiB swap and 640 GB disk. Match the package versions in `packages.tsv`. Preserve Android's sandbox, the path-specific nsjail setup and build limits. Keep the private builder and bucket in the same region.

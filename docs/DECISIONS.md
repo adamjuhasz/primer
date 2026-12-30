@@ -437,3 +437,7 @@ The stage 5 DEX audit initially blocked a changed focus hook. The only differenc
 ## 2026-12-29 UTC · Review generated focus callbacks through the wheel handler
 
 - Adding a Java lambda renumbered more than the Runnable class. R8 also changed the bridge name and the compiler changed the target suffix. Follow both generated methods, require the same signatures and compare all instructions through the final call. Keep the raw differences in the review report. Reject ambiguous targets, resource drift and changes outside the policy. Retain the historical package receipts separately from the 1750 rehearsal.
+
+## 2026-12-30 UTC · Preserve one incremental checkpoint
+
+- Keep the compiler tree after the successful five-stage build in private Spaces. Preserve the original Mac archive as a separate starting point. Direct upload and independent readback on the builder avoid moving another 102 GiB through the Mac. Publish only the manifest and report digests, the restore procedure and the verifier. Verify the restored source, output files and Ninja state before compiling any new policy.
