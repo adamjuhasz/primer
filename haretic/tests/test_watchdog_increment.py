@@ -1,5 +1,6 @@
 """Isolated system_server fallback tests, offline only."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -13,6 +14,23 @@ WM = Path("services/core/java/com/android/server/wm")
 
 
 class WatchdogIncrementTest(unittest.TestCase):
+    def test_paired_watchdogs(self):
+        contract = json.loads((HERE.parent / "contracts/primerlink-v2.json").read_text())
+        system = (STAGE / "PrimerWatchdog.java").read_text()
+        reader = (HERE.parent / "android/app/src/stockLab/java/org/primer/book/HeartbeatService.kt").read_text()
+        package = contract["package"]
+        self.assertIn(f'BOOK = "{package}"', system)
+        for key in ("home", "reader"):
+            self.assertTrue(contract[key].startswith(package + "."))
+            self.assertIn(f'{key.upper()} = BOOK + "{contract[key][len(package):]}"', system)
+        ms = contract["watchdogMs"]
+        for key, field in (("systemInterval", "INTERVAL"), ("stable", "STABLE")):
+            self.assertIn(f'{field} = {ms[key]:_}L;', system)
+        for key in ("period", "timeout", "grace"):
+            self.assertIn(f'const val {key.upper()} = {ms[key]:_}L', reader)
+        self.assertLess(ms["period"], ms["timeout"])
+        self.assertLess(ms["timeout"] + ms["grace"], ms["systemInterval"])
+
     def test_atm_hook(self):
         source = HERE.parent / ".local/framework/ActivityTaskManagerService.java"
         if not source.exists():
@@ -57,7 +75,8 @@ class WatchdogIncrementTest(unittest.TestCase):
                             fakes / "IoThread.java", BASE / "RebootGuard.java",
                             BASE / "RebootGuardTest.java", STAGE / "PrimerWatchdog.java",
                             STAGE / "tests/FallbackTest.java",
+                            HERE / "tests/WatchdogTransitionTest.java",
                             *Path(tmp).glob("*.java")], check=True, timeout=30)
-            for name in ("RebootGuardTest", "FallbackTest"):
+            for name in ("RebootGuardTest", "FallbackTest", "WatchdogTransitionTest"):
                 subprocess.run([java / "java", "-ea", "-cp", tmp, "com.android.server.wm." + name],
                                check=True, timeout=30)

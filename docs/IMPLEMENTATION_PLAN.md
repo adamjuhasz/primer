@@ -23,6 +23,7 @@ Run each target from the checkout root. The Android SDK, AVDs, build cache and c
 | Command | Result |
 | --- | --- |
 | `make test-host` | Offline Python, Node and Gradle suites. Includes emulator and device guard tests with fake transports. |
+| `make test-reader` | [Native reader tests](../tooling/reader_host/README.md), supervised JVM tests and the versioned OS contract. Cache the reader and policy test inputs first. |
 | `make lint` | Fixture and Android checks, documentation links and Git whitespace. Use `make check-docs` for documentation alone. |
 | `make build` | Inspect the offline debug, fault and unsigned release APKs and prepare instrumentation. The isolated fault build can deliberately crash. |
 | `make build-stock-lab` | Assemble and inspect stockLab, stockFault and connectedLab. |

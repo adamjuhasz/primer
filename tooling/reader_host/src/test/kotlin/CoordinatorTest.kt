@@ -34,7 +34,7 @@ class CoordinatorTest {
     private var plans = 0
     private var draws = 0
     private val page by lazy {
-        ZipFile(System.getProperty("reader.book")).use { z ->
+        ZipFile(checkNotNull(System.getProperty("reader.book"))).use { z ->
             z.getInputStream(z.getEntry("pages/page-001.jpg")).use { it.readBytes() }
         }
     }

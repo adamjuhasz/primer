@@ -27,6 +27,14 @@ Android owns the click duration and gap. The reader never recomputes them. For e
 
 The wire action is `org.primer.book.SIDE_KEY_V2`. A fresh press has `previousDown=-1`. Every continuation names the immediately preceding down, including the third click. Only short releases carry a positive continuation deadline. See the [receiver contract](../haretic/increments/voice/STAGE5.md#receiver-contract). The stage 4 fallback uses a separate completed-click path.
 
+## Compatibility
+
+[PrimerLink v2](../contracts/primerlink-v2.json) describes the installed stage 5 interface. The [adapter](../android/app/src/connectedLab/java/org/primer/book/PrimerLink.kt) requires Android 14 or later and a system UID for raw presses. Its receiver requires the DUMP permission. The voice build also requires the system UID for classified stage 4 events. Non-voice test builds retain the earlier privileged click path. A protocol change cancels the sequence. Never treat an absent predecessor field as the explicit fresh-press value of -1.
+
+The same contract names the two processes and launcher components. A deliberate two-stroke exit resolves one enabled, exported system launcher in the required package. The icon returns through implicit HOME so Android can give the task its HOME type. The app heartbeat runs every two seconds while focused. An unresponsive reader has twelve seconds before expiry and another four before escalation. The independent system watchdog rechecks the owner, locked HOME and focused process. Losing focus, sleeping or replacing the process invalidates an outstanding recovery.
+
+For an upstream update, compare the patched Java relay, Android intent decoder, detector, manifest and heartbeat together. Run `make test-reader` and `make build-voice-lab`. The tests check real policy output in the Java harness, feed the shared trace through Android intents and check the optimized APK. Keep the v2 fixture for deployed firmware when introducing an incompatible successor. The JSON file is a build and test reference. No negotiation, service or additional broadcast is needed at runtime.
+
 ## Adding a gesture
 
 [ButtonGestureDetector](../android/core/src/main/kotlin/primer/ButtonGestureDetector.kt) follows Android's [GestureDetector listener pattern](https://developer.android.com/develop/ui/views/touch-and-input/gestures/detector). One detector owns a sequence. Its listener can override only the callbacks it uses. Return true from `onDown` to track the press. Pass each authenticated event to `onButtonEvent` on the main thread. Its Boolean result tells the caller whether the detector accepted the event. It has no effect on system power handling.

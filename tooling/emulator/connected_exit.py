@@ -10,7 +10,8 @@ from connected_os import status
 from connected_story import press
 from exercise import PKG, awake, require
 from guard import Device, STOCK_FIXTURE
-from haretic import capture, check_apk, check_stock_lock_policy, lab_apk, lab_owner, live_home, setup
+from haretic import (capture, check_apk, check_heartbeat, check_stock_lock_policy,
+                     lab_apk, lab_owner, live_home, setup)
 
 
 def launcher(d):
@@ -22,6 +23,18 @@ def launcher(d):
             not any('Hist ' in line and PKG in line for line in state.splitlines()) and
             any('mCurrentFocus=' in line and 'com.android.launcher3/' in line
                 for line in windows.splitlines()), 'Expected focused launcher with no reader task')
+    if d.serial == STOCK_FIXTURE:
+        service = PKG + '/.HeartbeatService'
+        require(d.shell('dumpsys', 'activity', 'service', service)
+                .startswith('No services match: ' + service), 'Heartbeat still bound')
+
+
+def reader_home(d):
+    live_home(d)
+    check_stock_lock_policy(d.shell('dumpsys', 'device_policy'))
+    if d.serial == STOCK_FIXTURE:
+        check_heartbeat(d)
+        live_home(d)
 
 
 def test(d):
@@ -37,8 +50,7 @@ def test(d):
     require('android.permission.INTERNET' not in d.shell('dumpsys', 'package', PKG), 'Network permission')
     awake(d)
     time.sleep(2)
-    live_home(d)
-    check_stock_lock_policy(d.shell('dumpsys', 'device_policy'))
+    reader_home(d)
     start = status(d)
     require('pending=false' in start, 'Wait for an idle story')
 
@@ -88,9 +100,6 @@ def test(d):
     launcher(d)
     time.sleep(16)
     launcher(d)
-    if d.serial == STOCK_FIXTURE:
-        require(d.shell('dumpsys', 'activity', 'service', PKG + '/.HeartbeatService')
-                .startswith('No services match:'), 'Heartbeat still bound')
     print('PASS_EMULATOR reader task removed, launcher retains focus, device owner retained')
     require(lab_owner(d), 'Lost owner')
     # Use the app drawer on these pinned, otherwise empty 480x640 AVDs.
@@ -105,8 +114,7 @@ def test(d):
         raise RuntimeError('Expected Primer fox in app drawer')
     d.shell('input', 'tap', '66', '460')
     time.sleep(3)
-    live_home(d)
-    check_stock_lock_policy(d.shell('dumpsys', 'device_policy'))
+    reader_home(d)
     require(frame() == page and status(d) == start, 'Reader failed to restore')
     print('PASS_EMULATOR Primer icon relocked same page')
     reveal()
@@ -117,7 +125,7 @@ def test(d):
     d.boot()
     time.sleep(5)
     check_apk(d)
-    live_home(d)
+    reader_home(d)
     require(frame() == page, 'Expected restored page after cold boot')
     print('PASS_EMULATOR cold boot from launcher returns to locked reader')
 

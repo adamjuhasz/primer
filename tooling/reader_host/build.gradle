@@ -12,10 +12,14 @@ kotlin {
         '../../android/core/src/main/kotlin',
         '../../android/app/src/main/java',
         '../../android/app/src/connectedLab/java/org/primer',
+        '../../android/app/src/stockLab/java/org/primer',
         '../../android/content/src/main/kotlin'
     )
-    sourceSets.test.kotlin.include '*.kt', 'book/GenerationCoordinator.kt', 'book/TurnTiming.kt', 'org/primer/illustrations/*.kt', 'primer/*.kt', 'primer/content/*.kt', 'org/primer/book/*.kt'
-
+    sourceSets.test.kotlin.include(
+        '*.kt', 'org/primer/illustrations/*.kt', 'primer/*.kt', 'primer/content/*.kt', 'org/primer/book/*.kt',
+        'book/HeartbeatService.kt', 'book/PrimerLink.kt', 'book/ReaderButtonGestures.kt',
+        'book/GenerationCoordinator.kt', 'book/TurnTiming.kt'
+    )
 }
 configurations {
     sdk
@@ -56,6 +60,12 @@ tasks.register('bootstrap') {
 }
 test {
     dependsOn bootstrap
+    inputs.file('../../contracts/primerlink-v2.json')
+    inputs.file('../../android/app/src/testConnectedLab/resources/side-button.events')
+    systemProperty 'reader.contract', file('../../contracts/primerlink-v2.json').absolutePath
+    systemProperty 'reader.buttons', file('../../android/app/src/testConnectedLab/resources/side-button.events').absolutePath
+    inputs.file('../../fixtures/packs/demo.primer')
+    inputs.file('../../android/app/src/main/res/font/primer_story.ttf')
     systemProperty 'reader.book', file('../../fixtures/packs/demo.primer').absolutePath
     systemProperty 'reader.font', file('../../android/app/src/main/res/font/primer_story.ttf').absolutePath
     classpath += fileTree(layout.buildDirectory.dir('aars')) { include '*.jar' }

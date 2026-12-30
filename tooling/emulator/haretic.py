@@ -170,7 +170,7 @@ def setup(d):
 
 
 def check_heartbeat(d, awake=True):
-    require(d.serial == 'emulator-5602', 'Expected stock lab')
+    require(d.serial in ('emulator-5602', STOCK_FIXTURE), 'Expected stock lab or stock fixture')
     def sample():
         return d.shell('dumpsys', 'activity', 'service', PKG + '/.HeartbeatService')
     if not awake:
@@ -192,6 +192,8 @@ def check_heartbeat(d, awake=True):
     time.sleep(2.6)
     after = count()
     require(0 < before < after, 'Reader heartbeat did not advance')
+    require(d.shell('pidof', PKG) == main and d.shell('pidof', PKG + ':reader') == reader,
+            'HOME or reader process changed during heartbeat sample')
     print('Reader and HOME separate, foreground heartbeat', before, 'to', after, flush=True)
 
 

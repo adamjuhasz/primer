@@ -4,10 +4,8 @@ import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.os.Build
 import android.os.SystemClock
-import primer.ButtonEvent
 import primer.SideClicks
 import android.os.Handler
 import android.os.Looper
@@ -50,7 +48,7 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
     private fun eligible(activity: BookActivity) = reader === activity && activity.acceptsSideButton() &&
         !generation.inReset && runCatching { lockedAndAwake() }.getOrDefault(false)
 
-    private var rawProtocol: Boolean? = null
+    private val sequence = PrimerLink.Sequence()
     // An event already on its way when the page changes belongs to the old visit.
     private var interruptedAt = -1L
     private val buttons = ReaderButtonGestures(
@@ -82,7 +80,7 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         buttons.detector.cancel()
         clearSpeech()
         clicks = SideClicks()
-        rawProtocol = null
+        sequence.clear()
     }
 
     override fun interruptPlayback(activity: BookActivity) {
@@ -96,37 +94,34 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
 
     private val sideClick = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val raw = intent.action == "$packageName.SIDE_KEY_V2"
-            if ((raw || voiceEnabled) &&
-                (Build.VERSION.SDK_INT < 34 || sentFromUid != android.os.Process.SYSTEM_UID)) return
+            val api = Build.VERSION.SDK_INT
+            val uid = if (Build.VERSION.SDK_INT >= 34) sentFromUid else -1
+            if (!PrimerLink.accepts(intent.action, api, uid, voiceEnabled)) return
+            val raw = intent.action == PrimerLink.LINKED
             val activity = reader ?: return
             val down = intent.getLongExtra("down", -1)
             if (down >= 0 && down <= interruptedAt) return
             val phase = intent.getStringExtra("phase")
-            if (intent.`package` != packageName || !eligible(activity) ||
+            if (intent.`package` != PrimerLink.BOOK || !eligible(activity) ||
                 activity.waitForNarration(cue = !raw || phase == "down")) {
                 cancelButtonGestures()
                 return
             }
-            if (rawProtocol != null && rawProtocol != raw) {
+            if (!sequence.accept(raw)) {
                 cancelButtonGestures()
                 return
             }
-            rawProtocol = raw
             when (intent.action) {
-                "$packageName.SIDE_KEY_V2" -> {
-                    val event = ButtonEvent.from(phase, down,
-                        intent.getLongExtra("at", -1), activity.activeSince,
-                        intent.getLongExtra("previousDown", Long.MIN_VALUE),
-                        intent.getLongExtra("continueUntil", Long.MIN_VALUE))
+                PrimerLink.LINKED -> {
+                    val event = PrimerLink.event(intent, activity.activeSince)
                     // Policy cancel is per press. Advancing the page/focus cutoff
                     // here would also swallow a fresh DOWN already in transit.
                     buttons.detector.onButtonEvent(event)
                 }
-                "$packageName.SIDE_VOICE" -> if (voiceEnabled) legacyButton(activity,
+                PrimerLink.VOICE -> if (voiceEnabled) legacyButton(activity,
                     phase ?: "cancel", intent.getLongExtra("first", -1),
                     down, intent.getLongExtra("at", -1))
-                "$packageName.SIDE_CLICK" -> legacyButton(activity, "click", -1, down, intent.getLongExtra("up", -1))
+                PrimerLink.CLICK -> legacyButton(activity, "click", -1, down, intent.getLongExtra("up", -1))
             }
         }
     }
@@ -231,13 +226,11 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         if (activity !is BookActivity) return
         cancelButtonGestures()
         reader = activity
-        val filter = IntentFilter("$packageName.SIDE_CLICK")
-        if (voiceEnabled) filter.addAction("$packageName.SIDE_VOICE")
-        if (Build.VERSION.SDK_INT >= 34) filter.addAction("$packageName.SIDE_KEY_V2")
+        val filter = PrimerLink.filter(Build.VERSION.SDK_INT, voiceEnabled)
         if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(sideClick, filter, "android.permission.DUMP", main, Context.RECEIVER_EXPORTED)
+            registerReceiver(sideClick, filter, PrimerLink.PERMISSION, main, Context.RECEIVER_EXPORTED)
         } else {
-            registerReceiver(sideClick, filter, "android.permission.DUMP", main)
+            registerReceiver(sideClick, filter, PrimerLink.PERMISSION, main)
         }
     }
 

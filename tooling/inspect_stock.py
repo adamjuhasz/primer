@@ -1,6 +1,7 @@
 """Check offline, fault and on-device illustration builds from the repository root."""
 import hashlib
 import io
+import json
 import re
 import subprocess
 import sys
@@ -10,6 +11,9 @@ from zipfile import BadZipFile, ZipFile, ZIP_STORED
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from haretic.inspect_apks import FALSE, OUTPUT, TOOLS, TRUE, check_filter, check_return_icon, dump, manifest, require
+
+
+LINK = json.loads((Path(__file__).resolve().parents[1] / "contracts/primerlink-v2.json").read_text())
 
 
 def check_manifest(apk, fault, connected, voice=False):
@@ -41,6 +45,12 @@ def check_manifest(apk, fault, connected, voice=False):
         require("android:" + name not in app.attrib and "android:" + name not in root.attrib,
                 f"Unexpected {name}")
     if connected:
+        # Check the actual merged APK, including class names after shrinking.
+        names = {entry.get("android:name"): entry for entry in app}
+        require(root.get("package") == LINK["package"] and
+                all(LINK[k] in names for k in ("home", "reader", "return", "heartbeat")) and
+                names[LINK["reader"]].get("android:process") == LINK["readerProcess"],
+                "PrimerLink component drift")
         check_return_icon(app)
         provider = app.find("provider")
         require(provider is not None and not len(provider) and provider.attrib == {
@@ -132,6 +142,9 @@ def inspect(apk, fault=False, connected=False, voice=False):
                     "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498",
                     "Unexpected speech model")
             dex = archive.read("classes.dex")
+            require(all(value.encode() in dex for value in
+                        [LINK["action"], LINK["permission"], LINK["launcher"], *LINK["legacy"],
+                         *LINK["extras"], *LINK["phases"]]), "PrimerLink relay drift")
             require(all(marker in dex for marker in (b"getSentFromUid", b".SIDE_VOICE", b".SIDE_KEY_V2",
                     b"previousDown", b"continueUntil", b"confirm",
                     b"untrusted_story_idea", b"Lorg/vosk/Recognizer;", b"Landroid/media/AudioRecord;")),

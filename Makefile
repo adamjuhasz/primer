@@ -3,6 +3,7 @@ SHELL := /bin/bash
 help:
 	@echo 'Apple Silicon, JDK17, Node 24.11.1, Python 3.11+. make bootstrap APPROVE_SETUP=yes after SDK license approval.'
 	@echo 'doctor | fixtures (regenerates TEST signatures) | test-host | check-docs | lint | build | battery-model | hardware-plan | evidence'
+	@echo 'test-reader (offline native graphics, playback, replay, generation and PrimerLink)'
 	@echo 'test-story-eval (offline story, narration, comparison and budget tests)'
 	@echo 'fetch-haretic (small source inputs) | build-haretic (host components) | test-haretic (offline, no device)'
 	@echo 'check-upstream (public Git refs) | compare-haretic MANIFEST=resolved.xml | compose-haretic ANDROID_TREE=... [PATCH_DIR=...]'
@@ -21,6 +22,13 @@ build-voice-lab:
 	@source tooling/env.sh && android/gradlew -p android :app:assembleVoiceLab :app:assembleConnectedLab :app:lintVoiceLab :app:testConnectedLabUnitTest :app:testVoiceLabUnitTest :speech:lintRelease :speech:testReleaseUnitTest :core:test :illustrations:testReleaseUnitTest
 	@source tooling/env.sh && python3 tooling/inspect_stock.py --voice
 	@source tooling/env.sh && python3 -B -m unittest haretic.increments.services.test_services haretic.tests.test_button_increment haretic.tests.test_watchdog_increment haretic.tests.test_voice_increment haretic.tests.test_raw_button haretic.increments.dex.test_raw
+
+.PHONY: test-reader
+test-reader:
+	@source tooling/env.sh && android/gradlew -p tooling/reader_host --offline test
+	@source tooling/env.sh && android/gradlew -p android --offline :app:testConnectedLabUnitTest :app:testConnectedOsUnitTest
+	@source tooling/env.sh && python3 -B -m unittest haretic.tests.test_raw_button haretic.tests.test_watchdog_increment
+	@python3 -B -m unittest discover -s tooling/emulator -p test_connected_exit.py
 
 test-story-eval:
 	@python3 -B -m unittest discover -s tooling/story_eval

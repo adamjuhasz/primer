@@ -39,6 +39,8 @@ make test-host lint build
 
 These tests use synthetic fixtures and mocked services. No device or API key is needed. The [offline demo](docs/IMPLEMENTATION_PLAN.md#offline-reader) uses a disposable Android emulator and a finite TEST book. Its unsigned release build displays only a placeholder.
 
+Run [the native reader checks](tooling/reader_host/README.md) with `make test-reader` after caching their dependencies. They exercise playback, transition cleanup, archive scheduling and the [PrimerLink contract](docs/BUTTON_GESTURES.md#compatibility) without connecting to a device or a model.
+
 To build the supervised reader, fetch the [pinned local speech model](tooling/speech/README.md) once, then build the APK. These commands do not install it.
 
 ```sh

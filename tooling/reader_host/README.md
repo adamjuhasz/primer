@@ -1,13 +1,15 @@
 # Reader host tests
 
-From the repository root with the pinned JDK, SDK 36 and cached Gradle dependencies, including Robolectric and its API 34 runtime:
+From the repository root, `make test-reader` runs the native suite below, the supervised JVM checks, the Haretic relay and watchdog tests, and the launcher probe with a fake device. It requires the pinned JDK and SDK 36, [cached Haretic sources](../../docs/IMPLEMENTATION_PLAN.md) and the dependencies in [build.gradle](build.gradle). For first setup with dependency downloads authorized, run `source tooling/env.sh`, then `android/gradlew -p tooling/reader_host test` to cache Robolectric and its API 34 runtime.
+
+Run just the native suite offline with
 
 ```sh
 source tooling/env.sh
 android/gradlew -p tooling/reader_host --offline --no-daemon test
 ```
 
-The isolated JVM project compiles the main reader sources with fake edition, story and narration implementations. A resource shadow loads the bundled font for the production StoryLabel. Tests drive BookActivity with a paused main looper and native graphics. The HTML report is in `build/reports/tests/test/index.html` under this directory.
+The isolated JVM project compiles the main reader sources with fake edition, story and narration implementations. A resource shadow loads the bundled font for the production StoryLabel. Tests drive BookActivity with a paused main looper and native graphics. The coordinator tests use the real archive and synthetic transports. The button tests consume the same events as the Java policy harness. The HTML report is in `build/reports/tests/test/index.html` under this directory.
 
 ## Replay a supervised reader trace
 

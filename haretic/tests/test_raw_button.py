@@ -1,5 +1,6 @@
 """Host tests for the optional stage 5 reader button policy."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -48,6 +49,109 @@ class RawButtonTest(unittest.TestCase):
 
     def test_key_routing(self):
         self.run_policy()
+
+    def test_policy_broadcasts_match_primerlink_contract(self):
+        contract = json.loads((HERE.parent / "contracts/primerlink-v2.json").read_text())
+        timing = contract["timingMs"]
+        # Capture actual Intent fields in the temporary receiver, independently of
+        # RawTest's colon-separated trace. No contract values enter the firmware.
+        broadcasts = self.run_policy("""
+            RawTest t = new RawTest();
+            t.first();
+            t.mHandler.advance(1000);
+            t.press(2000);
+            t.up(2100);
+            t.press(2200);
+            t.mHandler.advance(4000);
+            t.invalidatePrimerSide();
+            t.mHandler.advance(13000);
+            check(t.shutdowns == 0);
+            t.press(14000);
+            t.mHandler.advance(14000 + %d - 1);
+            check(t.shutdowns == 0);
+            t.mHandler.advance(14000 + %d);
+            check(t.shutdowns == 1);
+        """ % (timing["shutdown"], timing["shutdown"]), capture=True)
+        flags = {"FLAG_RECEIVER_REGISTERED_ONLY": 1, "FLAG_RECEIVER_FOREGROUND": 2}
+        events = []
+        for message in broadcasts:
+            target, action, mask, *extras = message.split()
+            self.assertEqual(target, contract["package"])
+            self.assertEqual(action, contract["action"])
+            self.assertNotIn(action, contract["legacy"])
+            self.assertEqual(int(mask), sum(flags[name] for name in contract["flags"]))
+            fields = [item.split(":") for item in extras]
+            self.assertEqual({name: kind for name, kind, value in fields}, contract["extras"])
+            data = {name: value if kind == "String" else int(value) for name, kind, value in fields}
+            events.append(data)
+        self.assertCountEqual({event["phase"] for event in events}, contract["phases"])
+
+        missing = contract["absent"]
+        def event(phase, down, at, previous=missing, deadline=missing):
+            return dict(phase=phase, down=down, at=at, previousDown=previous, continueUntil=deadline)
+
+        deadline = 450 + timing["click"]
+        first = timing["firstSample"]
+        interval = timing["sample"]
+        self.assertEqual(events, [
+            event("down", 100, 100),
+            event("up", 100, 450, deadline=deadline),
+            event("confirm", 100, deadline + timing["confirmGuard"]),
+            event("down", 2000, 2000),
+            event("up", 2000, 2100, deadline=2100 + timing["click"]),
+            event("down", 2200, 2200, 2000),
+            event("held", 2200, 2200 + first, 2000),
+            event("held", 2200, 2200 + first + interval, 2000),
+            event("cancel", 2200, 4000, 2000),
+            event("down", 14000, 14000),
+            *(event("held", 14000, 14000 + delay)
+              for delay in range(first, timing["shutdown"], interval)),
+        ])
+
+    def test_wake_release_never_links_the_next_genuine_click(self):
+        self.run_policy("""
+            for (boolean screenOff : new boolean[]{false, true}) {
+                RawTest t = new RawTest();
+                // Either power signal alone is enough to make this a wake-only press.
+                t.interactive = screenOff;
+                t.fullyOn = !screenOff;
+                t.press(100);
+                t.interactive = t.fullyOn = true;
+                t.event.repeats = 1;
+                check(t.edge(0, 100, 150));
+                t.event.repeats = 0;
+                t.up(200);
+                t.expect();
+                check(t.wakes == 1 && t.mPrimerClick.get() == null);
+
+                // Inside the usual continuation window, but this is a fresh click.
+                t.press(201);
+                t.up(251);
+                t.mHandler.advance(650);
+                t.expect("down:201:201:-1:-1", "up:201:251:-1:601");
+                t.mHandler.advance(11000);
+                t.expect("down:201:201:-1:-1", "up:201:251:-1:601", "confirm:201:651:-1:-1");
+                check(t.wakes == 1 && t.shutdowns == 0);
+            }
+        """)
+
+    def test_wake_revokes_pending_confirmation_and_cannot_exempt_next_hold(self):
+        self.run_policy("""
+            RawTest t = new RawTest();
+            t.first();
+            t.interactive = false;
+            t.press(500);
+            t.up(600);
+            t.interactive = true;
+            t.press(700);
+            t.mHandler.advance(1150);
+            t.expect("down:100:100:-1:-1", "up:100:450:-1:800", "cancel:100:500:-1:-1",
+                    "down:700:700:-1:-1", "held:700:1150:-1:-1");
+            t.mHandler.advance(10699);
+            check(t.wakes == 1 && t.shutdowns == 0);
+            t.mHandler.advance(10700);
+            check(t.shutdowns == 1);
+        """)
 
     def test_shutdown_exemption_matches_reader_click_and_gap_boundaries(self):
         # Companion to the Kotlin tap-duration and inter-tap boundary tests.
@@ -327,7 +431,7 @@ class RawButtonTest(unittest.TestCase):
             check(t.shutdowns == 0);
         """)
 
-    def run_policy(self, extra=""):
+    def run_policy(self, extra="", *, capture=False):
         # Reuse stage 4's input events, handler clock and window fakes.
         stubs = (HERE / "power/SideClick.java.in").read_text().split("@METHOD@")[0]
         stubs = stubs.replace("HashMap<String, Long>", "HashMap<String, Object>")
@@ -339,6 +443,14 @@ class RawButtonTest(unittest.TestCase):
         clock = voice[voice.index("    boolean mDeviceGoingToSleep;"):voice.index("@METHOD@")]
         methods, hook = code()
         body = (VOICE / "RawTest.java.in").read_text().replace("@METHOD@", methods).replace("@HOOK@", hook)
+        if capture:
+            body = body.replace("var data = event.extras;", """
+                var data = event.extras;
+                var line = new StringBuilder(event.target + " " + event.action + " " + event.flags);
+                data.forEach((name, value) -> line.append(" " + name + ":" +
+                        value.getClass().getSimpleName() + ":" + value));
+                System.out.println(line);
+            """)
         if extra:
             # Keep the shared harness and policy source untouched. Replace only
             # the temporary main method so failures identify the scenario.

@@ -12,6 +12,7 @@ Start with the [project overview and Mac setup](../README.md). The [hardware han
 
 - [Implementation and test plan](IMPLEMENTATION_PLAN.md) · [Decisions](DECISIONS.md) · [Trust boundaries](THREAT_MODEL.md) · [Repository instructions](../AGENTS.md)
 - [Button events](BUTTON_GESTURES.md) · [Local speech tests](../tooling/speech/README.md) · [Page animation](PAGE_TURN.md) · [Primer Story font](../tooling/lettering/README.md)
+- [Reader integration tests and local replay](../tooling/reader_host/README.md) · [OS compatibility](BUTTON_GESTURES.md#compatibility)
 - [Offline TEST book format](PACK_FORMAT.md) · [Verification, import and recovery](IMPORT.md)
 - [Replay, latency and power](BENCHMARK_PROTOCOL.md) · [Swirl measurements](../bench/power/SWIRL.md) · [Covered-camera measurements](../bench/power/COVERED_LIGHT.md)
 
