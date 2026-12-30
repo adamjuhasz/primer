@@ -17,7 +17,7 @@ from types import SimpleNamespace
 
 from check_clean_install import (LOCAL, RELEASE, SUPER_SIZE, SimulatedStorage, check_primer_verity,
                                  digest, extents, pinned_installer, require, sha, simulate)
-from haretic.increments.base import ARTWORK, KEY_SYSTEM, PRIOR_SYSTEMS, VERSION, VERSIONS, VOICE_SYSTEM
+from haretic.increments.base import ARTWORK, KEY_SYSTEM, LINK_SYSTEM, PRIOR_SYSTEMS, VERSION, VERSIONS, VOICE_SYSTEM
 
 STOCK_SHA = "4b45e42a83d2e534eff1d27bb004bf392ef88c1e56768c0f7f6189c57e86b545"
 AVB = LOCAL / "increments/host/android/external/avb"
@@ -48,11 +48,13 @@ def reviewed(stage, system_sha256):
         return {}
     require(re.fullmatch("[0-9a-f]{64}", system_sha256 or ""))
     result = {"system": system_sha256}
-    if stage in (4, 5):
+    if stage in (4, 5, 6):
         require(system_sha256 not in PRIOR_SYSTEMS)
-    if stage == 5:
+    if stage in (5, 6):
         require(system_sha256 not in (VOICE_SYSTEM, KEY_SYSTEM))
-    if stage in (3, 4, 5):
+    if stage == 6:
+        require(system_sha256 != LINK_SYSTEM)
+    if stage in (3, 4, 5, 6):
         result["product"] = ARTWORK
     return result
 
@@ -183,8 +185,8 @@ def compare_operations(api, stock, pkg, stage=1):
         a, b = [update(api, stock, target) if mode == "update" else simulate(api, target)
                 for target in (stock, pkg)]
         require(a.order == b.order and a.counts == b.counts)
-        if stage in (4, 5) and mode == "update":
-            previous = RESTORED if stage == 4 else VERSIONS[4]
+        if stage in (4, 5, 6) and mode == "update":
+            previous = RESTORED if stage == 4 else VERSIONS[stage - 1]
             upgraded = update(api, SimpleNamespace(version=previous), pkg)
             require(upgraded.order == b.order and upgraded.counts == b.counts)
             print("PASS HOST simulated update from", previous, "to", pkg.version)

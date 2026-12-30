@@ -2,10 +2,51 @@ package org.primer.speech
 
 import org.junit.Assert.*
 import org.junit.Test
-import org.primer.speech.DoubleHold.Effect.*
+import org.primer.speech.SpeechHold.Effect.*
 
-class DoubleHoldTest {
-    private val button = DoubleHold(100, 10, 7)
+class SpeechHoldTest {
+    private fun direct() = SpeechHold(100, 10, 7, SpeechHold.Trigger.DIRECT).apply {
+        assertEquals(WAIT, edge("down", 100, 100, 100, 100))
+    }
+
+    @Test fun directHoldRenewsUntilMatchingReleaseAndSubmitsOnce() {
+        val hold = direct()
+        assertEquals(LISTEN, hold.edge("start", 100, 100, 550, 550))
+        for (at in 1550L..60550L step 1000L) {
+            assertEquals(WAIT, hold.edge("held", 100, 100, at, at))
+            assertTrue(hold.started)
+        }
+        assertEquals(FINALIZE, hold.edge("finish", 100, 100, 61000, 61100))
+        assertEquals(65100L, hold.deadline)
+        assertEquals("more bears", hold.accept("more bears", 65099))
+        assertNull(hold.accept("more bears", 65100))
+    }
+
+    @Test fun directHoldRejectsStaleSamplesAndWrongOrigins() {
+        assertEquals(DISCARD, direct().edge("start", 100, 100, 550, 901))
+        assertEquals(DISCARD, direct().edge("start", 100, 100, 549, 549))
+        assertEquals(DISCARD, direct().edge("start", 100, 101, 551, 551))
+        assertEquals(DISCARD, direct().edge("start", 99, 100, 550, 550))
+        val hold = direct()
+        assertEquals(LISTEN, hold.edge("start", 100, 100, 550, 550))
+        assertEquals(DISCARD, hold.edge("finish", 100, 100, 3050, 3050))
+        assertFalse(hold.current(10, 7))
+        val linked = SpeechHold(100, 10, 7, SpeechHold.Trigger.LINKED)
+        assertEquals(DISCARD, linked.edge("down", 100, 100, 100, 100))
+    }
+
+    @Test fun directHoldConsumesTouchesBeforeListeningAndDuringCapture() {
+        val early = direct()
+        assertTrue(early.deferTap(200))
+        assertEquals(DISCARD, early.edge("start", 100, 100, 550, 550))
+        val hold = direct()
+        assertEquals(LISTEN, hold.edge("start", 100, 100, 550, 550))
+        assertTrue(hold.deferTap(600))
+        assertEquals(DISCARD, hold.edge("finish", 100, 100, 650, 650))
+        assertNull(hold.accept("more bears", 700))
+    }
+
+    private val button = SpeechHold(100, 10, 7)
     private fun edge(phase: String, at: Long, now: Long = at) = button.edge(phase, 100, 450, at, now)
     private fun listen() {
         assertEquals(WAIT, edge("down", 450))
@@ -47,16 +88,16 @@ class DoubleHoldTest {
     }
     @Test fun noFirstClickOrSecondDownOrChangedIdentity() {
         assertEquals(DISCARD, edge("start", 900))
-        assertEquals(DISCARD, DoubleHold(100, 10, 1).edge("down", 99, 450, 450, 450))
-        assertEquals(DISCARD, DoubleHold(100, 10, 1).edge("down", 100, 451, 451, 451))
-        val changed = DoubleHold(100, 10, 1)
+        assertEquals(DISCARD, SpeechHold(100, 10, 1).edge("down", 99, 450, 450, 450))
+        assertEquals(DISCARD, SpeechHold(100, 10, 1).edge("down", 100, 451, 451, 451))
+        val changed = SpeechHold(100, 10, 1)
         assertEquals(WAIT, changed.edge("down", 100, 300, 300, 300))
         assertEquals(DISCARD, changed.edge("start", 100, 301, 751, 751))
     }
     @Test fun cancellationAndDeadlineAlwaysWin() {
         for ((phase, at) in listOf("cancel" to 1200L, "finish" to 8450L, "finish" to 10450L,
                 "start" to 900L, "never" to 1200L)) {
-            val gate = DoubleHold(100, 10, 1)
+            val gate = SpeechHold(100, 10, 1)
             gate.edge("down", 100, 450, 450, 450)
             gate.edge("start", 100, 450, 900, 900)
             assertEquals(DISCARD, gate.edge(phase, 100, 450, at, at))
@@ -65,7 +106,7 @@ class DoubleHoldTest {
     }
     @Test fun staleEarlyOrReplayedEventCannotStart() {
         for ((at, now) in listOf(899L to 899L, 900L to 899L, 900L to 1251L)) {
-            val gate = DoubleHold(100, 10, 1)
+            val gate = SpeechHold(100, 10, 1)
             gate.edge("down", 100, 450, 450, 450)
             assertEquals(DISCARD, gate.edge("start", 100, 450, at, now))
         }
@@ -83,7 +124,7 @@ class DoubleHoldTest {
     @Test fun timeoutOrUnrecognizedFinalDoesNotBuyAPage() {
         for ((text, time) in listOf(null to 1300L, "" to 1300L, "my name is Adam" to 1300L,
                 "a bear" to 5200L)) {
-            val gate = DoubleHold(100, 10, 1)
+            val gate = SpeechHold(100, 10, 1)
             gate.edge("down", 100, 450, 450, 450)
             gate.edge("start", 100, 450, 900, 900)
             assertEquals(FINALIZE, gate.edge("finish", 100, 450, 1200, 1200))

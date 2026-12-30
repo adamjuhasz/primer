@@ -24,19 +24,21 @@ def pack(folder, stage=1, system_sha256=None):
     archive = folder / api.package.file_name(version, False, False)
     match = api.package.NAME.fullmatch(archive.name)
     require(match and match['version'] == version)
-    if stage in (4, 5):
+    if stage in (4, 5, 6):
         meta = Path(images['vbmeta'])
         require(meta.stat().st_size == 65536)
         props, _ = api.flow.avb_parse(meta.read_bytes())
         require(props.get('com.haretic.version') == version)
     receipt = folder / 'SHA256SUMS'
-    if stage == 5:
+    if stage in (5, 6):
         require(not receipt.exists() and not receipt.is_symlink())
         # Validate the actual payload before creating an archive or replacing its receipt.
         source = SimpleNamespace(read=lambda key: Path(images[key]).read_bytes(),
                                  open=lambda key: Path(images[key]).open("rb"))
         _, partitions = inspect_super(api, source)
         require(partitions["system"][1] == expected["system"])
+        if stage == 6:
+            require(partitions["product"][1] == expected["product"])
     require(not archive.exists() and not archive.with_suffix('').exists())
     with archive.open('xb'):
         pass
@@ -48,7 +50,7 @@ def pack(folder, stage=1, system_sha256=None):
     except BaseException:
         archive.rename(archive.with_name(archive.name + '.incomplete'))
         raise
-    with receipt.open('x' if stage == 5 else 'w') as output:
+    with receipt.open('x' if stage in (5, 6) else 'w') as output:
         output.write(f'{digest}  {archive.name}\n')
     print('HOST checks passed. No device actions.')
 

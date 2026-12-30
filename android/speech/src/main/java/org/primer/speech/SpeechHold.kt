@@ -3,12 +3,12 @@ package org.primer.speech
 import primer.ButtonGestureDetector
 import primer.StoryWords
 
-/** One authenticated, completed short click on one visible page. All times use Android uptime. */
-class DoubleHold(
-    private val firstUp: Long,
+/** One authenticated speech gesture on one visible page. All times use Android uptime. */
+class SpeechHold(
+    private val anchor: Long,
     private val focus: Long,
     val token: Long,
-    private val raw: Boolean = false
+    private val trigger: Trigger = Trigger.CLASSIFIED
 ) {
     companion object {
         private const val LEGACY_GAP_MS = 350L
@@ -16,6 +16,9 @@ class DoubleHold(
         internal const val LEASE_MS = ButtonGestureDetector.LEASE_MS
         internal const val START_MS = ButtonGestureDetector.FIRST_SAMPLE_MS
     }
+    enum class Trigger { CLASSIFIED, LINKED, DIRECT }
+    private val raw = trigger != Trigger.CLASSIFIED
+
     enum class Effect { WAIT, LISTEN, FINALIZE, DISCARD }
     private var state = Effect.WAIT
     private var down = -1L
@@ -27,7 +30,7 @@ class DoubleHold(
     // Touch dispatch can overtake the registered receiver carrying physical UP.
     // Only an UP which already happened at the first tap can use this grace.
     fun deferTap(at: Long, now: Long = at): Boolean {
-        // The second DOWN cancelled the pending single. A touch during the
+        // The speech press is already down. A touch during the
         // hold threshold (or while the first HELD is in transit) cancels
         // speech as well. Never reinterpret this overlap as a page request.
         if (state == Effect.WAIT && down >= 0L) {
@@ -48,15 +51,19 @@ class DoubleHold(
     @Volatile var deadline = -1L
         private set
 
-    fun current(session: Long, visit: Long?) = focus >= 0 && firstUp > focus &&
+    fun current(session: Long, visit: Long?) = focus >= 0 && anchor > focus &&
         focus == session && token == visit && state != Effect.DISCARD
 
     fun edge(phase: String?, first: Long, origin: Long, at: Long, now: Long,
              coldStart: Boolean = false): Effect {
-        // The V2 caller has matched the OS-supplied predecessor and deadline.
-        // Only the earlier classified relay needs a local gap check.
-        if (firstUp <= focus || focus < 0 || firstUp != first || origin <= first ||
-            (!raw && origin - first > LEGACY_GAP_MS) ||
+        // A direct hold anchors to its own down. Linked holds use the verified
+        // predecessor. Only the classified relay needs a local gap check.
+        val validOrigin = when (trigger) {
+            Trigger.DIRECT -> origin == anchor
+            Trigger.LINKED -> origin > anchor
+            Trigger.CLASSIFIED -> origin > anchor && origin - anchor <= LEGACY_GAP_MS
+        }
+        if (anchor <= focus || focus < 0 || anchor != first || !validOrigin ||
             at < origin || now < at || now - at > DELIVERY_MS || (down != -1L && origin != down)) return discard()
         if (raw && (at < lastEdge || (phase == "held" && at == lastEdge))) return discard()
         lastEdge = at
@@ -101,9 +108,9 @@ class DoubleHold(
     }
 }
 
-/** A canceled microphone session can end before the second physical press does.
+/** A canceled microphone session can end before the physical press does.
  * Keep the button interval independent of capture and transient feedback. */
-class SecondPress {
+class SpeechPress {
     private var origin = -1L
     private var endExclusive = -1L
 
@@ -117,10 +124,10 @@ class SecondPress {
         when (phase) {
             "down" -> {
                 origin = down
-                endExclusive = down + if (raw) DoubleHold.LEASE_MS else 8000L
+                endExclusive = down + if (raw) SpeechHold.LEASE_MS else 8000L
             }
             "start", "held" -> if (raw && down == origin && at in down until endExclusive) {
-                endExclusive = at + DoubleHold.LEASE_MS
+                endExclusive = at + SpeechHold.LEASE_MS
             }
             "click", "finish" -> if (down == origin) endExclusive = minOf(endExclusive, at)
             else -> reset()

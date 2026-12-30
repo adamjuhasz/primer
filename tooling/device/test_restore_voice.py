@@ -1,5 +1,6 @@
 """Offline fixtures for the stage 5 forward return. No device or signing."""
 from pathlib import Path
+from dataclasses import replace
 import struct
 import sys
 from types import SimpleNamespace
@@ -49,6 +50,32 @@ class ReturnTests(unittest.TestCase):
             with self.subTest(offset=i), self.assertRaises(ValueError):
                 restore.metadata(old, bytes(bad))
 
+    def test_hold_return_preserves_stage_five_descriptors_and_super(self):
+        plan = restore.HOLD
+        self.assertEqual(plan.previous, restore.VERSIONS[5])
+        self.assertEqual(plan.source, restore.VERSIONS[6])
+        self.assertEqual(plan.target, "haretic-20261230-0210-primerlink")
+        self.assertNotEqual(plan.pins["super.img"], restore.PINS["super.img"])
+        self.assertNotEqual(plan.parts["system.img"], restore.PARTS["system.img"])
+        old = descriptor_fixture(plan.previous)
+        new = descriptor_fixture(plan.target)
+        restore.metadata(old, new, plan)
+        for wrong in (old, descriptor_fixture(plan.source), descriptor_fixture(restore.RETURN)):
+            with self.assertRaises(ValueError):
+                restore.metadata(old, wrong, plan)
+        with self.assertRaises(ValueError):
+            restore.metadata(old, new, restore.LEGACY)
+        api = SimpleNamespace(package=SimpleNamespace(IMAGES=[(name.split(".")[0], name, 0)
+                                                             for name in plan.pins]))
+        record = {**plan.pins, "vbmeta.img": "a" * 64}
+        images = {key: {"sha256": record[name]} for key, name, _ in api.package.IMAGES}
+        pkg = SimpleNamespace(version=plan.target, manifest=dict(root=False, gapps=False,
+                                                                 aosp=False, images=images))
+        restore.manifest(api, pkg, record, plan)
+        images["super"]["sha256"] = record["super.img"] = restore.PINS["super.img"]
+        with self.assertRaises(ValueError):
+            restore.manifest(api, pkg, record, plan)
+
     def test_stage_four_manifest_cannot_be_relabelled_with_new_super(self):
         api = SimpleNamespace(package=SimpleNamespace(IMAGES=[(name.split(".")[0], name, 0)
                                                              for name in restore.PINS]))
@@ -88,13 +115,12 @@ class ReturnTests(unittest.TestCase):
                     restore.simulate(api, pkg)
 
     def test_existing_output_blocks_packaging_before_signing(self):
-        with patch.object(restore, "OUTPUT", Path(__file__).resolve().parent), \
-                patch.object(restore.os, "umask"), patch.object(restore.os, "getuid", return_value=501), \
+        with patch.object(restore.os, "umask"), patch.object(restore.os, "getuid", return_value=501), \
                 patch.object(restore.checks, "pinned_installer") as installer, \
                 patch.object(restore, "assemble") as assemble, patch.object(restore, "inputs") as inputs:
             installer.return_value.flow.version_date.side_effect = ["1800", "1750"]
             with self.assertRaises(FileExistsError):
-                restore.run()
+                restore.run(plan=replace(restore.LEGACY, output=Path(__file__).resolve().parent))
             inputs.assert_not_called()
             assemble.assert_not_called()
 

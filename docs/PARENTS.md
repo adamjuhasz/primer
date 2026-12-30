@@ -21,9 +21,11 @@ The [test R1](HARDWARE_SESSION.md) runs the locked reader with the speech model 
 | [Suggest a change by voice](PUSH_TO_TALK.md) | Click once, then press again within **350 ms** and hold. Wait for **Listening**, say “More bears” and release before eight seconds. |
 | Start over | Click three times quickly while reading. New stories cycle through Maple the bear, Moss the dinosaur and Pip the bunny. |
 
+**If you have both PrimerLink V3 firmware and the updated reader**, hold the first press to speak. To power off while the book is awake and locked, click once, press again within 350 ms and hold for ten seconds. The installed V2 controls below still apply after an APK-only update. See the [control guide](R1_CONTROLS.md#primerlink-v3-controls).
+
 **Wait for the storyteller to finish.** An early tap can make a soft sound. Tap again when the voice stops. A new drawing can make the old picture swirl before it comes back together. Watch the bottom-right corner lift and the page tear across the top. The next narration starts after the new picture settles.
 
-**Let go after speaking and wait.** A tap while holding cancels listening. A tap after release during **Thinking** gives your idea priority. If the words are unclear, that tap can order one ordinary page. No tap is needed to use an idea. Keep the second press under eight seconds during testing. If you wait too long between presses, the first click can order a page and the second press can count as a separate shutdown hold.
+**Let go after speaking and wait.** A tap while holding cancels listening. A tap after release during **Thinking** gives your idea priority. If the words are unclear, that tap can order one ordinary page. No tap is needed to use an idea. On V2, keep the second press under eight seconds during testing. If you wait too long between V2 presses, the first click can order a page and the second press can count as a separate shutdown hold.
 
 **A fresh story or branch can buy eight pages at once.** Primer draws two sheets of four pictures. Showing the first page can start another eight. Showing page nine can start eight more. Page nine waits for you to continue. Unseen pictures and narration can still cost money.
 
@@ -39,7 +41,7 @@ Primer sets the screen to **100% brightness** when the book first opens after a 
 
 When you’re done, **pause automatic reading first**. Turn the wheel once during narration and let the voice finish. Leave the R1 idle for **60 seconds** to let it sleep. A short press while awake can order a page. If the fox is waiting, simply leave the screen untouched.
 
-To request shutdown, wait for any new page or software update to finish, release the button, wait a second, then **hold the side button continuously for 10 seconds**. There’s no confirmation menu.
+On the installed V2 pair, to request shutdown, wait for any new page or software update to finish, release the button, wait a second, then **hold the side button continuously for 10 seconds**. There’s no confirmation menu.
 
 ## If something goes wrong
 

@@ -180,7 +180,13 @@ class ButtonGestureDetector(
             lastUp = -1
             quietUntil = 0
         }
-        if (event.action == ButtonEvent.Action.CANCEL || session < 0 || down <= session ||
+        if (event.action == ButtonEvent.Action.CANCEL) {
+            // Android can claim a prefix before its last DOWN reaches the app.
+            // Discard that prefix and reject an eventual replay of its DOWN.
+            if (down > session && down <= at && at <= now) lastDown = maxOf(lastDown, down)
+            return reject()
+        }
+        if (session < 0 || down <= session ||
             at < down || at > now || now - at > DELIVERY_MS || event.previousDown < -1L ||
             (event.action != ButtonEvent.Action.UP && event.continueUntil != -1L)) return reject()
         if (event.action == ButtonEvent.Action.DOWN) {

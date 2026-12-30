@@ -16,6 +16,10 @@ Verify the exact device, authenticated USB transport, unlocked state, slot A, bo
 - **1800 forward return.** The stock installer requires a newer version. The [reviewed return](../haretic/increments/voice/RETURN.md) restores stage 4 filesystems with new boot metadata and leaves the compatible current reader in place. The archive in `.local/raw-build/rollback/` has SHA-256 `9b978b3cd8f605cbdef09a1fa19fa45d214990b7fda4e85f254f20a58df12389` and boot metadata digest `45b088ecf4f9fca7933f6e3ac2eb3541877cc538d211367ddee0baefcd51a52b`. The host rehearsal passed. Physical return requires working installer access and remains untested.
 - **Quarantined build.** The integrated 012447 image failed its first system mount because it requested forward error correction absent from the kernel. Do not install it. A clean reinstall erases reader data, credentials and enrollment.
 
+## Stage 6 preflight
+
+2026-12-30 UTC · **REAL_R1** · Before servicing, the Mac ran the guarded reader preflight on the same physical USB R1, transport 219. It checked slot A, boot 17, the 1750 boot digest, all four active roots, services, installed APK, replacement signer, permissions, owner, lock, original story and receipts. The microphone was idle and the camera parked. No global button layout was stored. The legacy firmware correctly lacked the V3 policy field. The Mac woke the sleeping unit using `adb -t 219 shell input keyevent KEYCODE_WAKEUP` after the identity and lock checks. The live receiver parser matched the installed V2 action after wake. No layout write or speech capture. Private scripts and logs are under `.local/flash0200/`.
+
 ## Reader architecture and compatibility update
 
 2026-12-30 UTC · **REAL_R1** · The supervised R1 stayed on 1750-primerlink, slot A, boot 17, user 0 throughout. Only the removable voiceLab app changed. The original Keep going APK `.local/docs-audit/keep-going.apk` (SHA-256 `ec7ca287d95b2be419cfb1ebf480dcb422273a59d60e5d49a5f8f189f418c656`) remains available for rollback. No firmware writes, reboot, new credentials, live inference or microphone capture.

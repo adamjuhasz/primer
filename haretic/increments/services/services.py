@@ -13,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 PATCH = HERE.parent / "button/side-click.patch"
 VOICE_POLICY = "d05b12ba412621804062b2ed55d577123a77e8906916c7ae94d161a540f8c33f"
 RAW_POLICY = "3334808ed68b386eb4c1e18ab75fd44e93bcc9473a76b2639440ba9670a55051"
+HOLD_POLICY = "04769f9af5628884911c9933dbeb5198af2fec9f22fc1ca65e8ec0024e236e7c"
 REV = "deae936a3562542ec9cdba9b676e2d9b4d480539"
 DEVICE_REV = "7e62f5006a6c8f28a2ea5fb96ea5b70722fc7506"
 FEATURES = "permissions/r1-hardware.xml"
@@ -87,7 +88,7 @@ def verify(root, state):
     changed = set((diff + extra).decode().split("\0")) - {""}
     expected = {"cold": set(COLD), "baseline": set(), "button": {POLICY},
                 "watchdog": {POLICY, *WATCHDOG_HASHES}, "voice": {POLICY, *WATCHDOG_HASHES},
-                "raw": {POLICY, *WATCHDOG_HASHES}}[state]
+                "raw": {POLICY, *WATCHDOG_HASHES}, "hold": {POLICY, *WATCHDOG_HASHES}}[state]
     require(changed == expected, f"{state} mismatched paths {sorted(changed ^ expected)}")
     if state == "cold":
         for name, digest in COLD.items():
@@ -101,7 +102,9 @@ def verify(root, state):
             "Unexpected pristine policy")
     require(sha(PATCH.read_bytes()) == "bd43d6eb1c65613438794292d9312a23393c2e3953df9341066393c10fae2ca6",
             "Unexpected button patch")
-    if state == "raw":
+    if state == "hold":
+        require(sha(policy.read_bytes()) == HOLD_POLICY, "Unexpected hold policy changes")
+    elif state == "raw":
         require(sha(policy.read_bytes()) == RAW_POLICY, "Unexpected raw policy changes")
     elif state == "voice":
         require(sha(policy.read_bytes()) == VOICE_POLICY, "Unexpected voice changes")
@@ -111,7 +114,7 @@ def verify(root, state):
     else:
         require(policy.read_bytes() == pristine, "Unexpected policy")
         git(root, "apply", "--check", "--whitespace=error", PATCH)
-    if state in ("watchdog", "voice", "raw"):
+    if state in ("watchdog", "voice", "raw", "hold"):
         for name, digest in WATCHDOG_HASHES.items():
             path = root / name
             require(path.resolve() == path and path.is_file() and sha(path.read_bytes()) == digest,
@@ -129,7 +132,7 @@ def restore(root):
     verify(root, "baseline")
 
 
-def dex_hashes(jar, button, *, watchdog=False, voice=False, raw=False):
+def dex_hashes(jar, button, *, watchdog=False, voice=False, raw=False, hold=False):
     markers = [b"PhoneWindowManager;", b"org.primer.book", b"SIDE_CLICK",
                b"PrimerWatchdog", b"RebootGuard", b"ro.primer."]
     expected = set(markers[:3 if button else 1])
@@ -143,13 +146,23 @@ def dex_hashes(jar, button, *, watchdog=False, voice=False, raw=False):
         markers.extend([b"org.primer.book.SIDE_VOICE", b"mtk-pmic-keys", b"mt6779-keypad",
                         b"setShareIdentityEnabled"])
         expected.update(markers[-4:])
-    if raw:
+    if raw or hold:
+        require(not (raw and hold), "Ambiguous button protocol")
         require(watchdog and not voice, "Raw button requires watchdog without voice relay")
         expected.remove(b"SIDE_CLICK")
         markers.append(b"SIDE_VOICE")
-        linked = [b"org.primer.book.SIDE_KEY_V2", b"mtk-pmic-keys", b"mt6779-keypad",
+        # Earlier and later relays must never coexist in one system service.
+        markers.append(b"org.primer.book.SIDE_KEY_V2" if hold else b"org.primer.book.SIDE_KEY_V3")
+        action = b"org.primer.book.SIDE_KEY_V3" if hold else b"org.primer.book.SIDE_KEY_V2"
+        linked = [action, b"mtk-pmic-keys", b"mt6779-keypad",
                   b"setShareIdentityEnabled", b"getScanCodeState", b"previousDown",
                   b"continueUntil", b"confirm"]
+        if hold:
+            # Match complete short ASCII DEX strings. The default name is also
+            # a suffix of the alternate layout, so substring checks are insufficient.
+            linked.extend(bytes([len(v)]) + v + b"\0" for v in (
+                b"primer_side_button_layout", b"layout", b"hold_to_talk", b"click_hold_to_talk",
+                b"claimForSystem", b"cancelDelivery", b"mPrimerSideButtonLayout="))
         markers.extend(linked)
         expected.update(linked)
     found = set()
@@ -173,8 +186,9 @@ def inspect_outputs(folder, state, policy):
         require(path.resolve() == path and path.is_file() and path.stat().st_size > 0,
                 f"Missing or unsafe output {path}")
         hashes[relative] = sha(path.read_bytes())
-    dex = dex_hashes(folder / OUTPUTS[0], state in ("button", "watchdog", "voice", "raw"),
-                     watchdog=state in ("watchdog", "voice", "raw"), voice=state == "voice", raw=state == "raw")
+    dex = dex_hashes(folder / OUTPUTS[0], state in ("button", "watchdog", "voice", "raw", "hold"),
+                     watchdog=state in ("watchdog", "voice", "raw", "hold"), voice=state == "voice",
+                     raw=state == "raw", hold=state == "hold")
     return {"files": hashes, "dex": dex, "policy": policy}
 
 

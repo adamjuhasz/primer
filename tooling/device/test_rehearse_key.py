@@ -1,7 +1,7 @@
 """Small file-backed cases for the offline update rehearsal."""
 from pathlib import Path
 import sys
-from tempfile import TemporaryFile
+from tempfile import TemporaryDirectory, TemporaryFile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -60,6 +60,34 @@ class RoundtripTests(unittest.TestCase):
             trial.inspect(api, self.disk, "earlier", b"oops")
         with patch("builtins.print"):
             self.assertIs(trial.inspect(api, self.disk, "earlier", b"meta"), api.flow.Session.return_value)
+
+    def test_hold_requires_reviewed_archive_and_system_before_simulation(self):
+        plan = trial.voice.HOLD
+        with patch.object(trial.checks, "pinned_installer") as installer:
+            for digest, system in [(None, "a" * 64), ("a" * 64, None),
+                                   ("a" * 64, trial.checks.LINK_SYSTEM)]:
+                with self.assertRaises(ValueError):
+                    trial.run(digest, "b" * 64, plan=plan, system_sha256=system)
+            installer.assert_not_called()
+
+    def test_hold_rehearsal_checks_exact_payload_before_writes(self):
+        plan = trial.voice.HOLD
+        api = Mock()
+        session = Mock()
+        pkg = api.package.Package.return_value
+        pkg.version = plan.source
+        api.flow.update_problems.return_value = []
+        api.package.file_name.return_value = "hold.tar.xz"
+        with TemporaryDirectory() as tmp, patch.object(trial, "pinned"), \
+                patch.object(trial.checks, "inspect_super") as inspect:
+            pkg.folder = tmp
+            archive = Path(tmp) / "hold.tar.xz"
+            (Path(tmp) / "super.img").write_bytes(b"fixture")
+            for system, product in [("b" * 64, trial.checks.ARTWORK), ("a" * 64, "bad")]:
+                inspect.return_value = (b"", {"system": (1, system, ""), "product": (1, product, "")})
+                with self.assertRaisesRegex(ValueError, "stage 6 payload"):
+                    trial.apply(api, session, archive, "c" * 64, plan.source, tmp, plan, "a" * 64)
+            session.install.assert_not_called()
 
     def test_unpinned_simulation_source_rejected(self):
         with patch.object(trial, "SIMDATA", Path(__file__)), self.assertRaisesRegex(ValueError, "simulation"):

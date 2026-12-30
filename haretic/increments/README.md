@@ -12,6 +12,7 @@ Use only the private non-root, Google-free Haretic 20261222-1654 release on the 
 | 3 | Watchdog and Android artwork | Test ordinary and stalled startup separately, verify no relaunch on deliberate exit |
 | 4 | Supervised voice relay on stage 3 | Review the new services build, unchanged artwork, forward update from 0900, recovery, authenticated input and ten-second shutdown |
 | 5 | Raw reader button events on stage 4 | Verify the new services and profile, unchanged artwork, simulated stage 4 update, forward recovery, wake, tap recovery and separate shutdown hold |
+| 6 | [Configurable speech and power holds](voice/STAGE6.md) | Match the firmware policy dump, V3 preset, system cancellation, compatible reader and rehearsed 1750 → 0200 → 0210 return |
 
 These are checkpoints. A failed comparison or first boot stops progression. Preserving the early Haretic splash is intentional. The loader, charging and power protections remain upstream.
 

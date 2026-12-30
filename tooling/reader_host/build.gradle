@@ -61,9 +61,15 @@ tasks.register('bootstrap') {
 test {
     dependsOn bootstrap
     inputs.file('../../contracts/primerlink-v2.json')
+    inputs.file('../../contracts/primerlink-v3.json')
     inputs.file('../../android/app/src/testConnectedLab/resources/side-button.events')
+    inputs.file('../../android/app/src/testConnectedLab/resources/side-button-v3.events')
+    inputs.file('../../android/app/src/testConnectedLab/resources/side-button-v3-claim.events')
     systemProperty 'reader.contract', file('../../contracts/primerlink-v2.json').absolutePath
+    systemProperty 'reader.directContract', file('../../contracts/primerlink-v3.json').absolutePath
     systemProperty 'reader.buttons', file('../../android/app/src/testConnectedLab/resources/side-button.events').absolutePath
+    systemProperty 'reader.directButtons', file('../../android/app/src/testConnectedLab/resources/side-button-v3.events').absolutePath
+    systemProperty 'reader.claimedButtons', file('../../android/app/src/testConnectedLab/resources/side-button-v3-claim.events').absolutePath
     inputs.file('../../fixtures/packs/demo.primer')
     inputs.file('../../android/app/src/main/res/font/primer_story.ttf')
     systemProperty 'reader.book', file('../../fixtures/packs/demo.primer').absolutePath

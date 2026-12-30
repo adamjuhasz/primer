@@ -35,7 +35,7 @@ class LongSpeechTest {
         stream.accept("my name is bear", false)
         val final = stream.finish("make it rain")!!
         assertTrue(final.endsWith("make it rain"))
-        val gate = DoubleHold(100, 10, 7)
+        val gate = SpeechHold(100, 10, 7)
         gate.edge("down", 100, 450, 450, 450)
         gate.edge("start", 100, 450, 900, 900)
         gate.edge("finish", 100, 450, 1300, 1300)
@@ -96,16 +96,16 @@ class LongSpeechTest {
     }
 
     @Test fun onlyAReleasedAndRenewedRawHoldCanSubmitTheCombinedLongDirection() {
-        val gate = DoubleHold(100, 1, 7, raw = true)
+        val gate = SpeechHold(100, 1, 7, SpeechHold.Trigger.LINKED)
         fun event(phase: String, at: Long) = gate.edge(phase, 100, 450, at, at)
         event("down", 450)
         event("start", 900)
         val stream = Segments(rolling = true)
         repeat(60) { i ->
-            assertEquals(DoubleHold.Effect.WAIT, event("held", 1450L + i * 1000L))
+            assertEquals(SpeechHold.Effect.WAIT, event("held", 1450L + i * 1000L))
             if (i % 8 == 0) stream.accept("a little blue rabbit", true)
         }
-        assertEquals(DoubleHold.Effect.FINALIZE, event("finish", 61_000))
+        assertEquals(SpeechHold.Effect.FINALIZE, event("finish", 61_000))
         val idea = gate.accept(stream.finish("and a big green dinosaur"), 61_500)!!
         assertEquals(37, idea.split(' ').size)
         assertTrue(idea.endsWith("and a big green dinosaur"))

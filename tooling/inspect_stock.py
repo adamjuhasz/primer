@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from haretic.inspect_apks import FALSE, OUTPUT, TOOLS, TRUE, check_filter, check_return_icon, dump, manifest, require
 
 
-LINK = json.loads((Path(__file__).resolve().parents[1] / "contracts/primerlink-v2.json").read_text())
+LINK = json.loads((Path(__file__).resolve().parents[1] / "contracts/primerlink-v3.json").read_text())
 
 
 def check_manifest(apk, fault, connected, voice=False):
@@ -143,9 +143,9 @@ def inspect(apk, fault=False, connected=False, voice=False):
                     "Unexpected speech model")
             dex = archive.read("classes.dex")
             require(all(value.encode() in dex for value in
-                        [LINK["action"], LINK["permission"], LINK["launcher"], *LINK["legacy"],
+                        [LINK["action"], LINK["permission"], LINK["launcher"], *LINK["legacy"], *LINK["layouts"],
                          *LINK["extras"], *LINK["phases"]]), "PrimerLink relay drift")
-            require(all(marker in dex for marker in (b"getSentFromUid", b".SIDE_VOICE", b".SIDE_KEY_V2",
+            require(all(marker in dex for marker in (b"getSentFromUid", b".SIDE_VOICE", b".SIDE_KEY_V2", b".SIDE_KEY_V3",
                     b"previousDown", b"continueUntil", b"confirm",
                     b"untrusted_story_idea", b"Lorg/vosk/Recognizer;", b"Landroid/media/AudioRecord;")),
                     "Incomplete voice reader")

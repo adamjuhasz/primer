@@ -2,7 +2,7 @@ package org.primer.speech
 
 import org.junit.Assert.*
 import org.junit.Test
-import org.primer.speech.DoubleHold.Effect.*
+import org.primer.speech.SpeechHold.Effect.*
 import primer.ButtonEvent
 import primer.ButtonGestureDetector
 
@@ -153,7 +153,7 @@ class RawPressesTest {
 
     @Test fun longHoldRefreshesWithoutRestartingAndFinalizesOnce() {
         val down = secondDown()
-        val gate = DoubleHold(down.first, 1, 7, raw = true)
+        val gate = SpeechHold(down.first, 1, 7, SpeechHold.Trigger.LINKED)
         fun deliver(event: Event) = gate.edge(event.phase, event.first, event.down, event.at, clock.uptimeMillis())
         assertEquals(WAIT, deliver(down))
         assertEquals(2950L, gate.deadline)
@@ -174,7 +174,7 @@ class RawPressesTest {
 
     @Test fun noExpiredLeaseRevivalOrReplay() {
         for ((at, now) in listOf(1450L to 1450L, 3200L to 3400L, 2800L to 3151L)) {
-            val gate = DoubleHold(100, 1, 7, raw = true)
+            val gate = SpeechHold(100, 1, 7, SpeechHold.Trigger.LINKED)
             gate.edge("down", 100, 450, 450, 450)
             gate.edge("start", 100, 450, 900, 900)
             if (at == 1450L) gate.edge("held", 100, 450, at, now)
@@ -226,7 +226,7 @@ class RawPressesTest {
         edge("down", 50)
         edge("up", 50, 100, until = 700)
         val down = edge("down", 700, previous = 50).single()
-        val gate = DoubleHold(down.first, 1, 7, raw = true)
+        val gate = SpeechHold(down.first, 1, 7, SpeechHold.Trigger.LINKED)
         assertEquals(WAIT, gate.edge(down.phase, down.first, down.down, down.at, down.at))
         val start = edge("held", 700, 1150, previous = 50).single()
         assertEquals(LISTEN, gate.edge(start.phase, start.first, start.down, start.at, start.at))
@@ -249,14 +249,14 @@ class RawPressesTest {
         val start = edge("held", 450, 900, previous = 50).single()
         val up = edge("up", 450, 1000, previous = 50).single()
         for (raw in listOf(true, false)) {
-            val gate = DoubleHold(100, 1, 7, raw)
+            val gate = SpeechHold(100, 1, 7, if (raw) SpeechHold.Trigger.LINKED else SpeechHold.Trigger.CLASSIFIED)
             fun deliver(event: Event) = gate.edge(event.phase, event.first, event.down, event.at, event.at, coldStart = true)
             assertEquals(WAIT, deliver(down))
             assertEquals(LISTEN, deliver(start))
             assertEquals(FINALIZE, deliver(up))
             assertEquals(17000L, gate.deadline)
         }
-        val legacy = DoubleHold(100, 1, 7)
+        val legacy = SpeechHold(100, 1, 7)
         legacy.edge("down", 100, 450, 450, 450)
         legacy.edge("start", 100, 450, 900, 900)
         assertEquals(DISCARD, legacy.edge("held", 100, 450, 1450, 1450))

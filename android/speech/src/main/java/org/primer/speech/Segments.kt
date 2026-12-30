@@ -48,7 +48,7 @@ internal class Segments(private val rolling: Boolean = false) {
     }
 
     // Keep the recognizer's wording for display only after the whole utterance passes.
-    // DoubleHold.accept independently produces the normalized idea for the writer.
+    // SpeechHold.accept independently produces the normalized idea for the writer.
     fun finish(text: String): String? {
         if (rejected) return null
         return join(text)?.takeIf { StoryWords.suggestion(it) != null }

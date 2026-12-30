@@ -2,13 +2,36 @@
 
 For the controls a family can use, see [Using Primer](R1_CONTROLS.md). This page describes the **stage 5, 1750-primerlink** interface. The [test R1](HARDWARE_SESSION.md) runs this firmware with the updated `voiceLab` reader. Physical button routing and hold behavior remain unverified on this pair. Release the second press before eight seconds during supervised testing.
 
-## Which layer decides?
+## PrimerLink V3
+
+V3 requires matching firmware and a compatible voiceLab reader. An APK update alone retains V2 behavior. In the awake, focused, locked reader, the [Android policy](../haretic/increments/voice/hold-to-talk.patch) binds speech and power as a pair. A first physical sample is due 450 ms after the held press begins. Shutdown uses its own ten-second deadline measured from that press.
+
+| [Configuration](../tooling/device/BUTTON_LAYOUT.md) | Speak | Shut down |
+| --- | --- | --- |
+| `hold_to_talk` (default) | Hold | Click, then hold |
+| `click_hold_to_talk` | Click, then hold | Hold |
+
+A click lasts at most 350 ms. Start the linked press within 350 ms of release. A normal triple-click still resets the story. A short press while sleeping only wakes the R1. A ten-second hold begun asleep or in the launcher retains the power fallback. Wake first and release before trying to speak.
+
+### Changing layouts
+
+Android observes the protected global setting `primer_side_button_layout`. The [Mac tool](../tooling/device/BUTTON_LAYOUT.md) accepts either a preset or a tiny JSON file. No reboot or new APK is needed after installing V3. Only the two named choices are supported. Deleting the setting restores the default. An unrecognized stored value also falls back to the default. Timing, authenticated delivery, physical scan checks and shutdown remain fixed in Android.
+
+Each new sequence snapshots the cached setting. All linked downs inherit it. Every [V3 event](../contracts/primerlink-v3.json) includes that snapshot in `layout`. The app never reads settings or guesses the binding from timing. A missing or unknown layout cannot start speech. A change between linked presses cannot change the meaning of a live hold.
+
+### System priority and cancellation
+
+When the policy claims a gesture, `claimForSystem()` cancels pending delivery and emits a scoped `cancel` for the last delivered press. The receiver clears provisional clicks, cancels capture and rejects late confirmation or replay. Linked descendants stay consumed until a fresh sequence. A late cancellation cannot clear a newer press. The reader never has to acknowledge a shutdown.
+
+The power gesture claims the sequence at the first verified held sample. Release disarms shutdown even after cancellation. The Java tests also simulate a system double-click while the reader is waiting for a possible third click. No system double-click shortcut is assigned by default.
+
+## Which layer decides on V2?
 
 The OS code is Primer's small patch inside Android's `PhoneWindowManager` in `system_server`. There is no separate background recognizer. The app uses its own Kotlin detector. The two communicate in one direction. The OS delivers events and never waits for an answer from the reader.
 
-Android handles wake and reserves shutdown for a fresh hold. The reader checks eligibility before starting speech. Android confirms the end of a single or double. The reader advances on one confirmed tap and resets on the third linked release.
+On V2, Android handles wake and reserves shutdown for a fresh hold. The reader checks eligibility before starting speech. Android confirms the end of a single or double. The reader advances on one confirmed tap and resets on the third linked release.
 
-A press on a sleeping R1 wakes the device. Once the reader is awake, a short press prepares a page turn. When the next press starts, Android decides whether it continues that click. A continuation prevents shutdown and withdraws the pending page turn. A short second press is quiet. Holding it starts speech after a physical check. A fresh lone hold can still shut down a frozen reader if Android and the power input remain operational.
+A press on a sleeping R1 wakes the device. Once the reader is awake, a short press prepares a page turn. When the next press starts, Android decides whether it continues that click. On V2, a continuation prevents shutdown and withdraws the pending page turn. A short second press is quiet. Holding it starts speech after a physical check. A fresh lone hold can still shut down a frozen reader if Android and the power input remain operational.
 
 Ordinary reader bindings can change with an APK update. Changes to wake, shutdown, input routing or the physical sample schedule require a firmware update.
 
@@ -73,10 +96,10 @@ val detector = ButtonGestureDetector(
 | `onSingleTapConfirmed` | Matching Android confirmation after the supplied deadline | Advance only if the same visit is eligible. |
 | `onMultiTap` | Second or subsequent short release | A short second press disarms speech. |
 | `onMultiTapConfirmed` | At the maximum count for a multi-tap, or on Android confirmation | A double does nothing. A triple starts a new story, including while waiting for an image. |
-| `onLongPress` | First eligible physical sample at or beyond the threshold | Only one preceding tap can start speech. |
-| `onHold` | Further physical samples | Renew listening while the second press continues. |
+| `onLongPress` | First eligible physical sample at or beyond the threshold | V2 requires one preceding click. V3 follows the layout latched by Android. |
+| `onHold` | Further physical samples | Renew listening while the speech press continues. |
 | `onVeryLongPress` | First sample reaching three seconds, once per hold | Available to future features. No action assigned. |
-| `onLongPressUp` | A matching physical release | Finish a live second hold once. |
+| `onLongPressUp` | A matching physical release | Finish a live speech hold once. |
 | `onCancel` | Active sequence interrupted, invalid or expired | Drop provisional work and discard speech. |
 
 A provisional single cannot buy a page. A confirmed single or triple can start paid work and [automatic refills](R1_BOOK.md#preparing-eight-pages-at-a-time). The 1750 policy allows a short press of up to 350 ms and a 1–350 ms gap. Android schedules confirmation 50 ms after the gap, about 400 ms after release. It rechecks the physical key and foreground session before sending. The app drops the pending click one second after the supplied deadline if confirmation never arrives. An app timeout can only cancel. Even a detector configured for single clicks alone waits for confirmation. The default triple confirms at the third short release and starts a one-second quiet period.
@@ -85,7 +108,7 @@ The maximum click count and hold thresholds are configurable. A count of one sti
 
 ## Ownership and limits
 
-- [Haretic policy](../haretic/increments/voice/STAGE5.md) handles wake, routing and a fresh ten-second power hold. A qualifying continuation cannot arm software shutdown. Releasing, waiting over 350 ms and holding again always starts a new sequence. Hardware reset behavior still needs a physical test.
+- [Haretic policy](../haretic/increments/voice/STAGE5.md) handles wake, routing and a fresh ten-second power hold on V2. A qualifying continuation cannot arm software shutdown. Releasing, waiting over 350 ms and holding again always starts a new sequence. Hardware reset behavior still needs a physical test.
 - [ConnectedApplication](../android/app/src/connectedLab/java/org/primer/book/ConnectedApplication.kt) checks sender, package, lock, focus, narration and the exit slider. It converts the system broadcast to a `ButtonEvent` with a focus session and the physical down and event times. It cancels input on page changes, focus loss, navigation and protocol changes. A raw event never goes through both recognizers.
 - [VoiceApplication](../android/app/src/voiceLab/java/org/primer/book/VoiceApplication.kt) alone owns local capture. The physical press can outlast a canceled recording. Repeated screen taps during that press must never become paid page requests. See [voice behavior](PUSH_TO_TALK.md).
 - A missing, mismatched or expired predecessor cannot start speech. A late confirmation cannot interrupt an active hold. A policy cancellation does not advance the page interruption cutoff. A fresh down already in transit can still be accepted. Test the physical scan, focus transitions and delayed dispatch on hardware. Check the microphone privacy indicator during a supervised trial.

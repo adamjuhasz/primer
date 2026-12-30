@@ -60,7 +60,7 @@ class DecoderTest {
                     samples.get(frame)
                     // Simulated capture and key release. Hold up to one delivery window
                     // of frames back just as the live worker does.
-                    val ready = minOf(release, start + samples.position() / 16 + DoubleHold.DELIVERY_MS)
+                    val ready = minOf(release, start + samples.position() / 16 + SpeechHold.DELIVERY_MS)
                     val wait = ready - SystemClock.uptimeMillis()
                     if (wait > 0) SystemClock.sleep(wait)
                     if (!decoder.feed(frame).isNullOrBlank() && first < 0) first = SystemClock.uptimeMillis() - start

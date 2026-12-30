@@ -28,10 +28,11 @@ class ReaderButtonGesturesTest {
         }
     }
 
-    private data class Voice(val phase: String, val firstUp: Long, val event: ButtonEvent)
+    private data class Voice(val phase: String, val anchor: Long, val event: ButtonEvent)
 
     private val clock = Clock()
     private var session = 1L
+    private var protocol = PrimerLink.Protocol.LINKED
     private var eligible = true
     private val prepared = mutableListOf<ButtonEvent>()
     private val advances = mutableListOf<ButtonEvent>()
@@ -46,7 +47,8 @@ class ReaderButtonGesturesTest {
         },
         newStory = { resets.add(it) },
         voice = { phase, first, event -> speech.add(Voice(phase, first, event)) },
-        cancelSpeech = { cancellations++ }
+        cancelSpeech = { cancellations++ },
+        protocol = { protocol }
     )
 
     private fun send(action: ButtonEvent.Action, down: Long, at: Long = down, now: Long = at,
@@ -279,5 +281,113 @@ class ReaderButtonGesturesTest {
         clock.advance(16000)
         assertEquals(listOf(15100L), advances.map { it.eventTime })
         assertEquals(0, cancellations)
+    }
+
+    @Test fun directHoldPinsFreshDownAndReleasesSpeechPastShutdownDeadline() {
+        protocol = PrimerLink.Protocol.DIRECT
+        send(DOWN, 100)
+        assertEquals(listOf("down"), speech.map { it.phase })
+        for (at in 550L..11550L step 1000) send(HELD, 100, at)
+        send(UP, 100, 12200)
+        assertEquals(listOf("down", "start") + List(11) { "held" } + "finish", speech.map { it.phase })
+        assertTrue(speech.all { it.anchor == 100L })
+        noTurn()
+        val up = tap(15000)
+        send(CONFIRM, 15000, 15500)
+        assertEquals(listOf(up), advances)
+    }
+
+    @Test fun shutdownConsumesPendingTapAndNeverTalksEvenOnAnEarlyRelease() {
+        protocol = PrimerLink.Protocol.DIRECT
+        tap(100)
+        val late = clock.queued()
+        send(DOWN, 200, previous = 100)
+        send(CONFIRM, 100, 550)
+        late.run()
+        for (at in 650L..9650L step 1000) send(HELD, 200, at, previous = 100)
+        send(UP, 200, 10199, previous = 100)
+        assertEquals(listOf("down", "click"), speech.map { it.phase })
+        noTurn()
+        val up = tap(12000)
+        send(CONFIRM, 12000, 12500)
+        assertEquals(listOf(up), advances)
+    }
+
+    @Test fun directModeRejectsOrphanShutdownAndStillResetsOnThreeReleases() {
+        protocol = PrimerLink.Protocol.DIRECT
+        send(DOWN, 200, previous = 100)
+        send(HELD, 200, 650, previous = 100)
+        send(UP, 200, 700, previous = 100)
+        assertTrue(speech.isEmpty())
+        tap(1000)
+        tap(1100, previous = 1000)
+        val up = tap(1200, previous = 1100)
+        assertEquals(listOf(up), resets)
+        assertTrue(advances.isEmpty())
+        assertEquals(listOf("down", "click"), speech.map { it.phase })
+    }
+
+    @Test fun directHoldCannotSurviveCancellationOrAMissingPhysicalSample() {
+        protocol = PrimerLink.Protocol.DIRECT
+        send(DOWN, 100)
+        send(HELD, 100, 550)
+        clock.advance(3050)
+        send(UP, 100, 3051)
+        send(DOWN, 4000)
+        send(HELD, 4000, 4450)
+        session = 4500
+        send(UP, 4000, 4600)
+        assertEquals(2, cancellations)
+        assertEquals(listOf("down", "start", "down", "start"), speech.map { it.phase })
+        noTurn()
+    }
+
+    @Test fun claimedSystemDoubleCancelsReaderTripleEvenWithLateUpAndConfirm() {
+        for (mode in listOf(PrimerLink.Protocol.LINKED, PrimerLink.Protocol.DIRECT)) {
+            protocol = mode
+            val start = if (mode == PrimerLink.Protocol.LINKED) 100L else 2000L
+            tap(start)
+            val single = clock.queued()
+            tap(start + 100, previous = start)
+            val double = clock.queued()
+            send(CANCEL, start + 100, start + 160, previous = start)
+            tap(start + 200, previous = start + 100)
+            single.run()
+            double.run()
+            send(CONFIRM, start + 100, start + 550, previous = start)
+            noTurn()
+        }
+        assertEquals(2, cancellations)
+        assertTrue(speech.none { it.phase == "start" })
+        val up = tap(3000)
+        send(CONFIRM, 3000, 3450)
+        assertEquals(listOf(up), advances)
+    }
+
+    @Test fun systemCanClaimBeforeDeliveringSecondDown() {
+        protocol = PrimerLink.Protocol.DIRECT
+        tap(100)
+        send(CANCEL, 200, 240, previous = 100)
+        send(DOWN, 200, now = 250)
+        send(HELD, 200, 650)
+        send(UP, 200, 700)
+        noTurn()
+        assertEquals(1, cancellations)
+        assertEquals(listOf("down", "click"), speech.map { it.phase })
+    }
+
+    @Test fun overlapCanceledBeforeOrAfterShortReleaseNeverPurchasesAPage() {
+        protocol = PrimerLink.Protocol.DIRECT
+        send(DOWN, 100)
+        reader.suppressSideTap()
+        send(UP, 100, 300, until = 650)
+        send(CONFIRM, 100, 700)
+        tap(1000)
+        reader.suppressSideTap()
+        send(CONFIRM, 1000, 1450)
+        noTurn()
+        val up = tap(2000)
+        send(CONFIRM, 2000, 2450)
+        assertEquals(listOf(up), advances)
     }
 }

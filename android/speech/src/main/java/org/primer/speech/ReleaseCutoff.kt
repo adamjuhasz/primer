@@ -6,11 +6,11 @@ internal class ReleaseCutoff {
     val released get() = end != Long.MAX_VALUE
 
     fun end(at: Long, now: Long): Boolean {
-        if (at < 0 || at > now || now - at > DoubleHold.DELIVERY_MS || released) return false
+        if (at < 0 || at > now || now - at > SpeechHold.DELIVERY_MS || released) return false
         end = at
         return true
     }
 
-    fun waitForRelease(frame: Long, now: Long) = !released && now - frame <= DoubleHold.DELIVERY_MS
+    fun waitForRelease(frame: Long, now: Long) = !released && now - frame <= SpeechHold.DELIVERY_MS
     fun includes(frame: Long) = frame < end
 }

@@ -2,12 +2,12 @@ package org.primer.speech
 
 import org.junit.Assert.*
 import org.junit.Test
-import org.primer.speech.DoubleHold.Effect
+import org.primer.speech.SpeechHold.Effect
 
 class TapRaceTest {
     @Test fun cancellationKeepsLaterTapsInsideTheSamePressOutOfTheStory() {
         for (raw in listOf(false, true)) {
-            val press = SecondPress()
+            val press = SpeechPress()
             press.edge("click", 50, 100, raw)
             assertFalse(press.contains(160))
             press.edge("down", 200, 200, raw)
@@ -27,7 +27,7 @@ class TapRaceTest {
 
     @Test fun shortDoubleOrLostReleaseCannotBlockFutureTapsIndefinitely() {
         for (raw in listOf(false, true)) {
-            val press = SecondPress()
+            val press = SpeechPress()
             press.edge("down", 200, 200, raw)
             press.edge("click", 200, 310, raw)
             assertFalse(press.contains(320))
@@ -41,7 +41,7 @@ class TapRaceTest {
 
     @Test fun tapBeforeFirstHeldMessageCannotStartRecordingOrOrderAPage() {
         for (raw in listOf(false, true)) for (at in listOf(250L, 670L)) {
-            val turn = DoubleHold(100, 1, 42, raw)
+            val turn = SpeechHold(100, 1, 42, if (raw) SpeechHold.Trigger.LINKED else SpeechHold.Trigger.CLASSIFIED)
             assertFalse(turn.deferTap(150))
             assertEquals(Effect.WAIT, turn.edge("down", 100, 200, 200, 210))
             assertTrue(turn.deferTap(at))
@@ -51,7 +51,7 @@ class TapRaceTest {
         }
     }
 
-    private fun recording(raw: Boolean) = DoubleHold(100, 1, 42, raw).apply {
+    private fun recording(raw: Boolean) = SpeechHold(100, 1, 42, if (raw) SpeechHold.Trigger.LINKED else SpeechHold.Trigger.CLASSIFIED).apply {
         assertFalse(deferTap(175))
         assertEquals(Effect.WAIT, edge("down", 100, 200, 200, 210))
         assertEquals(Effect.LISTEN, edge("start", 100, 200, 650, 670))

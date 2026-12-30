@@ -1,0 +1,31 @@
+{
+  "version": 3,
+  "stage": 6,
+  "package": "org.primer.book",
+  "action": "org.primer.book.SIDE_KEY_V3",
+  "minApi": 34,
+  "senderUid": 1000,
+  "permission": "android.permission.DUMP",
+  "flags": ["FLAG_RECEIVER_REGISTERED_ONLY", "FLAG_RECEIVER_FOREGROUND"],
+  "extras": {"layout": "String", "phase": "String", "down": "Long", "at": "Long", "previousDown": "Long", "continueUntil": "Long"},
+  "phases": ["down", "held", "up", "confirm", "cancel"],
+  "absent": -1,
+  "reader": "org.primer.book.BookActivity",
+  "setting": "primer_side_button_layout",
+  "defaultLayout": "hold_to_talk",
+  "layouts": {
+    "hold_to_talk": {"speech": 0, "shutdown": 1},
+    "click_hold_to_talk": {"speech": 1, "shutdown": 0}
+  },
+  "timingMs": {
+    "click": 350, "confirmGuard": 50, "shutdown": 10000, "firstSample": 450,
+    "sample": 1000, "delivery": 350, "lease": 2500
+  },
+  "legacy": ["org.primer.book.SIDE_CLICK", "org.primer.book.SIDE_VOICE"],
+  "home": "org.primer.book.HomeActivity",
+  "readerProcess": ":reader",
+  "launcher": "com.android.launcher3",
+  "return": "org.primer.book.ReturnToPrimerActivity",
+  "heartbeat": "org.primer.book.HeartbeatService",
+  "watchdogMs": {"period": 2000, "timeout": 12000, "grace": 4000, "systemInterval": 30000, "stable": 600000}
+}

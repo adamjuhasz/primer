@@ -12,7 +12,7 @@ from check_increment import (PREFIX, RELEASE, RESTORED, VERSION, VERSIONS, block
                              reviewed, compare_filesystems, compare_operations, adjusted_tree,
                              descriptors, expected_descriptor, inspect_super, pinned_installer,
                              ranges, update)
-from haretic.increments.base import ARTWORK, PRIOR_SYSTEMS, VOICE_SYSTEM, replacements
+from haretic.increments.base import ARTWORK, LINK_SYSTEM, PRIOR_SYSTEMS, VOICE_SYSTEM, replacements
 
 
 class IncrementTests(unittest.TestCase):
@@ -20,17 +20,17 @@ class IncrementTests(unittest.TestCase):
         system = "a" * 64
         self.assertEqual(replacements(1, None, None, None), {})
         for stage, expected in [(2, {"system"}), (3, {"system", "product"}), (4, {"system", "product"}),
-                                (5, {"system", "product"})]:
-            changes = replacements(stage, "file", system, "artwork" if stage in (3, 4, 5) else None)
+                                (5, {"system", "product"}), (6, {"system", "product"})]:
+            changes = replacements(stage, "file", system, "artwork" if stage in (3, 4, 5, 6) else None)
             self.assertEqual(set(changes), expected)
             self.assertEqual({k: v[1] for k, v in changes.items()}, reviewed(stage, system))
         for args in [(1, "file", system, None), (2, None, system, None),
                      (2, "file", system, "art"), (3, "file", system, None),
                      (4, "file", system, None), (4, "file", None, "art"), (5, "file", system, None),
-                     (5, "file", None, "art"), (6, "file", system, "art")]:
+                     (5, "file", None, "art"), (6, "file", system, None), (7, "file", system, "art")]:
             with self.assertRaises(ValueError):
                 replacements(*args)
-        for args in [(1, system), (2, None), (3, "bad"), (4, None), (4, "bad"), (5, None), (5, "bad"), (6, system)]:
+        for args in [(1, system), (2, None), (3, "bad"), (4, None), (4, "bad"), (5, None), (5, "bad"), (6, "bad"), (7, system)]:
             with self.assertRaises(ValueError):
                 reviewed(*args)
         self.assertEqual(list(VERSIONS.values()), sorted(set(VERSIONS.values())))
@@ -58,6 +58,45 @@ class IncrementTests(unittest.TestCase):
                     reviewed(5, previous)
                 with self.assertRaises(ValueError):
                     replacements(5, "system", previous, "product")
+
+    def test_hold_requires_new_system_and_same_artwork(self):
+        self.assertEqual(VERSIONS[6], "haretic-20261230-0200-primerhold")
+        self.assertEqual(reviewed(5, LINK_SYSTEM), {"system": LINK_SYSTEM, "product": ARTWORK})
+        for previous in PRIOR_SYSTEMS | {VOICE_SYSTEM, LINK_SYSTEM, "9b629780c2bde2265b9897ff81ca505279171f8d571f559eaef539b590d47456"}:
+            with self.subTest(previous=previous):
+                with self.assertRaises(ValueError):
+                    reviewed(6, previous)
+                with self.assertRaises(ValueError):
+                    replacements(6, "system", previous, "product")
+
+    def test_hold_checks_both_payloads_and_simulates_from_link(self):
+        api = Mock()
+        api.package.IMAGES = [("vbmeta", "vbmeta.img", None), ("super", "super.img", None)]
+        api.package.file_name.return_value = VERSIONS[6] + "-r1_bvN.tar.xz"
+        api.package.NAME.fullmatch.return_value = {"version": VERSIONS[6]}
+        api.flow.avb_parse.return_value = ({"com.haretic.version": VERSIONS[6]}, None)
+        system = "f" * 64
+        with TemporaryDirectory() as temp, patch.object(pack_increment.os, "umask"), \
+                patch.object(pack_increment, "pinned_installer", return_value=api), \
+                patch.object(pack_increment, "checked_stock"), \
+                patch.object(pack_increment, "inspect_super") as inspect:
+            folder = Path(temp)
+            (folder / "vbmeta.img").write_bytes(bytes(65536))
+            (folder / "super.img").write_bytes(b"fixture")
+            record = {p.name: pack_increment.sha(p) for p in folder.iterdir()}
+            (folder / "images.json").write_text(json.dumps(record))
+            for payload, artwork in [(LINK_SYSTEM, ARTWORK), (system, "wrong")]:
+                inspect.return_value = (b"", {"system": (1, payload, ""), "product": (1, artwork, "")})
+                with self.assertRaises(ValueError):
+                    pack_increment.pack(folder, 6, system)
+            api.package.build.assert_not_called()
+        stock = Mock(version="stock")
+        candidate = Mock(version=VERSIONS[6])
+        run = Mock(order=["super"], counts={"super": 100})
+        with patch("check_increment.simulate", return_value=run), patch("builtins.print"), \
+                patch("check_increment.update", return_value=run) as upgrade:
+            compare_operations(None, stock, candidate, 6)
+            self.assertEqual(upgrade.call_args.args[1].version, VERSIONS[5])
 
     def test_relabelled_super_rejected_before_packing(self):
         api = Mock()

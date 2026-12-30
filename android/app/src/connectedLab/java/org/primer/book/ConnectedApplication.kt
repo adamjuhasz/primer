@@ -39,7 +39,7 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         singleClick = null
     }
     // Only voiceLab can arm a microphone.
-    internal open fun armVoice(activity: BookActivity, firstUp: Long, raw: Boolean) {}
+    internal open fun armVoice(activity: BookActivity, anchor: Long, protocol: PrimerLink.Protocol) {}
     internal open fun voiceEdge(activity: BookActivity, phase: String, first: Long, down: Long, at: Long, raw: Boolean) {}
     internal open fun clearPressInterval() {}
     internal open val voiceEnabled: Boolean get() = false
@@ -56,18 +56,25 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         preparePage = { event ->
             cancelVoice()
             reader?.takeIf { it.activeSince == event.session }?.let {
-                prepareSideTap(it, event.eventTime, raw = true)
+                prepareSideTap(it, event.eventTime, checkNotNull(sequence.protocol))
             }
         },
         newStory = { event -> reader?.let { resetStory(it, event.session) } },
-        voice = { phase, firstUp, event ->
+        voice = { phase, anchor, event ->
             reader?.takeIf { it.activeSince == event.session }?.let {
-                voiceEdge(it, phase, firstUp, event.downTime, event.eventTime, raw = true)
+                if (phase == "down" && sequence.protocol == PrimerLink.Protocol.DIRECT) {
+                    cancelVoice()
+                    if (!generation.busy) armVoice(it, anchor, PrimerLink.Protocol.DIRECT)
+                }
+                voiceEdge(it, phase, anchor, event.downTime, event.eventTime, raw = true)
                 if (phase == "click") cancelVoice()
             }
         },
-        cancelSpeech = ::clearSpeech
+        cancelSpeech = ::clearSpeech,
+        protocol = { checkNotNull(sequence.protocol) }
     )
+
+    internal fun suppressSideTap() = buttons.suppressSideTap()
 
     private fun clearSpeech() {
         clearPressInterval()
@@ -97,7 +104,7 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
             val api = Build.VERSION.SDK_INT
             val uid = if (Build.VERSION.SDK_INT >= 34) sentFromUid else -1
             if (!PrimerLink.accepts(intent.action, api, uid, voiceEnabled)) return
-            val raw = intent.action == PrimerLink.LINKED
+            val raw = intent.action == PrimerLink.V2 || intent.action == PrimerLink.V3
             val activity = reader ?: return
             val down = intent.getLongExtra("down", -1)
             if (down >= 0 && down <= interruptedAt) return
@@ -107,12 +114,12 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
                 cancelButtonGestures()
                 return
             }
-            if (!sequence.accept(raw)) {
+            if (!sequence.accept(intent)) {
                 cancelButtonGestures()
                 return
             }
             when (intent.action) {
-                PrimerLink.LINKED -> {
+                PrimerLink.V2, PrimerLink.V3 -> {
                     val event = PrimerLink.event(intent, activity.activeSince)
                     // Policy cancel is per press. Advancing the page/focus cutoff
                     // here would also swallow a fresh DOWN already in transit.
@@ -136,7 +143,7 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         val session = activity.activeSince
         val reset = clicks.click(session, down, at, SystemClock.uptimeMillis())
         if (clicks.pendingSingle) {
-            val advance = prepareSideTap(activity, at, raw = false) ?: return
+            val advance = prepareSideTap(activity, at, PrimerLink.Protocol.CLASSIFIED) ?: return
             singleClick = object : Runnable {
                 override fun run() {
                     if (singleClick !== this) return
@@ -148,10 +155,10 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         if (reset) resetStory(activity, session)
     }
 
-    private fun prepareSideTap(activity: BookActivity, at: Long, raw: Boolean): (() -> Unit)? {
+    private fun prepareSideTap(activity: BookActivity, at: Long, protocol: PrimerLink.Protocol): (() -> Unit)? {
         val session = activity.activeSince
         val advance = activity.pendingSideTap() ?: return null
-        if (!generation.busy) armVoice(activity, at, raw)
+        if (protocol.speechTaps == 1 && !generation.busy) armVoice(activity, at, protocol)
         return {
             if (activity.activeSince == session && eligible(activity)) {
                 cancelVoice()

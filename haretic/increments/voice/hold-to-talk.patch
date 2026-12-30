@@ -1,0 +1,177 @@
+--- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
++++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+@@ -972,6 +972,8 @@
+                     Settings.Secure.SYSTEM_NAVIGATION_KEYS_ENABLED), false, this,
+                     UserHandle.USER_ALL);
+             resolver.registerContentObserver(Settings.Global.getUriFor(
++                    PRIMER_SIDE_LAYOUT), false, this, UserHandle.USER_ALL);
++            resolver.registerContentObserver(Settings.Global.getUriFor(
+                     Settings.Global.POWER_BUTTON_SHORT_PRESS), false, this,
+                     UserHandle.USER_ALL);
+             resolver.registerContentObserver(Settings.Global.getUriFor(
+@@ -1356,6 +1358,10 @@
+     private static final long PRIMER_CLICK_MS = 350;
+     private static final long PRIMER_CONFIRM_GUARD_MS = 50;
+     private static final long PRIMER_SHUTDOWN_MS = 10_000;
++    private static final String PRIMER_SIDE_LAYOUT = "primer_side_button_layout";
++    private static final String PRIMER_HOLD_TO_TALK = "hold_to_talk";
++    private static final String PRIMER_CLICK_HOLD_TO_TALK = "click_hold_to_talk";
++    private volatile boolean mPrimerClickHoldToTalk;
+     private volatile Object mPrimerSession = new Object();
+     private volatile PrimerPress mPrimerPressed;
+     private PrimerPress mPrimerDelivered;
+@@ -1424,15 +1430,24 @@
+         final WindowState focus = mDefaultDisplayFocus;
+         final boolean wake = !interactive || !mDefaultDisplayPolicy.isAwake();
+         final boolean reader = !wake && primerActive(focus, session);
+-        // The very same predecessor both exempts shutdown and links app events.
++        // Only the immediate physical predecessor can link this press.
+         final long previousDown = reader && prior != null && session == prior.session
+                 && focus == prior.focus && prior.sameDevice(input)
+                 && down > prior.continueUntil - PRIMER_CLICK_MS && down <= prior.continueUntil
+                 ? prior.down : -1;
+-        final PrimerPress press = new PrimerPress(input, down, session, focus, reader, wake, previousDown);
++        // Snapshot the cached setting once per sequence. Never consult Settings on input.
++        final boolean clickHoldToTalk = previousDown >= 0
++                ? prior.clickHoldToTalk : mPrimerClickHoldToTalk;
++        final PrimerPress press = new PrimerPress(input, down, session, focus, reader, wake,
++                previousDown, clickHoldToTalk);
+         mPrimerPressed = press;
+-        if (press.previousDown < 0) mHandler.postAtTime(press.power, down + PRIMER_SHUTDOWN_MS);
+-        mHandler.post(press::begin);
++        // Decide once at DOWN. A lost focus, ambiguous route or delayed
++        // lock-task transition must never turn a speech hold into shutdown.
++        final String owner = focus == null ? null : focus.getOwningPackage();
++        if (wake || (!reader && owner != null && !owner.isEmpty() && !PRIMER_BOOK.equals(owner))) {
++            mHandler.postAtTime(press.power, down + PRIMER_SHUTDOWN_MS);
++        }
++        mHandler.post(() -> press.begin(previousDown >= 0 ? prior : null));
+         if (wake) wakeUpFromWakeKey(event);
+         return press.consume;
+     }
+@@ -1448,12 +1463,18 @@
+         final WindowState focus;
+         final boolean reader;
+         final boolean consume;
++        final boolean clickHoldToTalk;
++        // Handler only. Physical routing and link metadata remain on the input thread.
++        boolean beganLocked;
++        boolean powerHold;
++        boolean claimed;
+         final Runnable tick = this::heartbeat;
+         final Runnable confirm = this::confirmClick;
+         final Runnable power = this::shutdown;
+ 
+         PrimerPress(InputDevice input, long down, Object session, WindowState focus,
+-                boolean reader, boolean wake, long previousDown) {
++                boolean reader, boolean wake, long previousDown, boolean clickHoldToTalk) {
++            this.clickHoldToTalk = clickHoldToTalk;
+             this.input = input;
+             generation = input.getGeneration();
+             this.down = down;
+@@ -1492,19 +1513,35 @@
+         }
+ 
+         void send(String phase, long at) {
+-            final Intent event = new Intent(PRIMER_BOOK + ".SIDE_KEY_V2")
++            final Intent event = new Intent(PRIMER_BOOK + ".SIDE_KEY_V3")
+                     .setPackage(PRIMER_BOOK).addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY
+                             | Intent.FLAG_RECEIVER_FOREGROUND)
+                     .putExtra("phase", phase).putExtra("down", down).putExtra("at", at)
++                    .putExtra("layout", clickHoldToTalk ? PRIMER_CLICK_HOLD_TO_TALK : PRIMER_HOLD_TO_TALK)
+                     .putExtra("previousDown", previousDown)
+                     .putExtra("continueUntil", "up".equals(phase) ? continueUntil : -1L);
+             mContext.sendBroadcastAsUser(event, UserHandle.CURRENT, null,
+                     BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle());
+         }
+ 
+-        void begin() {
++        void begin(PrimerPress predecessor) {
++            // Keep short releases linked in hardware even after a system claim.
++            // A third press in that chain cannot become an orphan single click.
++            if (claimed || (predecessor != null && predecessor.claimed)) {
++                claimForSystem();
++                return;
++            }
++            // The handler checks lock task independently of app responsiveness
++            // and event delivery deadlines. No third or later hold can arm power.
++            beganLocked = eligible();
++            final boolean second = predecessor != null && predecessor.beganLocked
++                    && predecessor.previousDown < 0;
++            powerHold = beganLocked && (clickHoldToTalk ? predecessor == null : second);
++            if (powerHold && mPrimerPressed == this) {
++                mHandler.postAtTime(power, down + PRIMER_SHUTDOWN_MS);
++            }
+             final PrimerPress prior = mPrimerDelivered;
+-            final boolean active = eligible() && SystemClock.uptimeMillis() - down <= 250;
++            final boolean active = beganLocked && SystemClock.uptimeMillis() - down <= 250;
+             if (prior != null && (!active || prior.session != session || prior.focus != focus
+                     || !prior.sameDevice(input))) prior.cancel();
+             if (!active) return;
+@@ -1515,7 +1552,9 @@
+         }
+ 
+         void shutdown() {
+-            if (!ActivityManager.isUserAMonkey() && stillDown()) {
++            if (reader && !eligible()) return;
++            if (!ActivityManager.isUserAMonkey() && stillDown()
++                    && (!reader || primerActive(focus, session))) {
+                 mWindowManagerFuncs.shutdown(false);
+             }
+         }
+@@ -1524,6 +1563,12 @@
+             if (mPrimerDelivered != this || mPrimerPressed != this) return;
+             if (!eligible() || !stillDown()) {
+                 if (mPrimerPressed == this) cancel();
++                return;
++            }
++            // A verified hold is past the click window. Revoke any provisional
++            // app action now, without waiting for the independent shutdown deadline.
++            if (powerHold) {
++                claimForSystem();
+                 return;
+             }
+             final long now = SystemClock.uptimeMillis();
+@@ -1570,7 +1615,24 @@
+             send("confirm", now);
+         }
+ 
++        // Policy handler only. Claiming a sequence ends app delivery, not the
++        // physical press. Its release still disarms power in end().
++        void claimForSystem() {
++            claimed = true;
++            final PrimerPress delivered = mPrimerDelivered;
++            if (delivered == this || (delivered != null && delivered.down == previousDown
++                    && delivered.session == session && delivered.focus == focus
++                    && delivered.sameDevice(input))) {
++                delivered.cancelDelivery();
++            }
++        }
++
+         void cancel() {
++            mHandler.removeCallbacks(power);
++            cancelDelivery();
++        }
++
++        void cancelDelivery() {
+             mHandler.removeCallbacks(confirm);
+             mHandler.removeCallbacks(tick);
+             mPrimerDelivered = null;
+@@ -3917,6 +3979,8 @@
+                 updateRotation = true;
+             }
+ 
++            mPrimerClickHoldToTalk = PRIMER_CLICK_HOLD_TO_TALK.equals(
++                    Settings.Global.getString(resolver, PRIMER_SIDE_LAYOUT));
+             mShortPressOnPowerBehavior = Settings.Global.getInt(resolver,
+                     Settings.Global.POWER_BUTTON_SHORT_PRESS,
+                     mContext.getResources().getInteger(
+@@ -8061,6 +8125,8 @@
+ 
+     @Override
+     public void dump(String prefix, PrintWriter pw, String[] args) {
++        pw.print(prefix); pw.print("mPrimerSideButtonLayout=");
++        pw.println(mPrimerClickHoldToTalk ? PRIMER_CLICK_HOLD_TO_TALK : PRIMER_HOLD_TO_TALK);
+         pw.print(prefix); pw.print("mSafeMode="); pw.print(mSafeMode);
+                 pw.print(" mSystemReady="); pw.print(mSystemReady);
+                 pw.print(" mSystemBooted="); pw.println(mSystemBooted);

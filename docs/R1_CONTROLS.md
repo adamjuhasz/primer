@@ -20,6 +20,15 @@ These controls describe the [stage 5 system](../haretic/increments/voice/STAGE5.
 
 Keep each short click and gap within **350 ms**. After a triple, wait one second. A voice turn needs a settled picture and a fresh first click after waking. The second press can start listening after 450 ms. Stage 5 checks that the second press stays down.
 
+## PrimerLink V3 controls
+
+The table above applies to the installed V2 pair. With **both V3 firmware and the updated voiceLab reader**, use these gestures in the awake, focused, locked book. Updating the APK alone leaves the V2 gestures in place.
+
+- **Speak** by holding the first press for at least 450 ms. Wait for **Listening**, speak and release.
+- **Power off** by clicking once, pressing again within 350 ms and holding that second press for ten seconds. Android handles shutdown even if the reader stalls. Outside Primer, use the original long power hold.
+
+Wake, single click and triple-click work as before.
+
 ## Reading together
 
 - **Listen and watch.** After a new opening or a turn by tap, click or voice, the storyteller can keep reading. Within a set, the next prepared picture appears after the clip finishes. The bottom-right corner lifts, the picture shows through the back, and the page tears across the top and flies away. Turning back with the wheel reverses the motion.

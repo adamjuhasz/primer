@@ -22,6 +22,8 @@ The [verified installation](docs/HARDWARE_SESSION.md) pairs **1750-primerlink** 
 | Leave or return | Swipe almost the full width to the right, then slide the arrow right within eight seconds. Open the Primer fox in the app drawer to return. |
 | Power off | Let updates and turns finish. Wait a second after any click, then hold the side button for ten seconds. |
 
+**PrimerLink V3 changes two gestures.** With the new firmware and matching voiceLab reader, hold the first press to speak. To power off in the awake, focused, locked book, click once, press again within 350 ms and hold for ten seconds. The installed V2 pair still uses the table above. An APK update alone cannot switch these controls.
+
 Read the [control guide](docs/R1_CONTROLS.md) for brightness, startup, pause and retry behavior. A new story uses [one of three characters](docs/SEED_STORIES.md). The reader plans [eight pages at a time](docs/R1_BOOK.md#preparing-eight-pages-at-a-time), draws two sheets of four and prepares one set ahead. During automatic reading the [paper tears up and left](docs/PAGE_TURN.md) between narrations.
 
 ## Build and test on a Mac

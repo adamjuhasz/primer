@@ -4,20 +4,24 @@
 
 The stage 4 fallback discards speech at eight seconds and can shut down at ten seconds.
 
-## Supervised voice test
+## PrimerLink V3
+
+With V3 firmware and the matching voiceLab reader, hold the **first press** for at least 450 ms to start listening in the awake, focused, locked book. A click followed within 350 ms by a ten-second second hold requests shutdown. An APK update alone keeps the installed V2 controls below.
+
+## Supervised voice test on V2
 
 1. Wake the R1 if needed. Wait for a settled picture, the end of narration and the two-second cooldown. The wake press does not count.
 2. Click and release within 350 ms. Within another 350 ms press again and hold. The second hold needs at least 450 ms to start listening.
 3. Wait for **Listening**. Say a short idea such as “More bears” and release well before eight seconds. Never include names or personal details. Only an adult should speak to this test reader.
 4. Keep your finger off the picture. A tap during the hold cancels listening. **Thinking** means the microphone is stopping and the R1 is finishing the transcript. A usable idea starts a new page. The swirl shows the accepted wording until the paper starts to turn or the request stops.
 
-A short double-click stays quiet. A single hold never starts speech. Turning the wheel, opening the exit slider, sleeping or losing focus cancels listening. A request already sent can finish after interruption.
+A short double-click stays quiet. On V2, a single hold never starts speech. Turning the wheel, opening the exit slider, sleeping or losing focus cancels listening. A request already sent can finish after interruption.
 
 ## Voice and autoplay
 
 During autoplay, turn the wheel once to pause after this page. The reader waits for narration to finish before accepting a new voice gesture or page change. An early tap can sound a quiet cue. Try again once the voice stops.
 
-**Release to submit. No tap is required.** Once the reader receives the second press, a tap during that hold cancels the idea without buying a page. This includes the brief wait for **Listening**. Repeated taps during the canceled hold do nothing until release or the last confirmed hold expires. A tap just after release or during **Thinking** waits for the result. Repeated taps count once. The app allows up to 350 ms for a release message already in transit and checks the physical event times.
+**Release to submit. No tap is required.** Once the reader receives the speech press, a tap during that hold cancels the idea without buying a page. This includes the brief wait for **Listening**. Repeated taps during the canceled hold do nothing until release or the last confirmed hold expires. A tap just after release or during **Thinking** waits for the result. Repeated taps count once. The app allows up to 350 ms for a release message already in transit and checks the physical event times.
 
 - A usable idea wins and requests one new branch from the current picture. A rejected online writing result stops that turn.
 - If recognition finishes without a usable idea or times out, a waiting tap can request one ordinary continuation while the same page is still eligible. With no tap, expect **Try again**.
@@ -29,7 +33,7 @@ The [button guide](BUTTON_GESTURES.md#device-wide-coordination) explains how And
 
 The reader's [button detector](BUTTON_GESTURES.md) recognizes the gesture. It waits for a physical check 450–800 ms into the second press before starting the mic. The system checks again about once a second. Each valid held message renews a 2.5-second deadline. The reader keeps the screen awake during this capture. The stage 5 software sets no fixed total speech duration. Missing hold samples past the deadline end capture without submission. Only a matching release can finish it.
 
-A qualifying second press in the same session on the same input never arms software shutdown. For shutdown, release, wait more than 350 ms and make a separate lone ten-second hold. Hardware reset limits remain unverified.
+On V2, a qualifying second press in the same session on the same input never arms software shutdown. For shutdown, release, wait more than 350 ms and make a separate lone ten-second hold. Hardware reset limits remain unverified.
 
 ## What goes where
 
@@ -58,4 +62,4 @@ The [stage 5 boot check](HARDWARE_SESSION.md) found the receiver registered and 
 
 - With the reader quiet, check waking, a short double and a canceled second hold. Check that the mic indicator clears and the page stays put. A mistimed double can buy a page.
 - **Only with explicit spending approval**, check a single click, triple reset, a short spoken idea and a silent hold with a tap after release. Check that a valid idea wins over the tap. Pause with the wheel during automatic narration. Check receipts before retrying.
-- Keep the second hold below eight seconds. Test shutdown separately from updates and generation. Use [host replay](BUTTON_GESTURES.md#replay-checks) for missed samples and long holds.
+- On V2, keep the second hold below eight seconds. Test shutdown separately from updates and generation. Use [host replay](BUTTON_GESTURES.md#replay-checks) for missed samples and long holds.

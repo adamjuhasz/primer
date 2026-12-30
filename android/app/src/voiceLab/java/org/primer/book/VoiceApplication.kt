@@ -4,18 +4,18 @@ import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import org.primer.speech.DoubleHold
+import org.primer.speech.SpeechHold
 import org.primer.speech.LocalSpeech
-import org.primer.speech.SecondPress
+import org.primer.speech.SpeechPress
 
 /** Only this supervised APK has microphone permission and a recognizer. Main thread throughout. */
 class VoiceApplication : ConnectedApplication() {
     private val handler = Handler(Looper.getMainLooper())
     private val speech by lazy { LocalSpeech(this) }
     private var capture: LocalSpeech.Input? = null
-    private var hold: DoubleHold? = null
+    private var hold: SpeechHold? = null
     private var book: BookActivity? = null
-    private val secondPress = SecondPress()
+    private val speechPress = SpeechPress()
     private var rawHold = false
     private val tapExpired = Runnable {
         val target = book
@@ -51,21 +51,26 @@ class VoiceApplication : ConnectedApplication() {
         if (activity is BookActivity) speech.prepare()
     }
 
-    internal override fun armVoice(activity: BookActivity, firstUp: Long, raw: Boolean) {
+    internal override fun armVoice(activity: BookActivity, anchor: Long, protocol: PrimerLink.Protocol) {
         val token = activity.voiceToken() ?: return
-        rawHold = raw
-        hold = DoubleHold(firstUp, activity.activeSince, token, raw)
+        val trigger = when (protocol) {
+            PrimerLink.Protocol.CLASSIFIED -> SpeechHold.Trigger.CLASSIFIED
+            PrimerLink.Protocol.LINKED -> SpeechHold.Trigger.LINKED
+            PrimerLink.Protocol.DIRECT -> SpeechHold.Trigger.DIRECT
+        }
+        rawHold = protocol.raw
+        hold = SpeechHold(anchor, activity.activeSince, token, trigger)
         book = activity
     }
 
-    private fun eligible(target: BookActivity, turn: DoubleHold) =
+    private fun eligible(target: BookActivity, turn: SpeechHold) =
         book === target && hold === turn && turn.current(target.activeSince, target.voiceToken()) &&
             runCatching { lockedAndAwake() }.getOrDefault(false)
 
-    internal override fun clearPressInterval() = secondPress.reset()
+    internal override fun clearPressInterval() = speechPress.reset()
 
     internal override fun voiceEdge(activity: BookActivity, phase: String, first: Long, down: Long, at: Long, raw: Boolean) {
-        secondPress.edge(phase, down, at, raw)
+        speechPress.edge(phase, down, at, raw)
         if (phase == "click") return
         val turn = hold ?: return
         if (raw != rawHold || !eligible(activity, turn)) {
@@ -75,8 +80,8 @@ class VoiceApplication : ConnectedApplication() {
         val effect = turn.edge(phase, first, down, at, SystemClock.uptimeMillis(), coldStart = !speech.ready)
         handler.removeCallbacks(expire)
         when (effect) {
-            DoubleHold.Effect.WAIT -> Unit
-            DoubleHold.Effect.LISTEN -> {
+            SpeechHold.Effect.WAIT -> Unit
+            SpeechHold.Effect.LISTEN -> {
                 activity.voiceCue("Getting ready")
                 val preview: (String) -> Unit = { words ->
                     if (hold === turn) {
@@ -105,13 +110,13 @@ class VoiceApplication : ConnectedApplication() {
                     return
                 }
             }
-            DoubleHold.Effect.FINALIZE -> {
+            SpeechHold.Effect.FINALIZE -> {
                 handler.removeCallbacks(tapExpired)
                 if (raw) activity.window.decorView.keepScreenOn = false
                 capture?.finish(at)
                 activity.voiceCue("Thinking")
             }
-            DoubleHold.Effect.DISCARD -> {
+            SpeechHold.Effect.DISCARD -> {
                 cancelVoice()
                 return
             }
@@ -126,7 +131,8 @@ class VoiceApplication : ConnectedApplication() {
     }
 
     override fun deferVoiceTap(at: Long): Boolean {
-        val turn = hold ?: return secondPress.contains(at)
+        if (speechPress.contains(at)) suppressSideTap()
+        val turn = hold ?: return speechPress.contains(at)
         val first = !turn.tapped
         if (!turn.deferTap(at, SystemClock.uptimeMillis())) return false
         if (!turn.started) {

@@ -17,7 +17,6 @@ ORDER = ("super", "vbmeta_a", "lk_a", "logo", "md1img_b", "spmfw_b", "scp_b", "s
          "gz_b", "tee_b", "lk_b", "dtbo_b", "vendor_boot_b", "init_boot_b", "boot_a", "para")
 FIXED = {"lk_a": "lk.bin", "lk_b": "lk.bin", "logo": "logo.bin", "boot_a": "boot.img",
          "dtbo_a": "dtbo.img", "dtbo_b": "dtbo.img"}
-STAGE = voice.STAGE / "images"
 
 
 def simdata(api):
@@ -88,7 +87,7 @@ def inspect(api, disk, version, meta):
     return session
 
 
-def apply(api, session, archive, digest, version, work):
+def apply(api, session, archive, digest, version, work, plan=voice.LEGACY, system_sha256=None):
     check(archive.name == api.package.file_name(version, False, False), "Wrong archive name")
     pinned(archive, digest)
     # macOS exposes the private temp root via /var. Resolve just the new
@@ -100,16 +99,21 @@ def apply(api, session, archive, digest, version, work):
     pinned(archive, digest)
     folder = Path(pkg.folder)
     for name in set(FIXED.values()):
-        pinned(folder / name, voice.PINS[name])
+        pinned(folder / name, plan.pins[name])
     meta = pkg.read("vbmeta")
-    if version == voice.RETURN:
-        pinned(folder / "super.img", voice.PINS["super.img"])
-        voice.metadata((STAGE / "vbmeta.img").read_bytes(), meta)
+    if version == plan.target:
+        pinned(folder / "super.img", plan.pins["super.img"])
+        voice.metadata((plan.base / "images/vbmeta.img").read_bytes(), meta, plan)
     else:
-        check(version == voice.SOURCE and voice.sha(folder / "super.img") != voice.PINS["super.img"],
-              "Stage 5 needs a new super image")
+        check(version == plan.source and voice.sha(folder / "super.img") != plan.pins["super.img"],
+              "Update needs a new super image")
         _, partitions = checks.inspect_super(api, pkg)
-        checks.reviewed(5, partitions["system"][1])
+        if plan.stage == 6:
+            expected = checks.reviewed(plan.stage, system_sha256)
+            check(all(partitions[name][1] == pin for name, pin in expected.items()),
+                  "Unexpected stage 6 payload")
+        else:
+            checks.reviewed(plan.stage, partitions["system"][1])
     disk = session.dev
     baseline = disk.unchanged()
     disk.order.clear()
@@ -121,13 +125,18 @@ def apply(api, session, archive, digest, version, work):
     return inspect(api, disk, version, meta)
 
 
-def run(key_sha256, return_sha256, key_archive=None):
+def run(key_sha256, return_sha256, key_archive=None, plan=voice.LEGACY, system_sha256=None):
+    if plan.stage == 6:
+        check(key_sha256 and system_sha256, "Require the stage 6 archive and reviewed system digest")
+        checks.reviewed(plan.stage, system_sha256)
+    stage = plan.base / "images"
     os.umask(0o077)
     api = checks.pinned_installer()
     sim = simdata(api)
-    key = key_archive or checks.LOCAL / "increments/base5-linked" / api.package.file_name(voice.SOURCE, False, False)
-    back = voice.OUTPUT / api.package.file_name(voice.RETURN, False, False)
-    voice.inputs()
+    directory = "base6-hold" if plan.stage == 6 else "base5-linked"
+    key = key_archive or checks.LOCAL / "increments" / directory / api.package.file_name(plan.source, False, False)
+    back = plan.output / api.package.file_name(plan.target, False, False)
+    voice.inputs(plan)
     with TemporaryDirectory() as work, TemporaryFile(dir=work) as storage:
         disk = Disk(storage, dict(api.flow.PLACE, userdata=(api.r1.USERDATA_START, 4096)), sim.USER_SIZE)
         # A sparse high byte makes all uninitialized read ranges return zeros.
@@ -135,23 +144,30 @@ def run(key_sha256, return_sha256, key_archive=None):
         for offset, data in sim.contents(slot="a", locked=False):
             disk.seed(offset, data)
         for part, name in {**FIXED, "vbmeta_a": "vbmeta.img"}.items():
-            disk.seed(disk.parts[part][0], (STAGE / name).read_bytes())
-        super_runs(api, disk, STAGE / "super.img", seed=True)
-        session = inspect(api, disk, voice.VERSIONS[4], (STAGE / "vbmeta.img").read_bytes())
+            disk.seed(disk.parts[part][0], (stage / name).read_bytes())
+        super_runs(api, disk, stage / "super.img", seed=True)
+        session = inspect(api, disk, plan.previous, (stage / "vbmeta.img").read_bytes())
         if key_sha256 is not None:
-            session = apply(api, session, key, key_sha256, voice.SOURCE, work)
-        apply(api, session, back, return_sha256, voice.RETURN, work)
-    print("PASS HOST", "1000 -> 1750 -> 1800" if key_sha256 is not None else "1000 -> 1800 (return only)")
+            session = apply(api, session, key, key_sha256, plan.source, work, plan, system_sha256)
+        apply(api, session, back, return_sha256, plan.target, work, plan)
+    versions = [plan.previous, plan.source, plan.target] if key_sha256 else [plan.previous, plan.target]
+    print("PASS HOST", " -> ".join(versions))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stage", type=int, choices=voice.RECOVERY, default=5)
+    parser.add_argument("--system-sha256", help="Reviewed stage 6 system payload digest")
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--key-sha256", help="Independently verified 1750 archive digest")
+    mode.add_argument("--key-sha256", help="Independently verified update archive digest")
     mode.add_argument("--return-only", action="store_true", help="Test 1000 to 1800 without stage 5")
     parser.add_argument("--return-sha256", required=True)
     parser.add_argument("--key-archive", type=Path, help="Absolute path if outside .local/increments/base5-linked")
     args = parser.parse_args()
     if args.return_only and args.key_archive:
         parser.error("--key-archive requires --key-sha256")
-    run(args.key_sha256, args.return_sha256, args.key_archive)
+    if args.stage == 6 and (args.return_only or not args.system_sha256):
+        parser.error("stage 6 requires --key-sha256 and --system-sha256")
+    if args.stage == 5 and args.system_sha256:
+        parser.error("--system-sha256 is only used for stage 6")
+    run(args.key_sha256, args.return_sha256, args.key_archive, voice.RECOVERY[args.stage], args.system_sha256)
