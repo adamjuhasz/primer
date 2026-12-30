@@ -1,5 +1,7 @@
 # Haretic increments for the R1
 
+**Current supervised configuration.** The [hardware session](../../docs/HARDWARE_SESSION.md#stage-5-linked-side-button-update) verified the 1000 → 1750 update and separate voiceLab APK. Physical button delivery and the [1800 forward return](voice/RETURN.md) remain untested. The commands here build or rehearse packages on a host. Do not replay a previous device session.
+
 Use only the private non-root, Google-free Haretic 20261222-1654 release on the authorized engineering unit. Keep the original boot, DTBO, both LK payloads and logo. The installer still rewrites LK. Never disconnect during a write. See the [incident report](../../docs/INSTALL_VALIDATION.md). The earlier 012447 image is quarantined.
 
 | Stage | Change | Required evidence before continuing |
@@ -72,7 +74,7 @@ alone cannot identify these updates.
 
 ## Stage 4 supervised voice trial
 
-The [test R1](../../docs/HARDWARE_SESSION.md) booted the 1000-primervoice update from 0900 and retained its story. The separate [voiceLab APK](../../docs/PUSH_TO_TALK.md) consumes the new events. For this build, the 1100-restored forward recovery archive passed host rehearsal only.
+The [test R1](../../docs/HARDWARE_SESSION.md) previously booted the 1000-primervoice update from 0900 and retained its story. The separate [voiceLab APK](../../docs/PUSH_TO_TALK.md) consumes the new events. For this build, the 1100-restored forward recovery archive passed host rehearsal only.
 
 Use the [optional services build](services/README.md#optional-fourth-comparison-for-a-supervised-voice-trial).
 Complete the DEX, profile and preoptimization review before preparing a system
@@ -132,10 +134,10 @@ python3 tooling/device/check_increment.py "$ARCHIVE" --sha256 "$EXPECTED" \
   --stage 5 --system-sha256 "$RAW_SHA"
 ```
 
-Validation additionally simulates the update from the 1000-primervoice
-installed version. Verify the exact running build independently. Earlier
+Validation additionally simulates the update from the preceding 1000-primervoice
+version. Verify the exact running build independently. Earlier
 recovery archives predate 1750, so prepare and verify a forward recovery
 path before any installation. The simulation cannot establish physical boot,
-button behavior or data retention.
+button behavior or data retention. The separate hardware record documents the observed boot.
 
 The [1800 stage 4 recovery package](voice/RETURN.md) has a separate offline builder, verifier and file-backed rehearsal. Verify both package hashes independently before rehearsing the two updates.

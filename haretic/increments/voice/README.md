@@ -82,4 +82,4 @@ sets bit 0x10. The stage 3 services.jar
 (`264d1c2a06c03aa6847c8c95df1fa730f13f9d2ec2a9bd8c57947a0e858bff9c`)
 reads the option into BroadcastRecord.shareIdentity and passes callingUid
 through the broadcast queue when enabled. BroadcastReceiver.getSentFromUid
-reads the pending result. The [hardware record](../../../docs/HARDWARE_SESSION.md) covers the compiled stage 4 installation. Static checks alone cannot prove physical button delivery. See the [optional fourth comparison](../services/README.md#optional-fourth-comparison-for-a-supervised-voice-trial).
+reads the pending result. The [hardware record](../../../docs/HARDWARE_SESSION.md) covers the earlier stage 4 installation and subsequent [1750 boot](../../../docs/HARDWARE_SESSION.md#stage-5-linked-side-button-update). Static checks alone cannot prove physical button delivery. See the [optional fourth comparison](../services/README.md#optional-fourth-comparison-for-a-supervised-voice-trial).

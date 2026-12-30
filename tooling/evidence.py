@@ -26,10 +26,15 @@ for row in (history.read_text().splitlines() if history.exists() else []):
     runs.append(run)
 
 junit={}
-for module,task in [('core','test'),('content','test'),('illustrations','testReleaseUnitTest')]:
+for module,task in [('core','test'),('content','test'),('illustrations','testReleaseUnitTest'),
+                    ('speech','testReleaseUnitTest'),('app','testDebugUnitTest'),
+                    ('app','testConnectedLabUnitTest'),('app','testVoiceLabUnitTest')]:
     for file in Path(f'android/{module}/build/test-results/{task}').glob('TEST-*.xml'):
         suite=ET.parse(file).getroot()
-        junit[suite.get('name')]={k:suite.get(k) for k in ('timestamp','tests','skipped','failures','errors')}
+        # Different app variants can run suites with the same class name.
+        name = suite.get('name')
+        key = f'{task}/{name}' if module == 'app' else name
+        junit[key]={k:suite.get(k) for k in ('timestamp','tests','skipped','failures','errors')}
 
 artifacts=[Path('fixtures/packs/demo.primer'),Path('android/app/build/outputs/apk/debug/app-debug.apk'),
            Path('android/app/build/outputs/apk/release/app-release-unsigned.apk'),
@@ -37,6 +42,10 @@ artifacts=[Path('fixtures/packs/demo.primer'),Path('android/app/build/outputs/ap
            Path('android/probe/build/outputs/apk/androidTest/debug/probe-debug-androidTest.apk')]
 artifacts.extend(Path(f'android/app/build/outputs/apk/{variant}/app-{variant}.apk')
                  for variant in ('stockLab','stockFault','connectedLab'))
+# The speech model is an optional, separate download.
+voice=Path('android/app/build/outputs/apk/voiceLab/app-voiceLab.apk')
+if voice.is_file():
+    artifacts.append(voice)
 metadata=artifacts[1].with_name('output-metadata.json')
 report=dict(at=datetime.now(timezone.utc).isoformat(),
             head=check_output(['git','rev-parse','HEAD'],text=True).strip(),
@@ -72,4 +81,4 @@ for run in runs:
 print(report['reviewedGates'])
 print(report['note'])
 if report['missing'] or not junit:
-    raise SystemExit('Incomplete evidence, run make build and make test-host')
+    raise SystemExit('Incomplete evidence, run make test-host build build-stock-lab')

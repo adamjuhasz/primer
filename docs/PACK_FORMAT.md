@@ -1,10 +1,12 @@
-# Primer pack v1
+# Offline TEST book format v1
+
+This format feeds the [offline importer](IMPORT.md). The [connected reader](R1_BOOK.md#generation-and-storage) stores generated content separately.
 
 The development fixtures use the public TEST key. Anyone with this repository can sign them. Keep that key out of release trust and use synthetic art only.
 
 ## Container
 
-A `.primer` file is a single-disk ZIP32 archive limited to 60 MiB. STORE only, with identical compressed and uncompressed sizes. Use version 20 for both version fields, DOS date 0x21 and time zero. Flags, attributes, extra lengths, comments and disk numbers are zero. Each local header and central directory entry must agree on names, sizes and CRC-32. The directory records must point to contiguous local records in the same order. The end record must close the file exactly. No descriptors, ZIP64, directories, links, duplicate entries or extra bytes.
+A `.primer` file is a single-disk ZIP32 archive limited to 60 MiB. Use STORE only, with identical compressed and uncompressed sizes. Use version 20 for both version fields, DOS date 0x21 and time zero. Flags, attributes, extra lengths, comments and disk numbers are zero. Each local header and central directory entry must agree on names, sizes and CRC-32. The directory records must point to contiguous local records in the same order. The end record must close the file exactly. No descriptors, ZIP64, directories, links, duplicate entries or extra bytes.
 
 The ordered entries are `manifest.json` (at most 256 KiB), `manifest.sig` (8–72 bytes), then exactly 1–100 pages beginning with `pages/page-001.jpg`. Names are ASCII and sequential, ending at most at `pages/page-100.jpg`. Each page is at most 512 KiB.
 

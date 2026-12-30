@@ -1,4 +1,4 @@
-# Optional stage 5 side button
+# Stage 5 linked side button
 
 Apply [side-key.patch](side-key.patch) inside `frameworks/base` after the
 [stage 4 patch](README.md). The resulting PhoneWindowManager requires a
@@ -115,26 +115,3 @@ The system filesystem replaced services.jar and its profile and omitted 59 stale
 | Stage 5 vbmeta.img | `9ba39e40869c9a82faadf1b667da7a8d113f91beaa74c3aedc8859d0dba571e3` |
 | Stage 5 boot metadata digest | `577a6dcd690b2b063a3df09bdc978b3d3ec2bffa1bd55d6d805dfadb3314db72` |
 | Stage 5 archive | `8a6efce0ff1ab35bfbcd4db47ba2d3a5a1eda276d603ea44b5462ed25f053940` |
-
-## Historical 1700 evidence from 2026-12-29
-
-The Linux builder reproduced the stage 4 services JAR, profile and ART boot classpath. The new stage changed 137 DEX records within PhoneWindowManager and nested classes. No JAR resource changes or framework resource ID, name or visibility changes were found. The [comparison](../dex/README.md) required an exact generated-class rename check for the focus hook. The focus callback's bridge and body were unchanged. The sleep hook also matched.
-
-Inspection accounted for the removed shutdown Runnable, the old PrimerSide class, anonymous class and lambda numbering, the constructor, state invalidation and the new PrimerPress implementation. In the input hook, the new early return replaces the two prior side-button calls. Other invocation targets matched. The new policy checks physical scan state again both for held messages and shutdown. Rebuilding the system filesystem replaced two files, omitted 59 stale precompiled artifacts and compared the remaining contents and metadata against the reference.
-
-| Item | SHA-256 |
-| --- | --- |
-| side-key.patch | `a81d313c2776b4af9845ccb6645791efde46ae0059d0efca8afdc254f3b460f2` |
-| Stage 4 services.jar | `192f315d5d3a2de8a8f42fff9726f53229bdb8ed5905b41b5a291c0d707fb3dd` |
-| Stage 5 services.jar | `93f2d7a507a08929c2129067ff07fb4d4a0d2a20d78d48b53dd1d48a87ec42a3` |
-| Stage 5 services.jar.prof | `ca34e26037fdc1d9447346ab69a5eee5ca9ec9634ab8b305c0ffd01cbf0e23c7` |
-| Stage 5 system EROFS | `9b629780c2bde2265b9897ff81ca505279171f8d571f559eaef539b590d47456` |
-| Stage 5 super.img | `bee9a7ce86716355355eab8fbffcf33aa5803647ed265c284ff07e99a54c74f6` |
-| Stage 5 vbmeta.img | `4641ae8863d4f0886fcf615dfd7d87842b35e93cca697e7ac32ad9daab8cd0dc` |
-| Stage 5 boot metadata digest | `edce45a85211a5421fdd4a5162c8cca48a5c1c65a4578a4c45d8701c2f840b81` |
-
-The host routing tests include an 11.4-second held second press followed by a single click. The [shared trace](../../../android/app/src/testConnectedLab/resources/side-button.events) also drives the reader tests. A separate 61-second hold exercises repeated physical checks in the policy harness. A stalled handler can deliver a cancellation after the reader has confirmed a single. Test that risk under real load. Also verify that reading for over a minute with only side clicks refreshes the display timeout, that the correct internal key device owns each press, and that SystemUI stays out of the way when starting and finishing a hold. An injected POWER event bypasses the relay.
-
-## Historical 1700 installer package
-
-The stock packer produced `haretic-20261229-1700-primerkey-r1_bvN.tar.xz` (1,465,522,188 bytes), SHA-256 `fcf794205053dfc3a69635f921236983df87f6a719f700912b96d44b1e61e6f0`. Follow the [independent verification commands](../README.md#stage-5-supervised-raw-button-trial) using that archive digest and the system digest above. The Mac independently unpacked the result and verified all logical payloads and boot metadata. Both update and clean simulations matched the stock order and byte counts. The Haretic installer writes both LK copies with the original binaries. This is a development-key build for supervised testing. See [the return package](RETURN.md) for host rehearsal results. No physical update was attempted.

@@ -1,6 +1,6 @@
 # Restore an incremental Android services build
 
-The private SFO3 Spaces checkpoint contains the Android checkout and compiler output in `/work`, the five sets of services artifacts, reports, build scripts and logs. The starting state has the [1750 policy](../voice/STAGE5.md) applied. Use this for the next incremental change. Keep the original [Mac archives](../../../docs/CONNECTED_OS.md#restore-the-connected-checkpoint) separate. Never combine the layers or flash a ZIP found in the compiler tree.
+The private SFO3 Spaces checkpoint contains the Android checkout and compiler output in `/work`, the five sets of services artifacts, reports, build scripts and logs. The starting state has the [1750 policy](../voice/STAGE5.md) applied. Use this for the next incremental change. Keep other build archives separate. Never combine the layers or flash a ZIP found in the compiler tree.
 
 ## Verified 1750 checkpoint · 2026-12-30 UTC
 

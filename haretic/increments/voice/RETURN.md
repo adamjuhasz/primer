@@ -8,20 +8,20 @@ Use the repository root on the Mac with the pinned Haretic installer sources, ch
 
 ```sh
 python3 -IB tooling/device/test_restore_voice.py -v
-python3 -IBu tooling/device/restore_voice.py
+python3 -IBu tooling/device/restore_voice.py --verify-sha256 9b978b3cd8f605cbdef09a1fa19fa45d214990b7fda4e85f254f20a58df12389
 ```
 
-The builder verifies stage 4 AVB, regenerates the signed metadata with the new version and compares every descriptor. The header, public key, boot policy and all descriptor values except the version must match stage 4. It copies the original sparse super image and uses the pinned stock packer. The tool unpacks the result to private temporary storage, checks the manifest and payloads, verifies the signature and hash trees, and compares the simulated update sequence and byte counts against the pinned stock updater. It publishes the archive and receipts under `.local/raw-build/rollback` only after validation.
+The command above checks the existing archive. To build in a fresh private workspace with no existing output directory, omit `--verify-sha256` and its argument. The builder verifies stage 4 AVB, regenerates the signed metadata with the new version and compares every descriptor. The header, public key, boot policy and all descriptor values except the version must match stage 4. It copies the original sparse super image and uses the pinned stock packer. The tool unpacks the result to private temporary storage, checks the manifest and payloads, verifies the signature and hash trees, and compares the simulated update sequence and byte counts against the pinned stock updater. It publishes the archive and receipts under `.local/raw-build/rollback` only after validation.
 
 ## Limits
 
 The simulator supplies the stage 5 version and uses synthetic storage with readback. The file-backed rehearsal below also tests both actual packages in order. The update simulation skips userdata, metadata and md_udc. The normal installer rewrites both LK copies with their existing payload. Physical boot, data retention, device identity and recovery still require separate checks. This procedure never connects to a device.
 
-A firmware return leaves the reader APK in place. Pair it with a stage 4 compatible reader and recheck the voice controls. **Release the second press before eight seconds** on stage 4. A ten-second hold can request shutdown. Keep a compatible reader backup and separate hardware recovery evidence.
+A firmware return leaves the reader APK in place. The [verified 1750 session](../../../docs/HARDWARE_SESSION.md#stage-5-linked-side-button-update) used voiceLab with support for both relays. Preserve that reader and recheck the voice controls. Older readers may not understand the current sheet archive. The physical return has not been tested. **Release the second press before eight seconds** on stage 4. A ten-second hold can request shutdown. Keep a compatible reader backup and separate hardware recovery evidence.
 
 ## Host evidence
 
-The six offline tests passed. The Mac build produced `haretic-20261229-1800-restored-r1_bvN.tar.xz` at 1,465,524,292 bytes. All four extracted logical images matched stage 4. AVB verified boot, DTBO and all four hash trees. The simulated 1700 to 1800 update matched the stock order and byte counts across 16 operations.
+The six offline tests passed. The Mac build produced `haretic-20261229-1800-restored-r1_bvN.tar.xz` at 1,465,524,292 bytes. All four extracted logical images matched stage 4. AVB verified boot, DTBO and all four hash trees. The simulated update matched the stock order and byte counts across 16 operations.
 
 | Item | SHA-256 |
 | --- | --- |
@@ -48,16 +48,5 @@ python3 -IBu tooling/device/rehearse_key.py --key-sha256 "$KEY_SHA" \
 ```
 
 The pinned installer runs against one sparse temporary file. The pinned local `simdata.py` supplies a synthetic GPT, unlocked state, slot A record and partition markers. The tool loads the stage 4 super runs, boot metadata, boot, DTBO, LK and logo. It reads back the installed version and variant through the installer before and after each update. Both legs must complete the expected 16 operations. Each leg compares all written super runs with the archive, checks the boot, DTBO, LK and logo partitions byte for byte and compares the first 4 KiB of metadata, md_udc, seccfg and synthetic userdata. The simulator rejects writes outside the allowed update partitions. The checks cover the installer and written bytes. They cannot establish hardware boot or retention of actual user data.
-
-The smaller check below skips stage 5. Its only transition is from the original 1000 package to the 1800 return.
-
-```sh
-python3 -IBu tooling/device/rehearse_key.py --return-only \
-  --return-sha256 9b978b3cd8f605cbdef09a1fa19fa45d214990b7fda4e85f254f20a58df12389
-```
-
-HOST passed the four targeted tests and the return-only check. The installer detected 1000 and 1800 from storage. All 16 operations completed and 2,239,066,112 super bytes matched. The first Mac attempt encountered the system’s `/var` alias. Resolving the private scratch root before extraction kept the checks against linked images intact.
-
-**HOST PASS · December 29** · The full run used stage 5 SHA-256 `fcf794205053dfc3a69635f921236983df87f6a719f700912b96d44b1e61e6f0` and the return SHA-256 above. On the same temporary disk the stock installer detected 1000, applied 1700, detected 1700, applied 1800 and detected 1800. Each leg completed 16 operations and matched 2,239,066,112 bytes of populated super extents. The fixed partition checks and synthetic protected markers passed both times. The last readback matches stage 4 services with the forward 1800 version stamp. No physical boot or rollback was tested.
 
 **HOST PASS · 1750-primerlink, December 29** · The Mac checked the [new stage 5 archive](STAGE5.md#1750-build-and-verification-on-2026-12-29) against SHA-256 `8a6efce0ff1ab35bfbcd4db47ba2d3a5a1eda276d603ea44b5462ed25f053940` and used the same verified 1800 return package. The stock installer independently identified 1000, then 1750, then 1800 on the same temporary disk. Both legs passed all 16 operations, fixed-partition and protected-marker checks, and readback of 2,239,066,112 populated super bytes per leg. The real R1 remains on 1000. This rehearsal gives no physical boot or data-retention guarantee.

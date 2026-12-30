@@ -85,10 +85,10 @@ def child(c):
     text(c, 306, 650, "Can you find the golden star above the fox?", 16, center=True)
     device(c)
     steps = [
-        ("Wake the book", "If the screen is dark, press the side button once."),
-        ("Watch the corner", "When the voice stops, watch the page peel away!"),
-        ("Stay here", "Roll the wheel once while the story is playing."),
-        ("Go back", "When it’s quiet, roll up to see an old picture."),
+        ("Wake the book", "Is it dark? Ask your grown-up to wake the book."),
+        ("Watch the corner", "Can you see the picture through the curling page?"),
+        ("Stay here", "Tell your grown-up, “Let’s look a little longer!”"),
+        ("More story?", "When the fox comes back, ask your grown-up for more."),
     ]
     for i, (label, line) in enumerate(steps):
         y = 364 - 68*i
@@ -97,23 +97,23 @@ def child(c):
         text(c, 80, y-25, line, 16.5, width=489)
     rule(c, 108)
     text(c, 306, 80, "Something scary, or a page that won’t turn?", 18, "Strong", SEA, center=True)
-    text(c, 306, 54, "Show your grown-up. When you’re done, let the book sleep.", 15.5, center=True)
+    text(c, 306, 54, "Ask your grown-up to pause the story and sit with you.", 15.5, center=True)
     c.showPage()
 
 
 def parent(c):
     header(c, "RABBIT R1    /    FOR GROWN-UPS")
     text(c, 47, 692, "Reading with your child", 36, "Story")
-    text(c, 47, 660, "Stay with your child. New pictures and speech appear without review.", 13, "Strong", RUST)
+    text(c, 47, 660, "Adults use the controls. New pictures and speech can be unreviewed.", 13, "Strong", RUST)
     text(c, 47, 638, "Preview saved pages first. Use the wheel to revisit them together offline.", 13.4)
     text(c, 47, 596, "Reading controls", 24, "Story", SEA)
     actions = [
-        ("Continue", "When quiet, tap or click once. The story can keep playing."),
+        ("Continue", "When quiet, tap or click once to read to the end of a set."),
         ("Pause", "Roll once during narration to stop after this page."),
         ("Browse", "When quiet, roll up to go back or down to go forward."),
         ("Branch", "Tap an earlier picture to start a new path."),
         ("Start over", "Triple-click for a new story with a bear, dinosaur or bunny."),
-        ("Adult voice", "Click, then press again and hold. Wait for “Listening.”"),
+        ("Adult voice", "Click. Press again within 350 ms. Hold for “Listening.”"),
     ]
     for n, (label, details) in enumerate(actions):
         y = 568 - 21*n
@@ -123,9 +123,9 @@ def parent(c):
     rule(c, 430)
     text(c, 47, 401, "New pages can cost money", 21, "Story", RUST)
     for n, line in enumerate([
-        "Story ideas go online. One tap can buy eight pages and start eight more.",
-        "Autoplay can keep spending without another tap. There is no app limit.",
-        "Roll the wheel during narration to pause. Sent requests can still cost money.",
+        "After eight pages, the fox waits. Tap anywhere on “Keep going” for more.",
+        "One tap can buy eight pages and prepare eight more. There’s no app limit.",
+        "Story ideas go online. Pages you never open can still cost money.",
     ]):
         text(c, 47, 377-19*n, line, 12.8)
     rule(c, 320)
@@ -143,7 +143,7 @@ def parent(c):
         text(c, 47, 264-18*n, line, 12.9, width=385)
     rule(c, 134)
     text(c, 47, 103, "Sleep and power", 21, "Story", SEA)
-    text(c, 47, 81, "After 60 idle seconds the R1 sleeps. Press once to wake a dark screen.", 12.1)
+    text(c, 47, 81, "Pause first. Let the R1 sit idle for 60 seconds. Press once to wake it.", 12.1)
     text(c, 47, 62, "For shutdown, let updates and page turns finish. Wait one second after the", 12.1)
     text(c, 47, 43, "last click, then hold the side button for 10 seconds.", 12.1, "Strong")
     c.showPage()

@@ -1,6 +1,6 @@
 # How Primer tears off a page
 
-A prepared page turns in 980 ms at normal animation speed. The reader lifts the bottom right, rolls the sheet up and left and tears the binding from right to left. The back shows the outgoing illustration in reverse through warm paper. Backward browsing runs the same motion in reverse. [Reading controls](R1_BOOK.md) describe pausing and resuming the story.
+The reader schedules a prepared turn for 980 ms at normal animation speed. This is the animation duration, not a measured display time. The reader lifts the bottom right, rolls the sheet up and left and tears the binding from right to left. The back shows the outgoing illustration in reverse through warm paper. Backward browsing runs the same motion in reverse. A manual request for a new drawing can first swirl the old picture. The squares return to that picture before the tear begins. [Reading controls](R1_BOOK.md) describe pausing and resuming the story.
 
 ## Keeping the top attached
 
@@ -16,11 +16,11 @@ This is an analytic approximation of a sheet. It has no mass-spring solver, self
 
 ## Preparing the first turn
 
-Constructing a shader is only part of the work. HWUI must issue a real draw before the driver can finish preparing the program. On a fresh benchmark process the first moving frame took 166.342 ms. The reader now waits until a still page is visible and narration has started loading or playing. It schedules one identical flat frame 300 ms later, using the current illustration for both shader inputs at zero progress. The frame never holds up first display or narration dispatch. It is skipped on interruption, a hidden view, a disabled animation or an earlier turn. No repeated warmup or separate rendering surface is needed.
+Constructing a shader is only part of the work. HWUI must issue a real draw before the driver can finish preparing the program. In the stage 4 offscreen benchmark, a fresh process took 166.342 ms for its first moving frame. The reader now waits until a still page is visible and narration has started loading or playing. It schedules one identical flat frame 300 ms later, using the current illustration for both shader inputs at zero progress. The frame never holds up first display or narration dispatch. It is skipped on interruption, a hidden view, a disabled animation or an earlier turn. No repeated warmup or separate rendering surface is needed.
 
-The preparation moves that work to the still page. It still costs time and energy. A new R1 benchmark process drawing the flat frame first took 11.752 ms for the first moving frame. A second instance measured 13.926 ms. The hardware test checked the flat picture against the original gradient. Driver caches can persist between runs. These are offscreen examples rather than an on-screen startup guarantee.
+The preparation moves that work to the still page. It still costs time and energy. A new R1 benchmark process drawing the flat frame first took 11.752 ms for the first moving frame. A second instance measured 13.926 ms. The hardware test checked the flat picture against the original gradient. Driver caches can persist between runs. These offscreen examples leave on-screen startup time unmeasured.
 
-## REAL_R1 offscreen measurement
+## Stage 4 offscreen measurement on the R1
 
 On the stage 4 R1, HWUI rendered 480 × 640 synthetic gradients, with the display asleep and the device connected to USB. The run order was previous implementation, new mesh, shader, shader, new mesh, previous implementation. Each entry warmed up for 60 frames, then measured two passes of 60. Each path therefore had four timed passes, 240 frames. The previous implementation came from commit `54ee8d0` and kept its original easing.
 
@@ -45,4 +45,4 @@ make bench-tear SERIAL=emulator-5570
 make stop SERIAL=emulator-5570
 ```
 
-The guarded target installs the debug reader and instrumentation on the selected non-kiosk AVD. It forces the new mesh, then runs the normal accelerated path and checks that the shader was selected. It checks endpoint colors, midpoint visibility, opacity and the attached top-left pixels before timing. Each report under `.local/evidence/*-tear-*.txt` has two measured passes. Emulator timings only characterize that emulator. The old renderer is kept in Git history, outside the APK.
+The guarded target installs the debug reader and instrumentation on the selected non-kiosk AVD. It forces the new mesh, then runs the normal accelerated path and checks that the shader was selected. It checks endpoint colors, midpoint visibility, opacity and the attached top-left pixels before timing. Each report under `.local/evidence/*-tear-*.txt` has two measured passes. Emulator timings only characterize that emulator. The stage 5 boot check did not exercise this animation.

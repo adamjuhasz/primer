@@ -1,6 +1,8 @@
-# Signed pack verification and recovery
+# Importing offline TEST books
 
-The Kotlin JVM module in `android/content` accepts a single private input stream per install. The caller owns the stream, supplies pinned P-256 SPKI public keys and a full JPEG decoder, and keeps all operations off the UI thread. Use one store instance per private directory. The test harness supplies the fixture key. The module contains no embedded trust roots or ingress.
+This is the [signed pack](PACK_FORMAT.md) path for the offline Android reader. The supervised R1 uses a separate [story archive](R1_BOOK.md#generation-and-storage).
+
+The [Kotlin JVM module](../android/content) accepts a single private input stream per install. The caller owns the stream, supplies pinned P-256 SPKI public keys and a full JPEG decoder, and keeps all operations off the UI thread. Use one store instance per private directory. The test harness supplies the fixture key. The module contains no embedded trust roots or ingress.
 
 ## Verification
 
@@ -20,6 +22,6 @@ The caller must authorize an explicit rollback. The previous book must still ver
 
 ## Tests
 
-`cd android && ./gradlew :content:test` exercises shared fixtures, title and revision limits, full host decode, random reads, oversized streams, simulated storage exhaustion, six interruption points, missing pointers, signed slot substitution and rollback. The simulated interruptions exercise recovery logic on a host filesystem. Actual power-loss durability depends on device filesystem behavior.
+With the [local environment](../tooling/env.sh) active, `android/gradlew -p android :content:test` exercises shared fixtures, title and revision limits, full host decode, random reads, oversized streams, simulated storage exhaustion, six interruption points, missing pointers, signed slot substitution and rollback. The simulated interruptions exercise recovery logic on a host filesystem. Actual power-loss durability depends on device filesystem behavior.
 
-The debug instrumentation class `org.primer.book.ImportTest` uses Android BitmapFactory and a separate temporary private directory. It checks both positive packs, all shared negatives, interrupted input, active-slot truncation, rollback and empty trust. Execution requires a guarded disposable emulator.
+The debug instrumentation class `org.primer.book.ImportTest` uses Android BitmapFactory and a separate temporary private directory. It checks both positive packs, all shared negatives, interrupted input, active-slot truncation, rollback and empty trust. It runs in [the guarded emulator exercise](IMPLEMENTATION_PLAN.md#offline-reader).

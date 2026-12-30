@@ -27,7 +27,8 @@ run_task() {
       python3 -B -m unittest discover -s haretic/increments/ambient/packaging
       npm --prefix tooling/fixtures test
       android/gradlew -p android :core:test :content:test :illustrations:testReleaseUnitTest :speech:testReleaseUnitTest :app:testDebugUnitTest ;;
-    lint) npm --prefix tooling/fixtures run lint; android/gradlew -p android :app:lintDebug :policy:lintDebug :app:lintRelease; git diff --check ;;
+    check-docs) python3 -B tooling/check_docs.py ;;
+    lint) python3 -B tooling/check_docs.py; npm --prefix tooling/fixtures run lint; android/gradlew -p android :app:lintDebug :policy:lintDebug :app:lintRelease; git diff --check ;;
     build) android/gradlew -p android :app:assembleFault :app:assembleDebug :app:assembleDebugAndroidTest :probe:assembleDebug :probe:assembleDebugAndroidTest :app:assembleRelease; python3 tooling/inspect_apk.py ;;
     build-stock-lab)
       android/gradlew -p android :app:assembleStockLab :app:assembleStockFault :app:assembleConnectedLab :app:lintConnectedLab :app:lintStockLab :app:lintStockFault

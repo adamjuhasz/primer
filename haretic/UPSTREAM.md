@@ -1,5 +1,7 @@
 # Following Haretic
 
+This guide reproduces the integrated source experiment. For the supervised unit see the [1750 hardware record](../docs/HARDWARE_SESSION.md#stage-5-linked-side-button-update) and [incremental build](increments/README.md). A source replay does not qualify an integrated image for installation.
+
 Keep Primer in this repository. Treat the Linux Android checkout as disposable. The connected build changes four Git projects. The R1 kernel stays with its matching Haretic hardware release.
 
 | Project | Primer changes |
@@ -68,7 +70,7 @@ with Path(KEYS).open("xb") as output:
 PY
 ```
 
-Keep these files private. Use only the reviewed public host identity. Keep signer keys and API credentials out of the checkout. Build the user target and run check-vintf-all. See the [connected engineering checks](../docs/CONNECTED_OS.md) in the PrimerOS repository. Use --launcher with the partition and USB checks, --host-management with the USB check and --branding with the partition check. Validate the archive and install simulation independently.
+Keep these files private. Use only the reviewed public host identity. Keep signer keys and API credentials out of the checkout. Build the user target and run check-vintf-all. See the [incremental engineering checks](increments/README.md) in the PrimerOS repository. Use --launcher with the partition and USB checks, --host-management with the USB check and --branding with the partition check. Validate the archive and install simulation independently.
 
 ## Review an upstream update
 

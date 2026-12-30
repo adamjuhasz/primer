@@ -1,53 +1,39 @@
-# Threat model
+# Primer trust boundaries
 
-The child can tap, swipe, rotate, press every button, interrupt charging and attach accessories. Assume accidental escapes and curious repeated attempts. Physical attackers with bootloader access, a compromised Mac or a stolen signing key require separate controls.
+The [supervised R1](HARDWARE_SESSION.md) runs 1750-primerlink with the `voiceLab` reader. It booted into a locked book with the local speech model ready. The boot check did not exercise the physical controls, microphone or a paid turn. **An adult must operate this test device.** Assume a child can repeat gestures, reach the launcher and encounter unsuitable content.
 
-## Debug AVD boundary
+## Which build can do what?
 
-The debug, fault, appliance and lab variants include a Home filter and protected device-admin receiver. The older release placeholder does not. The owner policy sets persistent Home, allows only the app package and verifies LOCKED state. Screen pinning fails this check. The policy retains global actions for safe shutdown and deliberately leaves debugging available for guarded tests. Inspect the actual power menu for escape paths. A locked keyguard defers entry. Keep content credential-encrypted. Release needs an independently reviewed provisioning mechanism and safe fallback before first unlock.
+| Build | Access and trust |
+| --- | --- |
+| Offline `debug`, `fault`, `lab`, `stockLab` and `stockFault` | No app internet or microphone permission. Debug and fault builds accept private test staging. Lab builds bundle a finite fixture book. The public TEST key allows anyone to sign a fixture. |
+| Offline `release` and `appliance` | The [release placeholder](../android/app/src/release/java/org/primer/book/Edition.kt) has no content trust root or owner enrollment. The [appliance](../android/app/src/appliance/java/org/primer/book/Edition.kt) requires lock task and uses its bundled book configuration. Neither provides an approved production import path. |
+| `connectedLab` and `voiceLab` | Both are test-only and request [internet access](../android/illustrations/src/main/AndroidManifest.xml). Only `voiceLab` also requests [microphone access](../android/speech/src/main/AndroidManifest.xml). Both expose supervised setup and history. |
+| `connectedOs` | Separate engineering build with internet and setup. Its [edition](../android/app/src/connectedOs/java/org/primer/book/Edition.kt) disables shell history and screening. |
 
-## Escape matrix
+The [build configuration](../android/app/build.gradle.kts) selects these sources and assets. An offline APK's permission boundary says nothing about other apps or system services.
 
-For each scenario record API, build, input, resumed package, visible windows, policy state and failure screenshot. Inspect the screen as well as the foreground package. Treat a chooser, settings surface, external app, crash or ANR dialog, interactive setup, keyboard or notification as an escape. A restricted safety dialog still needs review.
+## Content and spending
 
-| Surface | Exercise |
-|---|---|
-| Navigation | Edge swipes, Home, Back, Recents, notification shade, split screen, rotation |
-| Buttons | Volume panel, long press, power menu, emergency access, wake and sleep |
-| Windows | Overlays, external intents, app links, assistant, accessibility shortcuts |
-| USB | Accessory prompt, keyboard shortcuts, storage, charging, reconnect |
-| System | Low battery, keyguard, reboot, repeated crash, process eviction, ANR |
-| Input | Multitouch, canceled gestures, fast alternation, 1,000 seeded random actions |
+The [offline importer](IMPORT.md) checks trusted signatures, page digests, structure, size and revision before switching books. It can recover the previous validated book. A signature establishes origin and integrity under the selected key. Suitability requires separate adult review.
 
-Record unsupported scenarios separately. Require physical verification for vendor surfaces, safe power-off and recovery. An unlocked bootloader permits tampering outside the app's control.
+The connected reader sends story context to a writer, scene descriptions and a preceding picture to an image model, and narration text to a speech service. The [transport](../android/illustrations/src/main/java/org/primer/illustrations/Router.kt) uses HTTPS to OpenRouter with redirects disabled. Requests ask providers to deny data collection. Provider handling remains outside the app's control. Local checks reject malformed results and some unsafe wording. Images and spoken stories can appear without review.
 
-## Observed gaps
+**There is no app spending cap.** A single turn can buy eight pages and start another eight. Automatic reading stops when the last narration in the current eight-page set finishes, even with another set ready. Waiting on **Keep going** does not initiate a refill. Any tap on that screen or a single click can trigger the next paid set. It is a pacing control, and anyone holding the device can continue. Pausing with the wheel stops automatic advance after the clip. Work already sent can still finish and incur charges. The [reader ledger](R1_BOOK.md#inference-history) tracks purchases and uncertain receipts. Check provider charges before retrying.
 
-After the first app launch on a newly provisioned AVD, the previous launcher still owned a live Home task. The device must remain with an adult through a cold boot and verification of the visible Home task. A successful preferred-intent lookup cannot qualify a handoff. A later crash and relaunch must also restore lock and the correct content.
+## Credentials, speech and records
 
-The settled reader focus survived view changes while a real volume panel was visible. `make test-matrix` compares portrait captures to the starting frame as well as checking lock state, focus and resumed activity. A changed image needs review, even if focus stays on the reader. Landscape uses its own dimension and foreground checks. A known BlockedAppActivity may be dismissed with Back after capturing the failure. Recovery never erases the failed verdict. Transient windows between samples, safety menus and physical USB accessories remain separate checks.
+- [Vault](../android/illustrations/src/main/java/org/primer/illustrations/Vault.kt) encrypts the OpenRouter credential with AES-256-GCM using Android Keystore. The private no-backup directory holds the IV and ciphertext. The app decrypts the credential for requests. Hardware backing is unverified. A compromised app or OS can use the account.
+- [Local recognition](PUSH_TO_TALK.md) uses a bounded memory queue and Vosk. Primer does not upload or save microphone audio or maintain a transcript history. The filtered idea goes to the writer. A name can resemble an allowed word. Only adults should speak, without personal details.
+- [Private inference records](R1_BOOK.md#inference-history) can contain prompts, outputs, references, timings and charges. Voice-directed branches omit prompt and result text from these logs. Saved scenes, images, narration and later requests can still reflect the idea. The reader keeps inference records in private files rather than Logcat. System and policy diagnostics remain possible.
+- The [setup provider](../android/app/src/connectedLab/java/org/primer/book/SeedProvider.kt) requires Android's DUMP permission and shell UID 2000. It checks exact paths. The credential pipe accepts a one-time write without readback. Provisioning or starting an empty book can incur charges. An authorized shell can inspect status and timings and, on the supervised builds, read story records and images. Treat shell access and exports as sensitive.
 
-## Trust boundaries
+## Lockdown and physical access
 
-The offline fixture tools sign synthetic test books with a public TEST key. Require separate adult approval for [R1 content](R1_BOOK.md). Reject unknown keys, extra files, malformed media and stale revisions. Keep previous verified content and a reviewed local fallback. A valid signature proves origin and integrity. Adult review determines suitability. Keep production keys private and separate from fixtures. Require authenticated owner-only transfer, recovery and key rotation before release. Exclude accounts, network permissions, sensors, exported import paths, test keys, debug receivers, ADB, root and open listeners from the deployed configuration. Audit ROM services separately.
+The [owner policy](../android/policy/src/main/kotlin/org/primer/policy/Kiosk.kt) restricts installation, USB file transfer and other settings. The [stock reader](../android/app/src/stockLab/java/org/primer/book/HomeActivity.kt) checks dedicated lock task, unlock and wake state. Screen pinning fails the lock check. The [stage 5 relay](BUTTON_GESTURES.md) and reader check physical press linkage, sender identity and session before accepting speech. Physical gesture and shutdown testing remains open.
 
-## Minimal Linux virtual guest
+The [exit gesture](R1_CONTROLS.md#leave-the-book-adjust-brightness-and-return) intentionally stops lock task and opens the system launcher. It has no PIN. Anyone who learns it can reach available Android surfaces. Owner restrictions persist. The unlocked bootloader and authorized USB maintenance path are outside the reader's protection. Keep the device and authorized Mac under adult control.
 
-The [VM](MINIMAL_OS.md) receives a fixed-width stream of simulated input, never text commands. Its read-only root contains one executable. No Home app, SystemUI, keyboard UI, status bar, Settings, launcher, app switcher, USB passthrough or system notification service exists in the guest. The two independent replays check actual changes to the guest's only display stream. Unrecognized keys and conflicted gestures must leave the frame unchanged. Normal page turns are interleaved so silently ignoring all events fails. A user can close the Mac test window. The Mac is never a proposed child kiosk.
+## Before child use
 
-A successful VM run leaves the original Android E03 failure open. It cannot address a bootloader menu, real kernel panic output, proprietary services, charging or USB prompts in other firmware. No physical transport is attached. A real port needs its own escape matrix with the display observed through every boot and failure. An OS for a telephone-capable configuration requires a specific emergency and safety review before deployment.
-
-
-## Haretic integration
-
-An approved release requires an independently authenticated parent enrollment flow and recovery even when Home cannot load. Never expose the lab owner tool, credentials, test assets or a permissive debug build. The development appliance stays on neutral fallback without its production trust path. Test both the locked and pre-enrollment states, including first unlock, delayed authentication, renderer failure and repeated reboot.
-
-Check the actual foreground window, the single resumed task, the screenshot and LOCKED together. On the API 36 control AVD, a blocked activity stayed resumed behind the focused book. Even a dismissible denial or transient bar fails the book-only criterion. A framework patch must preserve existing denials, ordinary sessions, safety gestures, emergency handling and safe power-off. Verify the effective power menu even with old settings, disabled overlays, key chords and language changes. Inspect the platform's separate SystemUI gesture implementations on the full build.
-
-Inventory the resolved image and loaded modules. Retaining OS support for B2 makes the system services part of the threat model. Verify the V1 app has no network, camera or microphone access. Block child pairing, file sharing, tethering, configuration, captive portal UI, stores, ADB and browser routes. Test a paired headset, Bluetooth keyboard shortcuts, physical key chords, the wheel during boot and recovery, USB prompts, audio focus and permission dialogs. Inspect actual network traffic and vendor logs. The upstream Wi-Fi helper powers the interface at boot even on calibration failure. Address logs and power behavior require hardware review. Review SELinux, signatures, nested payloads and recovery independently of filenames. No target-files archive has passed these checks.
-
-The watchdog is only for the foreground device-owner HOME under genuine lock task. Confirm that process death never reveals another launcher. Exercise delayed or lost callbacks, IO failure, crash and freeze loops, focus changes, sleep, emergency calls and real power-off. A reboot reservation must survive power loss and storage errors must prevent escalation. An unavailable book should leave a safe parent-recoverable surface. Verify the boot and pre-enrollment boundary separately. A B2 transport timeout must be handled by the session, independently of UI liveness.
-
-## Supervised connectedLab exception
-
-The [on-device book](R1_BOOK.md) supersedes the offline-only policy for this variant. INTERNET applies to the package. Setup uses a write-once DUMP-protected shell pipe. An authorized host, compromised system or modified app is inside the trust boundary. Protect the signing key and USB authorization. The app sends only fixed scenes and does not let page gestures trigger charges. Generated images appear without review. Treat that as an unresolved content risk, even for carefully constrained prompts. Encryption protects the key at rest. It cannot prevent misuse from inside the running app or firmware. No production approval follows from these lab results.
+Require a reviewed offline book and fallback, production signing and key custody, authenticated owner-only transfer, and tested recovery. Remove test keys, debug access and supervised services from the child build. Verify the final firmware and app together, including launcher access, system dialogs, overlays, accessories, sleep, power-off and recovery after crashes. Check network and sensor access across the OS. The [hardware record](HARDWARE_SESSION.md) and [recovery limits](RECOVERY.md) describe the current evidence and remaining risks.
