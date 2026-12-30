@@ -5,7 +5,7 @@
 The R1 runs [1750-primerlink and voiceLab](#stage-5-linked-side-button-update). It booted into the focused, locked book with the watchdog running, Wi-Fi validated, local speech ready and the new receiver registered. See the [controls guide](R1_CONTROLS.md) for automatic reading, pausing and voice. The automated update did not exercise physical gestures. Keep the second press under eight seconds during supervised trials.
 
 - Firmware `.local/increments/base5-linked/haretic-20261229-1750-primerlink-r1_bvN.tar.xz`. Archive SHA-256 `8a6efce0ff1ab35bfbcd4db47ba2d3a5a1eda276d603ea44b5462ed25f053940`. Boot metadata digest `577a6dcd690b2b063a3df09bdc978b3d3ec2bffa1bd55d6d805dfadb3314db72`. The Android version property still reports the upstream nightly. Verify the metadata and four active roots before servicing.
-- Reader [architecture update](#reader-architecture-and-compatibility-update) `.local/refactor-final/candidate.apk` SHA-256 `5e50a670ff8d35f5eb561e97ab58d7f502c54d7df5d750245ace7ad5b165055d`. The current reader also supports stage 4. Older readers may misread the sheet archive.
+- Reader [compatible with V2 and V3](#stage-6-preflight) `.local/flash0200/candidate.apk` SHA-256 `111e771c07ae7833ecf5b9adc5ed7f8d0d6f1a29c32fa21dbf5fc4662ea8a9a8`. The current reader also supports stage 4. Older readers may misread the sheet archive.
 - Supervised development build. The launcher exit has no PIN. The reader prepares one paid set ahead. After the eighth narration it waits for a tap or click. Turn the wheel during narration to pause after that page.
 
 ### Safeguards and recovery
@@ -19,6 +19,16 @@ Verify the exact device, authenticated USB transport, unlocked state, slot A, bo
 ## Stage 6 preflight
 
 2026-12-30 UTC · **REAL_R1** · Before servicing, the Mac ran the guarded reader preflight on the same physical USB R1, transport 219. It checked slot A, boot 17, the 1750 boot digest, all four active roots, services, installed APK, replacement signer, permissions, owner, lock, original story and receipts. The microphone was idle and the camera parked. No global button layout was stored. The legacy firmware correctly lacked the V3 policy field. The Mac woke the sleeping unit using `adb -t 219 shell input keyevent KEYCODE_WAKEUP` after the identity and lock checks. The live receiver parser matched the installed V2 action after wake. No layout write or speech capture. Private scripts and logs are under `.local/flash0200/`.
+
+The second guarded preflight passed at 02:16:29 UTC. The same unit received the compatible voiceLab reader at 02:16:45. The existing test owner was removed briefly and restored. The previous signed APK remains under `.local/refactor-final/candidate.apk` with SHA-256 `5e50a670ff8d35f5eb561e97ab58d7f502c54d7df5d750245ace7ad5b165055d`. These commands document this session.
+
+```sh
+adb -t 219 shell dpm remove-active-admin --user 0 org.primer.book/org.primer.policy.PrimerAdmin
+adb -t 219 install --no-incremental -r -t .local/flash0200/candidate.apk
+adb -t 219 shell dpm set-device-owner --user 0 org.primer.book/org.primer.policy.PrimerAdmin
+```
+
+At 02:17:14 UTC, readback matched the replacement. Both receivers were registered. The same firmware, boot, owner, focused lock, Home, heartbeat, local speech readiness, saved story, twelve visible pages, draft and charge totals passed. On 1750, the Mac tool detected the V3 listener and then rejected the missing Android policy field. No new gesture is inferred from listener registration alone.
 
 ## Reader architecture and compatibility update
 

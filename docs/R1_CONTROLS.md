@@ -2,7 +2,7 @@
 
 [Read together](KIDS.md) · [Guide for parents](PARENTS.md)
 
-These controls describe the [stage 5 system](../haretic/increments/voice/STAGE5.md) and the supervised voice reader `5e50a670`. The [R1 booted into the locked reader](HARDWARE_SESSION.md) with the speech model ready. Physical gestures still need testing. **Adult supervision required.** Content is unreviewed, spending is uncapped in the app and the exit gesture has no PIN.
+These controls describe the [stage 5 system](../haretic/increments/voice/STAGE5.md) and the supervised voice reader `111e771c`. The [R1 booted into the locked reader](HARDWARE_SESSION.md) with the speech model ready. Physical gestures still need testing. **Adult supervision required.** Content is unreviewed, spending is uncapped in the app and the exit gesture has no PIN.
 
 ## Controls
 
