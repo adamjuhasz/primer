@@ -1,35 +1,36 @@
 # PrimerOS
 
-Primer is a picture book that opens at boot on a Rabbit R1 running a modified Haretic release. The supervised test R1 runs [stage 4](haretic/increments/README.md#stage-4-supervised-voice-trial) with the separately installed `voiceLab` reader. All four incremental builds booted on this unit. The earlier monolithic [012447 build](docs/INSTALL_VALIDATION.md) boot-looped and remains quarantined.
+Primer is a picture book that opens at boot on a Rabbit R1 running a modified Haretic release. The supervised test R1 runs [stage 5](docs/HARDWARE_SESSION.md#stage-5-linked-side-button-update) with the separately installed `voiceLab` reader. All five incremental builds booted on this unit. The earlier monolithic [012447 build](docs/INSTALL_VALIDATION.md) boot-looped and remains quarantined.
 
 **[Read together with your child](docs/KIDS.md)** · **[Parent guide](docs/PARENTS.md)** · [Printable family guide](output/pdf/primer-family-guide.pdf)
 
 **Adult supervision required.** This development build generates unreviewed images and speech with no app spending cap. Anyone who knows the exit gesture can reach the launcher.
 
-## R1 controls on the installed stage 4 reader
+## R1 controls with the stage 5 reader
 
 | Action | Expected behavior on the supervised R1 |
 | --- | --- |
 | Start or restart | The [early R1 splash](docs/BOOT_REVIEW.md) still appears before the fox. Primer sets brightness to 100% when it first opens. |
 | Press once while asleep | Wake only. The display normally sleeps after 60 seconds of inactivity. |
-| Tap a picture or click once while reading | Continue the story. A tap on an earlier page starts a new branch. |
+| Tap or click once after narration | Continue the story with automatic page turns. A tap on an earlier page starts a new branch. |
 | Double-click / triple-click while reading | Two quick clicks do nothing. Three start a new story. |
 | [Suggest a story idea](docs/PUSH_TO_TALK.md) | Click, then immediately press again and hold. Wait for **Listening**, speak and release before eight seconds. |
-| Turn the wheel up / down | Browse previous / next saved pages offline. |
-| **Hold the side button continuously for 10 seconds** | Request an orderly power-off. Wait for any update to finish first. |
+| Turn the wheel during automatic narration | Pause after the current page. |
+| Turn the wheel up / down after narration | Browse previous / next saved pages offline. |
+| **Wait one second, then hold the side button for 10 seconds** | Request an orderly power-off. Wait for any update to finish first. |
 | Swipe almost the full width from left to right, then slide the arrow right | Leave the book. Tap the Primer fox in the app drawer to return. |
 
 See [R1 controls and test coverage](docs/R1_CONTROLS.md) for timing, brightness, narration, what “Paused” means and which physical controls still need verification.
 
 ## The connected reader
 
-The installed [on-device reader](docs/R1_BOOK.md) uses one OpenRouter key for DeepSeek story pages, FLUX 3 Image Klein illustrations and Eleven v4 Turbo narration. Each seed picks Sarah, George or Lily and keeps that voice through the story. The installed APK prepares one continuation ahead. A cached turn still shows the swirl for two seconds. The current experiment has no image screening, object labeling or fixed ending.
+The [on-device reader](docs/R1_BOOK.md) uses one OpenRouter key for writing, illustrations and Eleven v4 Turbo narration. Each seed picks Sarah, George or Lily and keeps that voice through the story. Automatic reading can continue to order new pages. Turn the wheel during narration to pause after the current page. Requests already sent can still be billed. The current experiment has no image screening, object labeling or fixed ending.
 
 The [voice build](docs/PUSH_TO_TALK.md#build-and-check) transcribes short English suggestions on the R1. Only filtered story words go to the online writer with a note that the speaker may be a toddler. Those words can appear in saved stories. The regular `connectedLab` and offline readers have no microphone permission.
 
-## Next supervised build in this checkout
+## How the supervised reader works
 
-Run `make build-voice-lab` for the updated APK. It works with the older stage 4 voice relay and the [new stage 5 relay](haretic/increments/voice/STAGE5.md). In 1750-primerlink, Android identifies which presses belong together and confirms a single click. The reader [binds gestures](docs/BUTTON_GESTURES.md) and renews listening while the second press remains down. A lone ten-second hold still requests shutdown. **The physical test R1 still has the eight-second limit.**
+Run `make build-voice-lab` for the updated APK. It works with the older stage 4 voice relay and the [new stage 5 relay](haretic/increments/voice/STAGE5.md). In 1750-primerlink, Android identifies which presses belong together and confirms a single click. The reader [binds gestures](docs/BUTTON_GESTURES.md) and renews listening while the second press remains down. A lone ten-second hold still requests shutdown. **Keep the second hold under eight seconds until the physical button has been tested on this pair.**
 
 - A reset starts a [fresh story](docs/SEED_STORIES.md) with Maple the bear, Moss the dinosaur or Pip the bunny. Each story has its own voice.
 - Muse Ember 1.1 writes [eight pages together](docs/R1_BOOK.md#preparing-eight-pages-at-a-time). Muse Image 2 draws [two sheets of four](docs/SHEET_TRIAL.md). Primer can show the first picture once the first sheet is ready. It completes this set and prepares one more set ahead. **Autoplay can keep spending without further taps.** Unused drafts can still incur charges.

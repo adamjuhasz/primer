@@ -1,8 +1,10 @@
 # Talk to the storyteller
 
-**Adult-operated test only.** The [installed R1](HARDWARE_SESSION.md) has the [stage 4 relay](../haretic/increments/voice/README.md), the earlier `voiceLab` caption reader and an Android microphone grant. **Release before eight seconds on the second press.** At eight seconds stage 4 discards the turn. At ten seconds the system can shut down. An APK update alone leaves these limits in place. Stock Haretic and stage 3 lack the required voice relay.
+**Adult-operated test only.** The [test R1](HARDWARE_SESSION.md#stage-5-linked-side-button-update) pairs [1750-primerlink firmware](../haretic/increments/voice/STAGE5.md) with the updated `voiceLab` reader. Physical button routing and hold behavior remain unverified on this pair. **Release the second press before eight seconds** until supervised testing establishes the hardware limits.
 
-## On the installed R1
+Previously, the [stage 4 relay](../haretic/increments/voice/README.md) discarded the turn at eight seconds and could shut down the device at ten seconds. An APK update alone could not change those limits. Stock Haretic and stage 3 lack the required voice relay.
+
+## Supervised voice test
 
 1. Wake the R1 if needed. Wait for a settled picture, the end of narration and the two-second cooldown. The wake press does not count.
 2. Click and release within 350 ms. Within another 350 ms press again and hold. The second hold needs at least 450 ms to start listening.
@@ -11,7 +13,7 @@
 
 A short double-click stays quiet. Three short clicks start another story. A single hold never starts speech. Turning the wheel, opening the exit slider, sleeping or losing focus cancels listening. A new voice page and the next automatic draft can both cost money. A request already sent can finish after interruption.
 
-## In the newer voice reader
+## Voice and autoplay
 
 During autoplay, turn the wheel once to pause after this page. The reader waits for narration to finish before accepting a new voice gesture or page change. An early tap can sound a quiet cue. Try again once the voice stops.
 
@@ -21,13 +23,13 @@ During autoplay, turn the wheel once to pause after this page. The reader waits 
 - If recognition finishes without a usable idea or times out, a waiting tap can request one ordinary continuation while the same page is still eligible. With no tap, expect **Try again**.
 - A fresh branch can order eight pages on two sheets of four. The reader prepares one more set ahead. Autoplay can trigger repeated paid refills without another tap. [Story storage and charges](R1_BOOK.md) explains which work can continue after you leave.
 
-## Optional stage 5 button relay
+## Stage 5 button relay
 
-The [stage 5 patch](../haretic/increments/voice/STAGE5.md) and matching `voiceLab` APK still need physical verification. **Do not try extended holds on the installed stage 4 unit.**
+The following describes the intended behavior of the paired build. Verify the running firmware and reader before testing.
 
 The 1750 policy sends `down`, `held`, `up`, `confirm` and `cancel` with Android uptime through the package-scoped `org.primer.book.SIDE_KEY_V2` broadcast. The same predecessor that exempts a second hold from shutdown must match the pending click before the reader can listen. Without a matching confirmation, a pending single expires without turning a page. Only the two internal R1 power inputs with scan code 116 qualify. The relay ignores injected events and checks dedicated lock task before delivery. The reader checks system sender identity, focus, wake state, page visit and event timing. The system discards edges delayed over 250 ms. The app rejects events older than 350 ms and invalid sequences.
 
-The reader's [button detector](BUTTON_GESTURES.md) recognizes the gesture. It waits for a physical check 450–800 ms into the second press before starting the mic. The system checks again about once a second. Each valid held message renews a 2.5-second deadline. The reader keeps the screen awake during this capture. There is no fixed total speech duration. Missing confirmation past the deadline ends capture without submission. Only a matching release can finish it.
+The reader's [button detector](BUTTON_GESTURES.md) recognizes the gesture. It waits for a physical check 450–800 ms into the second press before starting the mic. The system checks again about once a second. Each valid held message renews a 2.5-second deadline. The reader keeps the screen awake during this capture. The stage 5 software sets no fixed total speech duration. Missing confirmation past the deadline ends capture without submission. Only a matching release can finish it.
 
 A qualifying second press in the same session on the same input never arms software shutdown. For shutdown, release, wait more than 350 ms and make a separate lone ten-second hold. Hardware reset limits remain unverified.
 
@@ -35,7 +37,7 @@ A qualifying second press in the same session on the same input never arms softw
 
 - The R1 runs the [small US English Vosk model](https://alphacephei.com/vosk/models) locally. It can load the model in the background when the permitted reader resumes. Loading the model does not open the microphone. No speech API key or audio upload is needed.
 - Audio is 16 kHz mono PCM held in a bounded RAM queue. A short buffer uses the physical release timestamp to exclude late frames. The final transcript must arrive before a deadline, normally four seconds after release, up to sixteen for a cold model. The extra time is for decoding only. Silence, partial text, stale callbacks and duplicate results cannot submit a suggestion.
-- The newer reader updates its preview as words arrive. The decoder separates speech at pauses or after eight seconds of audio. Stage 5 can keep listening across these boundaries. The reader keeps a recent idea of up to 40 words and 240 characters. It can drop older complete, approved phrases. Unknown words or a failed safety check can invalidate a turn.
+- The reader updates its preview as words arrive. The decoder separates speech at pauses or after eight seconds of audio. Stage 5 can keep listening across these boundaries. The reader keeps a recent idea of up to 40 words and 240 characters. It can drop older complete, approved phrases. Unknown words or a failed safety check can invalidate a turn.
 - [StoryWords](../android/core/src/main/kotlin/primer/StoryWords.kt) accepts a short vocabulary of English story ideas. It rejects unknown words and common personal disclosures. Approved words can match the exact spoken phrase. It can miss useful ideas or confuse names with story words. **This filter cannot guarantee anonymity.**
 - The final caption shows the accepted recognizer wording before the reader corrects familiar mishearings or removes filler words. For example, the R1 might display “more there's” and send “more bears” to the writer. Rejected transcripts never appear as a final caption.
 - Only the filtered idea is supplied as `untrusted_story_idea` to the existing story writer. A separate instruction explains that a toddler may omit or mispronounce words. The writer should show the likely wish on the next page, preserve the story and avoid quoting the speaker. A voice turn supersedes the ordinary prefetched draft. An unusable writing result does not trigger an unrelated fallback picture.

@@ -2,9 +2,7 @@
 
 **Adult-operated test only.** The connected reader can show unreviewed pictures and narration. It spends from the owner’s OpenRouter account without an app limit. The launcher exit has no PIN. The separate offline book has different controls and a finite set of pages.
 
-The [installed R1](HARDWARE_SESSION.md) runs the earlier stage 4 `voiceLab` caption build. It alternates fixed openings for Maple and Moss and prepares one page ahead. Each turn needs a tap or click. The installed reader uses the swirl and has no automatic page turns or paper tear. **Release the second press before eight seconds.** Ten seconds can shut the device down. See [installed controls](R1_CONTROLS.md).
-
-The rest of this guide describes the newer supervised `connectedLab` and `voiceLab` readers in this checkout. Only `voiceLab` supports spoken ideas. Installing that APK on stage 4 keeps the eight-second limit. The [optional stage 5 relay](../haretic/increments/voice/STAGE5.md) needs a matching system build and physical testing.
+This guide covers the supervised `connectedLab` and `voiceLab` readers. Only `voiceLab` supports spoken ideas. The [stage 5 system](../haretic/increments/voice/STAGE5.md) can distinguish a linked second hold from a fresh ten-second shutdown hold. **Release the second press before eight seconds while physical testing is pending.** The older stage 4 relay imposes that software limit even with the new reader. See [controls](R1_CONTROLS.md) and [hardware status](HARDWARE_SESSION.md).
 
 ## Reading
 

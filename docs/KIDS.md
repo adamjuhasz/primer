@@ -6,15 +6,17 @@ Snuggle up with a grown-up. Can you find the star above the fox?
 
 **Is the screen dark?** Ask your grown-up to press the side button once to wake the book.
 
-**Ready for the next page?** Wait until the storyteller finishes. Ask your grown-up to tap the picture once. Watch the colors swirl. What do you think will happen next?
+**Watch the page turn.** When the storyteller finishes, look at the bottom corner. Can you see the picture through the paper as it lifts and flies away?
 
-**Have an idea?** Tell your grown-up while the book is asleep. Would you like more bears or a dinosaur with a banana? Your grown-up can ask the book later.
+**Want to stay here?** Ask your grown-up to turn the wheel once while the storyteller is talking. The voice will finish this page and the picture will stay.
+
+**Have an idea?** Tell your grown-up. Would you like more bears or a dinosaur with a banana? Your grown-up can ask the book after the voice stops.
 
 **Listen for the storyteller.** Can you point to something in the picture that you heard about?
 
 **Want to see that picture again?** When the voice stops, ask your grown-up to roll the wheel up to go back or down to come forward.
 
-If you see **Paused** or something feels scary, stop and show your grown-up.
+If something feels scary, stop and show your grown-up.
 
 All done? Put the book down. It’ll go to sleep.
 

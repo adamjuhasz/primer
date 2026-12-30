@@ -2,31 +2,26 @@
 
 **An adult should operate this test R1.** New pictures and narration can appear without review. Anyone who knows the exit gesture can reach Android without a PIN. Preview saved pages and narration yourself before reading the [children’s guide](KIDS.md) together. Only an adult should speak to the reader. Keep names and personal details out of story ideas.
 
-**New pages cost money.** The online reader charges the owner’s OpenRouter account for writing, pictures and speech. It has no spending cap. Use the wheel for saved pages without new purchases. Requests already sent can finish after you leave.
+**New pages cost money.** The online reader charges the owner’s OpenRouter account for writing, pictures and speech. It has no spending cap. **Automatic reading can keep spending without another tap.** Use the wheel to browse saved pages without new purchases. Requests already sent can finish after you leave.
 
-## On the installed R1
+## Reading with stage 5
 
-Primer opens at startup. Press once to wake a dark screen. The [two-sided guide](../output/pdf/primer-family-guide.pdf) illustrates the older controls. Print on letter paper and flip on the long edge.
+These instructions cover the new voice reader and the [1750-primerlink system](R1_CONTROLS.md). The R1 booted into Primer. Physical controls still need testing. Press once to wake a dark screen.
 
 | To do this | Use this control |
 | --- | --- |
-| Browse saved pages offline | Roll the wheel up to go back or down to go forward. Saved narration plays again. |
-| Continue | Tap the picture or click the side button once. Wait for the swirl to finish. |
+| Continue | Wait for silence, then tap the picture or click the side button once. After the next narration, Primer can turn the page and keep reading. |
+| Pause after this page | Turn the wheel once in either direction during automatic narration. The storyteller finishes the clip and stays on this picture. |
+| Browse saved pages | After the voice stops, roll the wheel up to go back or down to go forward. Each visit plays just that picture’s saved narration. |
 | Change the story | Scroll back and tap an earlier picture. The wheel now follows the new branch. |
-| [Suggest a change by voice](PUSH_TO_TALK.md) | Click once, then immediately press again and hold. When **Listening** appears, say “More bears” and release before eight seconds. Keep your finger off the picture until the turn finishes. |
-| Start over | Click three times quickly while reading. Stories alternate between Maple the bear and Moss the dinosaur. |
+| [Suggest a change by voice](PUSH_TO_TALK.md) | Click once, then immediately press again and hold. Wait for **Listening**, say “More bears” and release before eight seconds. |
+| Start over | Click three times quickly while reading. New stories cycle through Maple the bear, Moss the dinosaur and Pip the bunny. |
 
-During a voice turn, the words over the swirl show what the R1 heard. They disappear when the new picture settles. Primer may correct a familiar mishearing before it asks for the next page.
+**Wait for the storyteller to finish.** An early tap can make a soft sound. Tap again when the voice stops. A new drawing can make the old picture swirl. Watch the bottom-right corner lift and the page tear across the top. The next narration starts after the new picture settles.
 
-This version prepares one page ahead. A fresh turn can buy two pages. **Release the second press before eight seconds** or the idea is lost. Holding for ten seconds can shut down this stage 4 R1.
+**Let go after speaking and wait.** A tap while holding cancels listening. A tap after release during **Thinking** gives your idea priority. If the words are unclear, that tap can order one ordinary page. No tap is needed to use an idea. Stage 5 checks that the second press remains held. A separate long press can shut the R1 down.
 
-## In the newer test reader
-
-- **Wait for the storyteller to finish.** An early tap may make a soft sound. Tap again when the voice stops. The wheel and story button also wait. Each story keeps one voice, Sarah, George or Lily. A new story picks a different voice.
-- **A fresh story can buy ten pages.** The writer plans the first picture and nine more at once, even on a new branch. It can draw three pictures at once. When a turn leaves five or fewer pages ready, it can refill to ten. Unseen pictures can still cost money. Only revealed pages appear on the wheel.
-- **Triple-click for a fresh beginning.** The writer invents a story for Maple the bear, Moss the dinosaur or Pip the bunny. Earlier adventures stay saved.
-- **Let go after speaking and wait.** A tap while holding cancels listening. A tap after release during **Thinking** gives your idea priority. If the words are unclear, that tap can order one ordinary page. No tap is needed to use an idea.
-- **Keep the eight-second limit on stage 4**, even after an app update. Longer speech requires a separate [stage 5 system change](PUSH_TO_TALK.md) that still needs physical testing.
+**A fresh story or branch can buy eight pages at once.** Primer draws two sheets of four pictures. Showing the first page can start another eight. Showing page nine can start eight more. Unseen pictures and narration can still cost money.
 
 ## Leaving the book
 
@@ -42,8 +37,8 @@ For sleep, leave the R1 idle for **60 seconds**. A short press while awake can o
 
 ## If something goes wrong
 
-- **Paused during a turn?** Check Wi-Fi. Avoid repeated taps. Ask the owner to check charges before retrying.
-- **No sound?** Check media volume. Some pages have no recording.
+- **Paused after you turned the wheel?** The story will stop after this page. If a turn failed, check Wi-Fi. Avoid repeated taps. Ask the owner to check charges before retrying.
+- **No sound?** Check media volume. Missing narration stops automatic reading. Some pages have no recording.
 - **Unexpected content?** Stop reading and tell the owner which page it was. Clearing app data can erase stories and charge records.
 
 The reader sends story text to online services. For a continuation, it also sends an earlier picture. It saves pictures, narration and generation records on the R1. The current test reader recognizes a limited set of English words on the device. It saves no microphone recordings or transcript history. Filtered words go to the online storyteller and may appear in saved pages. Avoid names and personal details. The camera stays closed.

@@ -1,8 +1,16 @@
 # R1 handoff
 
-## Current supervised unit · 2026-12-29 UTC
+## Current supervised unit · 2026-12-30 UTC
 
-The R1 runs [stage 4](#stage-4-voice-update) with the separate [voiceLab caption update](#voice-caption-update). See the [controls guide](R1_CONTROLS.md) for everyday operation.
+The R1 runs [1750-primerlink and voiceLab](#stage-5-linked-side-button-update). It booted into the focused, locked book with the watchdog running, Wi-Fi validated, local speech ready and the new receiver registered. See the [controls guide](R1_CONTROLS.md) for automatic reading, pausing and voice. The automated update did not exercise physical gestures. Keep the second press under eight seconds during supervised trials.
+
+- Firmware `.local/increments/base5-linked/haretic-20261229-1750-primerlink-r1_bvN.tar.xz`. Boot metadata digest `577a6dcd690b2b063a3df09bdc978b3d3ec2bffa1bd55d6d805dfadb3314db72`. The Android version property still reports the upstream nightly. Verify the metadata and four active roots before servicing.
+- Reader `.local/flash1750/reader.apk` SHA-256 `3195f58ccd324f9c69c13b4cb97501ffd025e789f41fcdb9d39f012aada8868a`. The saved caption APK below is for stage 4. The current reader also works with stage 4. For a firmware return, use the [reviewed 1800 package](../haretic/increments/voice/RETURN.md) after checking the current device and receipts. Physical return remains untested. An old reader cannot be assumed to understand new sheet purchases.
+- Supervised development build. The launcher exit has no PIN. Autoplay can continue to order paid pages. Turn the wheel during narration to pause after that page.
+
+### Previous unit configuration · 2026-12-29 UTC
+
+The R1 ran [stage 4](#stage-4-voice-update) with the separate [voiceLab caption update](#voice-caption-update). See the [controls guide](R1_CONTROLS.md) for everyday operation.
 
 - Firmware `1000-primervoice` under private `.local/increments/base4/`. Boot metadata digest `1438c15c17fa23c618d2fdcb69e0d0062a5c0984fe0e630c0dc1e37424403367`. This stage retains the normal camera configuration and the Android fox artwork. The early Haretic splash remains upstream.
 - Reader `.local/voice-build/caption.apk` SHA-256 `d700d3c033fd232989664b527282493460a97ccac7219305c32188b7a2fcf29f`. The previous `.local/voice-build/voice.apk` is the reader rollback for this firmware.
@@ -349,3 +357,26 @@ adb -t 195 shell dpm set-device-owner --user 0 org.primer.book/org.primer.policy
 ```
 
 Postcheck passed. The APK matched the caption hash above. Same boot, verified firmware, owner, LOCKED, focused BookActivity, two pages and ledger unchanged, no pending request, `voice=ready`, no microphone duration and no fatal exceptions. No OS write, audio capture, paid page or physical voice trial. The previous signed reader remains available for an in-place rollback under the same identity and enrollment checks.
+
+## Stage 5 linked side button update
+
+2026-12-30 UTC · One supervised USB R1. These commands document this session. The private wrappers reject another transport, a changed build and reused apply markers. Do not replay them. The [firmware record](../haretic/increments/voice/STAGE5.md) and [forward return](../haretic/increments/voice/RETURN.md) pin the installer packages.
+
+- The R1 started on 1000-primervoice, boot count 16 and slot A, USB transport 218. Verified the saved unit identity, unlocked state, four verified partition roots, services and profile, authenticated shell, single user with no accounts, camera parked, no active microphone, owner and locked Home. The device was asleep at 93%, 21.3 °C and on USB power. The Mac was on AC. Twelve visible pages and a saved draft were present with no pending generation.
+- Rechecked the matching original recovery archive and its storage record, the pinned Haretic 1.0.1 source modules, libusb backend and the file-backed rehearsal. Independently extracted and rehashed all six payloads in both the 1750 and 1800 packages. The preflight parser initially read Android's summary column name as the first status field. Removing the column prefix resolved the read-only failure before any change.
+- The new voiceLab supports both relays. Verified the current and replacement test APK hashes, test-only flag, same signing certificate, internet and audio permissions. The replacement used the same app ID with data retained. After restoring the owner, the microphone permission, local speech readiness, story, draft pointer, billing and speech receipts matched. No new idea or page was requested.
+
+The private session used the local Android environment and the same Haretic library path as [stage 4](#stage-4-voice-update). The APK guard used the following commands through the verified transport. It checked for the existing Home task before considering a launch.
+
+```sh
+adb -t 218 shell input keyevent KEYCODE_WAKEUP
+adb -t 218 shell dpm remove-active-admin --user 0 org.primer.book/org.primer.policy.PrimerAdmin
+adb -t 218 install --no-incremental -r -t .local/flash1750/reader.apk
+adb -t 218 shell dpm set-device-owner --user 0 org.primer.book/org.primer.policy.PrimerAdmin
+```
+
+The guarded firmware run rechecked both packages, the R1 and the ledger. It recorded a one-use marker, used `adb -t 218 shell reboot -p` and waited for one installer connection. It verified the storage CID and capacity against the backup, the exact active metadata, slot A, unlocked Haretic, both original LK payloads, logo, DTBO and the expected 16 operations. It invoked stock Haretic 1.0.1's `Session.install(pkg, 'update')`. The update rewrites both LK copies with unchanged payloads and omits preloader, userdata, metadata and md_udc. No clean install or fastboot writes.
+
+- REAL_R1 PASS. The one-shot marker was saved at 00:22:33 UTC. At 00:32:47 the installer completed 5,126,975,322 / 5,126,975,322 bytes of write and readback work and requested a restart. The same unit reappeared over authenticated USB 219 at 00:33:39. Boot completed on slot A at 00:33:58. The boot counter advanced once from 16 to 17. The boot identity was unchanged through the final checks. No user intervention.
+- Verified boot metadata and all four active roots, the stage 5 services JAR and profile, the replacement APK, owner, locked Home and focused BookActivity. The reader heartbeat service was present and the V2 action was registered. The speech model was ready with the microphone idle. The app's saved-key flag remained set. The original 12 visible pages, cached draft pointer and receipt totals matched. Wi-Fi validated. Brightness 255, manual mode, 60-second idle timeout, wheel UI 0, awake short power 0, camera double press disabled and five-press SOS disabled. The sampled Android crash buffer showed no fatal signals. Battery 93%, 25.1 °C. No paid page or audio capture used for verification.
+- Remaining checks include real clicks and speech across the old timeout, wheel detents, orderly lone hold shutdown, visible playback and long-run recovery. Registration cannot prove delivery of a physical press. The earlier offscreen shader measurement is separate. No physical return attempted.

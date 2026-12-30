@@ -86,9 +86,9 @@ def child(c):
     device(c)
     steps = [
         ("Wake the book", "If the screen is dark, press the side button once."),
-        ("Turn the page", "Ask your grown-up to tap the picture. Watch it swirl!"),
-        ("Look and listen", "Can you point to something the storyteller named?"),
-        ("Go back", "Roll the wheel up to go back and down to go forward."),
+        ("Watch the corner", "When the voice stops, watch the page peel away!"),
+        ("Stay here", "Roll the wheel once while the story is playing."),
+        ("Go back", "When it’s quiet, roll up to see an old picture."),
     ]
     for i, (label, line) in enumerate(steps):
         y = 364 - 68*i
@@ -108,22 +108,24 @@ def parent(c):
     text(c, 47, 638, "Preview saved pages first. Use the wheel to revisit them together offline.", 13.4)
     text(c, 47, 596, "Reading controls", 24, "Story", SEA)
     actions = [
-        ("Wake", "Press the side button once if the screen is dark."),
-        ("Browse", "Roll up to go back or down to go forward. Saved audio replays."),
-        ("Continue", "Tap the picture or click once. Wait for the swirl to finish."),
-        ("Branch", "Roll back to an earlier page and tap to take a new direction."),
-        ("Start over", "Click three times quickly to switch between Maple and Moss."),
+        ("Continue", "When quiet, tap or click once. The story can keep playing."),
+        ("Pause", "Roll once during narration to stop after this page."),
+        ("Browse", "When quiet, roll up to go back or down to go forward."),
+        ("Branch", "Tap an earlier picture to start a new path."),
+        ("Start over", "Triple-click for a new story with a bear, dinosaur or bunny."),
+        ("Adult voice", "Click, then press again and hold. Wait for “Listening.”"),
     ]
     for n, (label, details) in enumerate(actions):
-        y = 565 - 28*n
+        y = 568 - 21*n
         text(c, 47, y, label, 12.5, "Strong", SEA)
         text(c, 151, y, details, 12.5, width=414)
-    rule(c, 434)
+    text(c, 151, 446, "Say a short idea without names. Release before 8 seconds.", 12.5, width=414)
+    rule(c, 430)
     text(c, 47, 401, "New pages can cost money", 21, "Story", RUST)
     for n, line in enumerate([
-        "Primer sends story material to online services and prepares one page ahead.",
-        "One tap can pay for two pages. There is no spending cap in the reader.",
-        "If you see “Paused,” check Wi-Fi and prior charges before tapping again.",
+        "Story ideas go online. One tap can buy eight pages and start eight more.",
+        "Autoplay can keep spending without another tap. There is no app limit.",
+        "Roll the wheel during narration to pause. Sent requests can still cost money.",
     ]):
         text(c, 47, 377-19*n, line, 12.8)
     rule(c, 320)
@@ -141,9 +143,9 @@ def parent(c):
         text(c, 47, 264-18*n, line, 12.9, width=385)
     rule(c, 134)
     text(c, 47, 103, "Sleep and power", 21, "Story", SEA)
-    text(c, 47, 81, "Leave the book idle for 60 seconds to let it sleep. A short click can buy a page.", 12.1)
-    text(c, 47, 62, "For shutdown, wait for updates and page turns to finish. Then hold the side", 12.1)
-    text(c, 47, 43, "button for 10 seconds. There’s no confirmation menu.", 12.1, "Strong")
+    text(c, 47, 81, "After 60 idle seconds the R1 sleeps. Press once to wake a dark screen.", 12.1)
+    text(c, 47, 62, "For shutdown, let updates and page turns finish. Wait one second after the", 12.1)
+    text(c, 47, 43, "last click, then hold the side button for 10 seconds.", 12.1, "Strong")
     c.showPage()
 
 

@@ -1,12 +1,12 @@
 # Side-button gestures in the reader
 
-For the controls a family can use, see [Using Primer](R1_CONTROLS.md). This page describes the **stage 5, 1750-primerlink** interface. The last verified R1 runs stage 4 and still requires releasing the second press before eight seconds.
+For the controls a family can use, see [Using Primer](R1_CONTROLS.md). This page describes the **stage 5, 1750-primerlink** interface. The [test R1](HARDWARE_SESSION.md#stage-5-linked-side-button-update) runs this firmware with the updated `voiceLab` reader. Physical button routing and hold behavior remain unverified on this pair. Release the second press before eight seconds during supervised testing.
 
 ## Which layer decides?
 
 The OS code is Primer's small patch inside Android's `PhoneWindowManager` in `system_server`. There is no separate background recognizer. The app uses its own Kotlin detector. The two communicate in one direction. The OS delivers events and never waits for an answer from the reader.
 
-| Responsibility | Stage 4 on the test R1 | Stage 5 build |
+| Responsibility | Stage 4 (historical) | Stage 5 on the test R1 |
 | --- | --- | --- |
 | Wake and shutdown | Android handles wake and arms shutdown on a ten-second hold, even during speech. | Android handles wake and reserves shutdown for a fresh hold. |
 | What the reader receives | Completed clicks and preclassified speech events from Android | Presses linked by Android, physical hold samples, releases, confirmations and cancellations |
@@ -30,7 +30,7 @@ Android owns the click duration and gap. The reader never recomputes them. For e
 | Still holding at 1,250 ms | `held` with the same link, then periodic samples | Start listening if eligible. Release finishes speech. |
 | Alternatively, no second press | `confirm` for the first press at about 850 ms if the key is up | Advance once if the original visit is still eligible. |
 
-The wire action is `org.primer.book.SIDE_KEY_V2`. A fresh press has `previousDown=-1`. Every continuation names the immediately preceding down, including the third click. Only short releases carry a positive continuation deadline. See the [receiver contract](../haretic/increments/voice/STAGE5.md#receiver-contract). The earlier 1700 experiment omitted these fields. Pair this reader with the 1750 firmware or the supported stage 4 relay.
+The wire action is `org.primer.book.SIDE_KEY_V2`. A fresh press has `previousDown=-1`. Every continuation names the immediately preceding down, including the third click. Only short releases carry a positive continuation deadline. See the [receiver contract](../haretic/increments/voice/STAGE5.md#receiver-contract). The earlier 1700 experiment omitted these fields. The target uses 1750 firmware. The reader also supports the earlier stage 4 relay.
 
 ## Adding a gesture
 
