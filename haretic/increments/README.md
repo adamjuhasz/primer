@@ -13,6 +13,7 @@ Use only the private non-root, Google-free Haretic 20261222-1654 release on the 
 | 4 | Supervised voice relay on stage 3 | Review the new services build, unchanged artwork, forward update from 0900, recovery, authenticated input and ten-second shutdown |
 | 5 | Raw reader button events on stage 4 | Verify the new services and profile, unchanged artwork, simulated stage 4 update, forward recovery, wake, tap recovery and separate shutdown hold |
 | 6 | [Configurable speech and power holds](voice/STAGE6.md) | Match the firmware policy dump, V3 preset, system cancellation, compatible reader and rehearsed 1750 → 0200 → 0210 return |
+| 7 | [Configurable side-button policy](voice/STAGE7.md) | Compatible V4 reader, settings and live policy verification, timed cancellation and rehearsal of 0200 → 0410 → 0420 |
 
 These are checkpoints. A failed comparison or first boot stops progression. Preserving the early Haretic splash is intentional. The loader, charging and power protections remain upstream.
 
@@ -161,3 +162,21 @@ python3 tooling/device/check_increment.py "$ARCHIVE" --sha256 "$EXPECTED" \
 ```
 
 Rehearse 1750 → 0200 → 0210 with the [stage 6 recovery steps](voice/STAGE6.md#rebuild-and-review). The earlier 1800 return cannot update 0200. Check the compatible APK on the old firmware before changing the system. Later changes between the two [button presets](../../tooling/device/BUTTON_LAYOUT.md) require only an authorized settings update.
+
+
+## Stage 7 gesture policy
+
+Use [the stage 7 comparison](voice/STAGE7.md#build-and-verify) and the same isolated host workflow as stage 6, with a fresh output directory, the reviewed stage 7 services pair and the unchanged artwork payload. Do not reuse the 0200 system digest or 0210 return.
+
+```sh
+python3 -B /tools-src/base.py /stock /tools /lab/base7-gestures \
+  --stage 7 --system "$GESTURES_EROFS" --system-sha256 "$GESTURES_SHA" --product "$PRODUCT_EROFS"
+```
+
+Package `super.img`, `vbmeta.img` and `images.json` from that output in a fresh directory on the Mac. Check the [archive and recovery records](voice/STAGE7.md#build-record) before installation.
+
+```sh
+python3 tooling/device/pack_increment.py "$DIRECTORY" --stage 7 --system-sha256 "$GESTURES_SHA"
+```
+
+After the V4 update, use the [gesture policy tool](../../tooling/device/GESTURE_POLICY.md) to change the timings and bindings. No new build is necessary for supported values.

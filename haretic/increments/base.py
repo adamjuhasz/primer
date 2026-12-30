@@ -19,7 +19,9 @@ import sys
 VERSION = 'haretic-20261228-0300-primerbase'
 VERSIONS = {1: VERSION, 2: 'haretic-20261228-0400-primerbtn', 3: 'haretic-20261228-0500-primeros',
             4: 'haretic-20261229-1000-primervoice', 5: 'haretic-20261229-1750-primerlink',
-            6: 'haretic-20261230-0200-primerhold'}
+            6: 'haretic-20261230-0200-primerhold',
+            # Keep the version within the nightly's 72-byte AVB property body.
+            7: 'haretic-20261230-0410-primergesture'}
 # Raw system payloads of the reviewed nightly, button and watchdog builds.
 # The 0900 return uses the same system payload as the watchdog build.
 PRIOR_SYSTEMS = frozenset({
@@ -30,6 +32,7 @@ PRIOR_SYSTEMS = frozenset({
 # Unflashed 1700-primerkey EROFS must never be relabeled as 1750.
 KEY_SYSTEM = '9b629780c2bde2265b9897ff81ca505279171f8d571f559eaef539b590d47456'
 LINK_SYSTEM = 'b35cdaf15e76cd0464ce563c4c16b38fbd4818ad6e8d076c9655b4cd60553abf'
+HOLD_SYSTEM = '83a8a59e4a527d38cc0f64b24b34e315037559a432252e8f6103c5f2ea9bb870'
 VOICE_SYSTEM = 'a63392334cbabd9cc4bdb09987c809e9c6e036ada821e63eb77fe0ac7eafa1e1'
 ARTWORK = '71eebdc7045584fe91cad22b855fe78568f92f018067092950973027dcc56e05'
 STOCK_VERSION = 'haretic-20261222-1654-nightly'
@@ -81,13 +84,15 @@ def replacements(stage, system, system_sha256, product):
         check(system is system_sha256 is product is None, 'baseline cannot replace files')
         return {}
     check(system and re.fullmatch('[0-9a-f]{64}', system_sha256 or ''), 'need reviewed system')
-    if stage in (4, 5, 6):
+    if stage >= 4:
         check(system_sha256 not in PRIOR_SYSTEMS, 'need a new reviewed system')
-    if stage in (5, 6):
+    if stage >= 5:
         check(system_sha256 not in (VOICE_SYSTEM, KEY_SYSTEM), 'PrimerLink requires a new reviewed system')
-    if stage == 6:
+    if stage >= 6:
         check(system_sha256 != LINK_SYSTEM, 'PrimerHold requires a new reviewed system')
-    check((product is not None) == (stage in (3, 4, 5, 6)), 'wrong artwork stage')
+    if stage >= 7:
+        check(system_sha256 != HOLD_SYSTEM, 'PrimerGesture requires a new reviewed system')
+    check((product is not None) == (stage >= 3), 'wrong artwork stage')
     result = {'system': (system, system_sha256)}
     if product is not None:
         result['product'] = (product, ARTWORK)

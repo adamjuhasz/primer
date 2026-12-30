@@ -24,20 +24,23 @@ def pack(folder, stage=1, system_sha256=None):
     archive = folder / api.package.file_name(version, False, False)
     match = api.package.NAME.fullmatch(archive.name)
     require(match and match['version'] == version)
-    if stage in (4, 5, 6):
+    if stage >= 4:
         meta = Path(images['vbmeta'])
         require(meta.stat().st_size == 65536)
         props, _ = api.flow.avb_parse(meta.read_bytes())
         require(props.get('com.haretic.version') == version)
     receipt = folder / 'SHA256SUMS'
-    if stage in (5, 6):
-        require(not receipt.exists() and not receipt.is_symlink())
+    incomplete = archive.with_name(archive.name + '.incomplete')
+    if stage >= 5:
+        # The stock packer opens .part for writing before renaming it.
+        for path in (receipt, archive.with_name(archive.name + '.part'), incomplete):
+            require(not path.exists() and not path.is_symlink())
         # Validate the actual payload before creating an archive or replacing its receipt.
         source = SimpleNamespace(read=lambda key: Path(images[key]).read_bytes(),
                                  open=lambda key: Path(images[key]).open("rb"))
         _, partitions = inspect_super(api, source)
         require(partitions["system"][1] == expected["system"])
-        if stage == 6:
+        if stage >= 6:
             require(partitions["product"][1] == expected["product"])
     require(not archive.exists() and not archive.with_suffix('').exists())
     with archive.open('xb'):
@@ -48,9 +51,9 @@ def pack(folder, stage=1, system_sha256=None):
         print('Built', archive.name, digest, flush=True)
         validate(archive, digest, stage, system_sha256)
     except BaseException:
-        archive.rename(archive.with_name(archive.name + '.incomplete'))
+        archive.rename(incomplete)
         raise
-    with receipt.open('x' if stage in (5, 6) else 'w') as output:
+    with receipt.open('x' if stage >= 5 else 'w') as output:
         output.write(f'{digest}  {archive.name}\n')
     print('HOST checks passed. No device actions.')
 

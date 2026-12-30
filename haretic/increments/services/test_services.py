@@ -7,11 +7,14 @@ from unittest.mock import patch
 import zipfile
 
 from haretic.increments.services import services as s
-from haretic.increments.services import hold, raw, voice, watchdog
+from haretic.increments.services import gestures, hold, raw, voice, watchdog
 
 
 HOLD_MARKERS = (b"primer_side_button_layout", b"layout", b"hold_to_talk", b"click_hold_to_talk",
                 b"claimForSystem", b"cancelDelivery", b"mPrimerSideButtonLayout=")
+GESTURES_MARKERS = (b"primer_side_button_policy", b"policy", b"claimForSystem", b"cancelDelivery",
+                    b"mPrimerSideButtonPolicy=", b"ordinal", b"wire")
+GESTURES_CLASS = b"Lcom/android/server/policy/PhoneWindowManager$PrimerGesturePolicy;"
 
 
 def dex_strings(values):
@@ -101,6 +104,22 @@ class ServicesTest(unittest.TestCase):
                         s.dex_hashes(jar, True, watchdog=True, hold=True)
                 else:
                     self.assertTrue(s.dex_hashes(jar, True, watchdog=True, hold=True))
+            v4 = markers.replace(b"SIDE_KEY_V2", b"SIDE_KEY_V4") + GESTURES_CLASS
+            v4 += dex_strings(GESTURES_MARKERS)
+            for missing in (*GESTURES_MARKERS, GESTURES_CLASS, b"_V4"):
+                with self.subTest(missing=missing), zipfile.ZipFile(jar, "w") as z:
+                    z.writestr("classes.dex", b"dex\n039\0" + v4.replace(missing, b""))
+                with self.assertRaisesRegex(ValueError, "markers"):
+                    s.dex_hashes(jar, True, watchdog=True, gestures=True)
+            for extra in (b"", b" SIDE_CLICK", b" SIDE_VOICE", b" org.primer.book.SIDE_KEY_V2",
+                          b" org.primer.book.SIDE_KEY_V3"):
+                with zipfile.ZipFile(jar, "w") as z:
+                    z.writestr("classes.dex", b"dex\n039\0" + v4 + extra)
+                if extra:
+                    with self.assertRaisesRegex(ValueError, "markers"):
+                        s.dex_hashes(jar, True, watchdog=True, gestures=True)
+                else:
+                    self.assertTrue(s.dex_hashes(jar, True, watchdog=True, gestures=True))
 
     def test_disposable_restore(self):
         source = s.HERE.parents[2] / ".local/framework/PhoneWindowManager.java"
@@ -203,6 +222,11 @@ class WatchdogBuildTest(unittest.TestCase):
             markers = markers.replace(b"SIDE_KEY_V2", b"SIDE_KEY_V3")
             source = (self.root / s.POLICY).read_bytes()
             markers += dex_strings(v for v in HOLD_MARKERS if v in source)
+        if b"SIDE_KEY_V4" in (self.root / s.POLICY).read_bytes():
+            state = "gestures"
+            markers = markers.replace(b"SIDE_KEY_V2", b"SIDE_KEY_V4")
+            source = (self.root / s.POLICY).read_bytes()
+            markers += GESTURES_CLASS + dex_strings(v for v in GESTURES_MARKERS if v in source)
         for name in outputs:
             path = cwd / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -308,6 +332,69 @@ class WatchdogBuildTest(unittest.TestCase):
         self.assertEqual(report["inputs"], {"hold-to-talk.patch": hold.PATCH_HASH})
         with self.assertRaises(ValueError):
             hold.run(self.android, self.result, True)
+
+    def prepare_gestures(self):
+        self.prepare_hold()
+        # The fake compiler produces deterministic stage labels for non-JAR files.
+        with patch("builtins.print"):
+            hold.run(self.android, self.result, True)
+        pins = tuple(s.sha((self.result / "hold" / file).read_bytes()) for file in s.OUTPUTS[:2])
+        mocked = patch.object(gestures, "HOLD", pins)
+        self.addCleanup(mocked.stop)
+        mocked.start()
+        self.compile.reset_mock()
+
+    def test_gestures_from_hold_and_retry(self):
+        self.prepare_gestures()
+        previous = (self.result / "hold.json").read_bytes()
+        gestures.run(self.android, self.result, False, "hold")
+        self.compile.assert_not_called()
+        s.verify(self.root, "hold")
+        self.compile.side_effect = RuntimeError("compiler failed")
+        with self.assertRaisesRegex(RuntimeError, "compiler failed"):
+            gestures.run(self.android, self.result, True, "hold")
+        self.assertFalse((self.result / "gestures.json").exists())
+        self.compile.reset_mock()
+        self.compile.side_effect = self.fake_compile
+        with patch("builtins.print"):
+            gestures.run(self.android, self.result, True, "gestures")
+        self.compile.assert_called_once()
+        s.verify(self.root, "gestures")
+        self.assertEqual((self.result / "hold.json").read_bytes(), previous)
+        report = json.loads((self.result / "gestures.json").read_text())
+        self.assertEqual(report["hold"], json.loads(previous)["hold"])
+        self.assertEqual(report["gestures"]["policy"], s.GESTURES_POLICY)
+        self.assertEqual(report["inputs"], {"gestures.patch": gestures.PATCH_HASH})
+        self.assertEqual(len(list(self.result.glob("failed-gestures-*/gestures"))), 1)
+        with self.assertRaises(ValueError):
+            gestures.run(self.android, self.result, True, "gestures")
+
+    def test_gestures_rejects_unverified_inputs(self):
+        self.prepare_gestures()
+        for field, value in (("HOLD", hold.RAW), ("PATCH_HASH", hold.PATCH_HASH)):
+            with self.subTest(field=field), patch.object(gestures, field, value), self.assertRaises(ValueError):
+                gestures.run(self.android, self.result, True, "hold")
+        for path in (self.result / "hold.json", self.result / "hold/services.jar.prof",
+                     self.result / "raw.json", self.live / "oat/arm64/services.vdex", self.root / s.POLICY):
+            with self.subTest(path=path):
+                previous = path.read_bytes()
+                path.write_bytes(b"{}")
+                with self.assertRaises(ValueError):
+                    gestures.run(self.android, self.result, True, "hold")
+                path.write_bytes(previous)
+        self.compile.assert_not_called()
+        s.verify(self.root, "hold")
+
+    def test_gestures_from_raw_rejects_wrong_intermediate_pair(self):
+        self.prepare_hold()
+        with patch("builtins.print"):
+            gestures.run(self.android, self.result, False)
+            self.compile.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "Unrecognized stage 6"):
+                gestures.run(self.android, self.result, True)
+        self.compile.assert_called_once()
+        s.verify(self.root, "hold")
+        self.assertFalse((self.result / "gestures").exists())
 
     def test_hold_rejects_unverified_or_stale_inputs(self):
         self.prepare_hold()

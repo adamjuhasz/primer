@@ -12,25 +12,28 @@ from check_increment import (PREFIX, RELEASE, RESTORED, VERSION, VERSIONS, block
                              reviewed, compare_filesystems, compare_operations, adjusted_tree,
                              descriptors, expected_descriptor, inspect_super, pinned_installer,
                              ranges, update)
-from haretic.increments.base import ARTWORK, LINK_SYSTEM, PRIOR_SYSTEMS, VOICE_SYSTEM, replacements
+from haretic.increments.base import (ARTWORK, HOLD_SYSTEM, KEY_SYSTEM, LINK_SYSTEM, PRIOR_SYSTEMS,
+                                    VOICE_SYSTEM, replacements)
 
 
 class IncrementTests(unittest.TestCase):
     def test_stage_scope(self):
         system = "a" * 64
         self.assertEqual(replacements(1, None, None, None), {})
-        for stage, expected in [(2, {"system"}), (3, {"system", "product"}), (4, {"system", "product"}),
-                                (5, {"system", "product"}), (6, {"system", "product"})]:
-            changes = replacements(stage, "file", system, "artwork" if stage in (3, 4, 5, 6) else None)
+        for stage in range(2, 8):
+            expected = {"system"} if stage == 2 else {"system", "product"}
+            changes = replacements(stage, "file", system, "artwork" if stage >= 3 else None)
             self.assertEqual(set(changes), expected)
             self.assertEqual({k: v[1] for k, v in changes.items()}, reviewed(stage, system))
         for args in [(1, "file", system, None), (2, None, system, None),
                      (2, "file", system, "art"), (3, "file", system, None),
                      (4, "file", system, None), (4, "file", None, "art"), (5, "file", system, None),
-                     (5, "file", None, "art"), (6, "file", system, None), (7, "file", system, "art")]:
+                     (5, "file", None, "art"), (6, "file", system, None), (7, "file", system, None),
+                     (7, "file", None, "art"), (8, "file", system, "art")]:
             with self.assertRaises(ValueError):
                 replacements(*args)
-        for args in [(1, system), (2, None), (3, "bad"), (4, None), (4, "bad"), (5, None), (5, "bad"), (6, "bad"), (7, system)]:
+        for args in [(1, system), (2, None), (3, "bad"), (4, None), (4, "bad"), (5, None),
+                     (5, "bad"), (6, "bad"), (7, None), (7, "bad"), (8, system)]:
             with self.assertRaises(ValueError):
                 reviewed(*args)
         self.assertEqual(list(VERSIONS.values()), sorted(set(VERSIONS.values())))
@@ -69,12 +72,29 @@ class IncrementTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     replacements(6, "system", previous, "product")
 
-    def test_hold_checks_both_payloads_and_simulates_from_link(self):
+    def test_gestures_requires_new_system_and_same_artwork(self):
+        self.assertEqual(VERSIONS[7], "haretic-20261230-0410-primergesture")
+        self.assertEqual(HOLD_SYSTEM, "83a8a59e4a527d38cc0f64b24b34e315037559a432252e8f6103c5f2ea9bb870")
+        self.assertEqual(reviewed(6, HOLD_SYSTEM), {"system": HOLD_SYSTEM, "product": ARTWORK})
+        self.assertEqual(reviewed(7, "f" * 64), {"system": "f" * 64, "product": ARTWORK})
+        for previous in PRIOR_SYSTEMS | {VOICE_SYSTEM, KEY_SYSTEM, LINK_SYSTEM, HOLD_SYSTEM}:
+            with self.subTest(previous=previous):
+                with self.assertRaises(ValueError):
+                    reviewed(7, previous)
+                with self.assertRaises(ValueError):
+                    replacements(7, "system", previous, "product")
+
+    def test_hold_and_gestures_check_both_payloads_and_simulate_from_predecessor(self):
+        for stage, previous in [(6, LINK_SYSTEM), (7, HOLD_SYSTEM)]:
+            with self.subTest(stage=stage):
+                self.check_payloads_and_update(stage, previous)
+
+    def check_payloads_and_update(self, stage, previous):
         api = Mock()
         api.package.IMAGES = [("vbmeta", "vbmeta.img", None), ("super", "super.img", None)]
-        api.package.file_name.return_value = VERSIONS[6] + "-r1_bvN.tar.xz"
-        api.package.NAME.fullmatch.return_value = {"version": VERSIONS[6]}
-        api.flow.avb_parse.return_value = ({"com.haretic.version": VERSIONS[6]}, None)
+        api.package.file_name.return_value = VERSIONS[stage] + "-r1_bvN.tar.xz"
+        api.package.NAME.fullmatch.return_value = {"version": VERSIONS[stage]}
+        api.flow.avb_parse.return_value = ({"com.haretic.version": VERSIONS[stage]}, None)
         system = "f" * 64
         with TemporaryDirectory() as temp, patch.object(pack_increment.os, "umask"), \
                 patch.object(pack_increment, "pinned_installer", return_value=api), \
@@ -85,18 +105,27 @@ class IncrementTests(unittest.TestCase):
             (folder / "super.img").write_bytes(b"fixture")
             record = {p.name: pack_increment.sha(p) for p in folder.iterdir()}
             (folder / "images.json").write_text(json.dumps(record))
-            for payload, artwork in [(LINK_SYSTEM, ARTWORK), (system, "wrong")]:
+            for payload, artwork in [(previous, ARTWORK), (system, "wrong")]:
                 inspect.return_value = (b"", {"system": (1, payload, ""), "product": (1, artwork, "")})
                 with self.assertRaises(ValueError):
-                    pack_increment.pack(folder, 6, system)
+                    pack_increment.pack(folder, stage, system)
+            self.assertEqual(inspect.call_count, 2)
+            for filename in ("SHA256SUMS", api.package.file_name.return_value + ".part",
+                             api.package.file_name.return_value + ".incomplete"):
+                path = folder / filename
+                path.symlink_to(folder / "other")
+                with self.assertRaises(ValueError):
+                    pack_increment.pack(folder, stage, system)
+                path.unlink()
+            self.assertEqual(inspect.call_count, 2)
             api.package.build.assert_not_called()
         stock = Mock(version="stock")
-        candidate = Mock(version=VERSIONS[6])
+        candidate = Mock(version=VERSIONS[stage])
         run = Mock(order=["super"], counts={"super": 100})
         with patch("check_increment.simulate", return_value=run), patch("builtins.print"), \
                 patch("check_increment.update", return_value=run) as upgrade:
-            compare_operations(None, stock, candidate, 6)
-            self.assertEqual(upgrade.call_args.args[1].version, VERSIONS[5])
+            compare_operations(None, stock, candidate, stage)
+            self.assertEqual(upgrade.call_args.args[1].version, VERSIONS[stage - 1])
 
     def test_relabelled_super_rejected_before_packing(self):
         api = Mock()
@@ -213,6 +242,9 @@ class NightlyTests(unittest.TestCase):
     def test_raw_button_version_with_pinned_packer(self):
         self.check_version(5, (self.stock.version, VERSIONS[4]))
 
+    def test_gestures_version_with_pinned_packer(self):
+        self.check_version(7, (self.stock.version, VERSIONS[6]))
+
     def check_version(self, stage, predecessors):
         # Inert files exercise the actual manifest writer and version parser.
         # Only LK needs a real pinned digest for Package to read the manifest.
@@ -247,7 +279,7 @@ class NightlyTests(unittest.TestCase):
             with patch.object(pack_increment, "pinned_installer", return_value=self.api), \
                     patch.object(pack_increment, "checked_stock", return_value=self.stock), \
                     patch.object(pack_increment.os, "umask"), patch.object(self.api.package, "build") as build:
-                for stage in (4, 5):
+                for stage in (4, 5, 6, 7):
                     with self.assertRaises(ValueError):
                         pack_increment.pack(folder, stage, "f" * 64)
                 with patch.object(self.api.flow, "avb_parse",
@@ -295,7 +327,7 @@ class NightlyTests(unittest.TestCase):
         candidate.read.side_effect = lambda key: bytes(blob) if key == "vbmeta" else self.stock.read(key)
         compare_vbmeta(self.api, self.stock, candidate)
         # Same AVB layout with each later version, without generating a signature.
-        for stage in (4, 5):
+        for stage in (4, 5, 6, 7):
             staged = bytearray(blob)
             start = staged.index(b"com.haretic.version\0")
             struct.pack_into(">Q", staged, start - 8, len(VERSIONS[stage]))

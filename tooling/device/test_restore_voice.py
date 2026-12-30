@@ -1,4 +1,4 @@
-"""Offline fixtures for the stage 5 forward return. No device or signing."""
+"""Offline fixtures for forward returns. No device or signing."""
 from pathlib import Path
 from dataclasses import replace
 import struct
@@ -51,20 +51,35 @@ class ReturnTests(unittest.TestCase):
                 restore.metadata(old, bytes(bad))
 
     def test_hold_return_preserves_stage_five_descriptors_and_super(self):
-        plan = restore.HOLD
-        self.assertEqual(plan.previous, restore.VERSIONS[5])
-        self.assertEqual(plan.source, restore.VERSIONS[6])
-        self.assertEqual(plan.target, "haretic-20261230-0210-primerlink")
-        self.assertNotEqual(plan.pins["super.img"], restore.PINS["super.img"])
-        self.assertNotEqual(plan.parts["system.img"], restore.PARTS["system.img"])
+        self.check_forward_return(6, "haretic-20261230-0210-primerlink", "base5-linked")
+
+    def test_gestures_return_preserves_stage_six_descriptors_and_super(self):
+        self.check_forward_return(7, "haretic-20261230-0420-primerhold", "base6-hold")
+        plan = restore.RECOVERY[7]
+        self.assertEqual(plan.pins["super.img"], "c1180fbbcb8b131797718738bdc42a543b6f40ecbd5144064fb2471d2858b443")
+        self.assertEqual(plan.pins["vbmeta.img"], "2b3861e40ccede3c41c2729f6a0352fa0187b98cad7114d34c771b69dc05a60a")
+
+    def check_forward_return(self, stage, target, directory):
+        plan = restore.RECOVERY[stage]
+        prior = restore.RECOVERY[stage - 1]
+        self.assertEqual(plan.previous, restore.VERSIONS[stage - 1])
+        self.assertEqual(plan.source, restore.VERSIONS[stage])
+        self.assertEqual(plan.target, target)
+        self.assertLess(prior.target, plan.source)
+        self.assertLess(plan.source, plan.target)
+        self.assertEqual(plan.base, restore.checks.LOCAL / "increments/host-run" / directory)
+        self.assertEqual(plan.output, restore.checks.LOCAL / f"increments/return{stage}")
+        self.assertNotEqual(plan.pins["super.img"], prior.pins["super.img"])
+        self.assertNotEqual(plan.parts["system.img"], prior.parts["system.img"])
+        self.assertNotEqual(plan.parts["product.img"], prior.parts["product.img"])
         old = descriptor_fixture(plan.previous)
         new = descriptor_fixture(plan.target)
         restore.metadata(old, new, plan)
-        for wrong in (old, descriptor_fixture(plan.source), descriptor_fixture(restore.RETURN)):
+        for wrong in (old, descriptor_fixture(plan.source), descriptor_fixture(prior.target)):
             with self.assertRaises(ValueError):
                 restore.metadata(old, wrong, plan)
         with self.assertRaises(ValueError):
-            restore.metadata(old, new, restore.LEGACY)
+            restore.metadata(old, new, prior)
         api = SimpleNamespace(package=SimpleNamespace(IMAGES=[(name.split(".")[0], name, 0)
                                                              for name in plan.pins]))
         record = {**plan.pins, "vbmeta.img": "a" * 64}
@@ -72,7 +87,7 @@ class ReturnTests(unittest.TestCase):
         pkg = SimpleNamespace(version=plan.target, manifest=dict(root=False, gapps=False,
                                                                  aosp=False, images=images))
         restore.manifest(api, pkg, record, plan)
-        images["super"]["sha256"] = record["super.img"] = restore.PINS["super.img"]
+        images["super"]["sha256"] = record["super.img"] = prior.pins["super.img"]
         with self.assertRaises(ValueError):
             restore.manifest(api, pkg, record, plan)
 

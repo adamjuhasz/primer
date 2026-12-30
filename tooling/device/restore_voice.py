@@ -1,4 +1,4 @@
-"""HOST only. Forward return to the exact preceding filesystems after stage 5 or 6."""
+"""HOST only. Forward return to the exact preceding filesystems after stages 5–7."""
 import argparse
 from dataclasses import dataclass
 import json
@@ -57,7 +57,18 @@ HOLD = Recovery(
      "system.img": "2dc40985f994267408507f8b081d8ae77b1038fc09e65d756b61d0fdea18b726",
      "product.img": "da8a0d3d481684971298c326d89c3a91c30ce592a530c9fa4a41a31f43a9d1f5"},
 )
-RECOVERY = {5: LEGACY, 6: HOLD}
+GESTURES = Recovery(
+    7, VERSIONS[7], "haretic-20261230-0420-primerhold",
+    checks.LOCAL / "increments/host-run/base6-hold",
+    checks.LOCAL / "increments/return7",
+    {**STOCK,
+     "super.img": "c1180fbbcb8b131797718738bdc42a543b6f40ecbd5144064fb2471d2858b443",
+     "vbmeta.img": "2b3861e40ccede3c41c2729f6a0352fa0187b98cad7114d34c771b69dc05a60a"},
+    {**PARTS,
+     "system.img": "054cd2f0c3609de25af7b1c1fb91d4618edc60625963955d0bbce69c17515bdb",
+     "product.img": "b1aa58148b5550f0ef817e59b8cee74fea49b65136b4716f7bd2ac9dd2c20a04"},
+)
+RECOVERY = {plan.stage: plan for plan in (LEGACY, HOLD, GESTURES)}
 
 AVB = checks.AVB / "avbtool.py"
 KEY = checks.AVB / "test/data/testkey_rsa4096.pem"

@@ -17,6 +17,7 @@ ORDER = ("super", "vbmeta_a", "lk_a", "logo", "md1img_b", "spmfw_b", "scp_b", "s
          "gz_b", "tee_b", "lk_b", "dtbo_b", "vendor_boot_b", "init_boot_b", "boot_a", "para")
 FIXED = {"lk_a": "lk.bin", "lk_b": "lk.bin", "logo": "logo.bin", "boot_a": "boot.img",
          "dtbo_a": "dtbo.img", "dtbo_b": "dtbo.img"}
+DIRECTORIES = {5: "base5-linked", 6: "base6-hold", 7: "base7-gestures"}
 
 
 def simdata(api):
@@ -108,10 +109,10 @@ def apply(api, session, archive, digest, version, work, plan=voice.LEGACY, syste
         check(version == plan.source and voice.sha(folder / "super.img") != plan.pins["super.img"],
               "Update needs a new super image")
         _, partitions = checks.inspect_super(api, pkg)
-        if plan.stage == 6:
+        if plan.stage >= 6:
             expected = checks.reviewed(plan.stage, system_sha256)
             check(all(partitions[name][1] == pin for name, pin in expected.items()),
-                  "Unexpected stage 6 payload")
+                  f"Unexpected stage {plan.stage} payload")
         else:
             checks.reviewed(plan.stage, partitions["system"][1])
     disk = session.dev
@@ -126,14 +127,14 @@ def apply(api, session, archive, digest, version, work, plan=voice.LEGACY, syste
 
 
 def run(key_sha256, return_sha256, key_archive=None, plan=voice.LEGACY, system_sha256=None):
-    if plan.stage == 6:
-        check(key_sha256 and system_sha256, "Require the stage 6 archive and reviewed system digest")
+    if plan.stage >= 6:
+        check(key_sha256 and system_sha256, f"Require the stage {plan.stage} archive and reviewed system digest")
         checks.reviewed(plan.stage, system_sha256)
     stage = plan.base / "images"
     os.umask(0o077)
     api = checks.pinned_installer()
     sim = simdata(api)
-    directory = "base6-hold" if plan.stage == 6 else "base5-linked"
+    directory = DIRECTORIES[plan.stage]
     key = key_archive or checks.LOCAL / "increments" / directory / api.package.file_name(plan.source, False, False)
     back = plan.output / api.package.file_name(plan.target, False, False)
     voice.inputs(plan)
@@ -157,17 +158,17 @@ def run(key_sha256, return_sha256, key_archive=None, plan=voice.LEGACY, system_s
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stage", type=int, choices=voice.RECOVERY, default=5)
-    parser.add_argument("--system-sha256", help="Reviewed stage 6 system payload digest")
+    parser.add_argument("--system-sha256", help="Reviewed system payload digest for stage 6 or later")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--key-sha256", help="Independently verified update archive digest")
     mode.add_argument("--return-only", action="store_true", help="Test 1000 to 1800 without stage 5")
     parser.add_argument("--return-sha256", required=True)
-    parser.add_argument("--key-archive", type=Path, help="Absolute path if outside .local/increments/base5-linked")
+    parser.add_argument("--key-archive", type=Path, help="Absolute path if outside the default stage directory")
     args = parser.parse_args()
     if args.return_only and args.key_archive:
         parser.error("--key-archive requires --key-sha256")
-    if args.stage == 6 and (args.return_only or not args.system_sha256):
-        parser.error("stage 6 requires --key-sha256 and --system-sha256")
+    if args.stage >= 6 and (args.return_only or not args.system_sha256):
+        parser.error(f"stage {args.stage} requires --key-sha256 and --system-sha256")
     if args.stage == 5 and args.system_sha256:
-        parser.error("--system-sha256 is only used for stage 6")
+        parser.error("--system-sha256 is only used for stage 6 or later")
     run(args.key_sha256, args.return_sha256, args.key_archive, voice.RECOVERY[args.stage], args.system_sha256)

@@ -50,9 +50,9 @@ def check_history(android, result, state):
     return stages["voice"][1]
 
 
-def verify_warm(android, result, report_sha256):
-    """Verify a completed restore without modifying the checkout or running Soong."""
-    previous = check_history(android, result, "raw")
+def verify_history(android, result, report_sha256, state):
+    """Check the stage 5 reports and saved files even after a later build."""
+    previous = check_history(android, result, state)
     path = result / "raw.json"
     s.require(path.is_file() and not path.is_symlink(), "Missing raw report")
     report = path.read_bytes()
@@ -60,10 +60,16 @@ def verify_warm(android, result, report_sha256):
     current = s.inspect_outputs(result / "raw", "raw", s.RAW_POLICY)
     expected = voice.comparison(("voice", previous), ("raw", current), {PATCH.name: PATCH_HASH})
     s.require(json.loads(report) == expected, "Invalid raw report")
-    live = android / "out/target/product/r1/system/framework"
-    s.require(s.inspect_outputs(live, "raw", s.RAW_POLICY) == current, "Live raw outputs differ")
     log = android / "out/.ninja_log"
     s.require(log.resolve() == log and log.is_file() and log.stat().st_size, "Missing Ninja history")
+    return current
+
+
+def verify_warm(android, result, report_sha256):
+    """Verify a completed restore without modifying the checkout or running Soong."""
+    current = verify_history(android, result, report_sha256, "raw")
+    live = android / "out/target/product/r1/system/framework"
+    s.require(s.inspect_outputs(live, "raw", s.RAW_POLICY) == current, "Live raw outputs differ")
 
 
 def preflight(android, result):

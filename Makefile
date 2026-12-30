@@ -21,13 +21,13 @@ build-voice-lab:
 	@source tooling/env.sh && test -s .local/speech/vosk-model-small-en-us-0.15.zip || { echo "Run bash tooling/speech-model.sh first"; exit 1; }
 	@source tooling/env.sh && android/gradlew -p android :app:assembleVoiceLab :app:assembleConnectedLab :app:lintVoiceLab :app:testConnectedLabUnitTest :app:testVoiceLabUnitTest :speech:lintRelease :speech:testReleaseUnitTest :core:test :illustrations:testReleaseUnitTest
 	@source tooling/env.sh && python3 tooling/inspect_stock.py --voice
-	@source tooling/env.sh && python3 -B -m unittest haretic.increments.services.test_services haretic.tests.test_button_increment haretic.tests.test_watchdog_increment haretic.tests.test_voice_increment haretic.tests.test_raw_button haretic.tests.test_hold_to_talk haretic.increments.dex.test_raw haretic.increments.dex.test_hold
+	@source tooling/env.sh && python3 -B -m unittest haretic.increments.services.test_services haretic.tests.test_button_increment haretic.tests.test_watchdog_increment haretic.tests.test_voice_increment haretic.tests.test_raw_button haretic.tests.test_hold_to_talk haretic.tests.test_gesture_policy haretic.increments.dex.test_raw haretic.increments.dex.test_hold haretic.increments.dex.test_gestures
 
 .PHONY: test-reader
 test-reader:
 	@source tooling/env.sh && android/gradlew -p tooling/reader_host --offline test
 	@source tooling/env.sh && android/gradlew -p android --offline :app:testConnectedLabUnitTest :app:testConnectedOsUnitTest
-	@source tooling/env.sh && python3 -B -m unittest haretic.tests.test_raw_button haretic.tests.test_hold_to_talk haretic.tests.test_watchdog_increment
+	@source tooling/env.sh && python3 -B -m unittest haretic.tests.test_raw_button haretic.tests.test_hold_to_talk haretic.tests.test_gesture_policy haretic.tests.test_watchdog_increment
 	@python3 -B -m unittest discover -s tooling/emulator -p test_connected_exit.py
 
 test-story-eval:

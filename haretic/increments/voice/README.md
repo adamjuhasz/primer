@@ -1,7 +1,12 @@
 # Stage 4 double press and hold
 
 This guide describes the original classified relay. For later builds see
-[stage 5 and V2](STAGE5.md) or [stage 6 and configurable V3](STAGE6.md).
+[stage 5 and V2](STAGE5.md), [stage 6 and configurable V3](STAGE6.md) or
+[stage 7 and V4](../../../docs/BUTTON_GESTURES.md#primerlink-v4).
+The [V4 patch](gestures.patch) applies on top of stage 6. It sends the
+[policy snapshot](../../../contracts/primerlink-v4.json) with every event.
+Use the [V4 policy tool](../../../tooling/device/GESTURE_POLICY.md) for timing,
+hold assignments and optional system click claims.
 Check the [hardware handoff](../../../docs/HARDWARE_SESSION.md) for the installed pair.
 
 This optional lab patch adds gesture events to the [stage 3 services tree](../services/README.md).
