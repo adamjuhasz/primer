@@ -168,6 +168,7 @@ class PrimerLinkTest {
             val actions = callbacks.filter { it != "down" && it != "click" }
             assertEquals(row, buildList {
                 if (clock.now >= 420) add("cancel")
+                if (clock.now >= 1470) add("cancel")
                 if (clock.now >= 2500) add("reset")
                 if (clock.now >= 5500) add("page")
             }, actions)

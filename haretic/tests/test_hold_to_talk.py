@@ -136,9 +136,26 @@ class HoldToTalkTest(unittest.TestCase):
             second.claimForSystem(); // Simulated OS binding, after the app saw both releases.
             t.press(500);
             t.up(600);
-            t.mHandler.advance(1500);
+            t.mHandler.advance(1020);
             t.expect("down:100:100:-1:-1", "up:100:200:-1:550", "down:300:300:100:-1",
                     "up:300:400:100:750", "cancel:300:420:100:-1");
+
+            // A delayed binding must claim the live sequence, never a saved
+            // press. Here the app has already received the linked third DOWN.
+            t.press(1050);
+            t.up(1150);
+            t.press(1250);
+            second = t.mPrimerPressed;
+            t.up(1350);
+            t.press(1450);
+            t.mHandler.advance(1470);
+            PrimerPress live = t.mPrimerDelivered;
+            check(live.previousDown == second.down && live.session == second.session
+                    && live.focus == second.focus && live.sameDevice(second.input));
+            live.claimForSystem();
+            t.up(1550);
+            t.mHandler.advance(1960);
+            check(t.mPrimerDelivered == null);
 
             for (long down : new long[]{2000, 2200, 2400, 5000}) {
                 t.press(down);

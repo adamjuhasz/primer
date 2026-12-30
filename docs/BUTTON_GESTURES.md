@@ -23,7 +23,9 @@ Each new sequence snapshots the cached setting. All linked downs inherit it. Eve
 
 When the policy claims a gesture, `claimForSystem()` cancels pending delivery and emits a scoped `cancel` for the last delivered press. The receiver clears provisional clicks, cancels capture and rejects late confirmation or replay. Linked descendants stay consumed until a fresh sequence. A late cancellation cannot clear a newer press. The reader never has to acknowledge a shutdown.
 
-The power gesture claims the sequence at the first verified held sample. Release disarms shutdown even after cancellation. The Java tests also simulate a system double-click while the reader is waiting for a possible third click. No system double-click shortcut is assigned by default.
+The power gesture claims the sequence at the first verified held sample. Release disarms shutdown even after cancellation. No system double-click shortcut is assigned by default.
+
+For a future system double-click binding, claim on the policy handler as soon as the second release qualifies, before starting any asynchronous work. If the linked third down has already been delivered, verify its predecessor, session, focus and input device and claim the live press. A saved second press cannot revoke a newer delivery. The Java and reader tests replay both cases. The third release commits a triple, so claims must precede it.
 
 ## V2 and the alternate V3 layout
 
