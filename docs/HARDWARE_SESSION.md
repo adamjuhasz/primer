@@ -2,9 +2,9 @@
 
 ## Current supervised unit · 2026-12-30 UTC
 
-The R1 runs [1750-primerlink and voiceLab](#stage-5-linked-side-button-update). It booted into the focused, locked book with the watchdog running, Wi-Fi validated, local speech ready and the new receiver registered. See the [controls guide](R1_CONTROLS.md) for automatic reading, pausing and voice. The automated update did not exercise physical gestures. Keep the second press under eight seconds during supervised trials.
+The R1 runs [0200-primerhold and voiceLab](#stage-6-configurable-side-button-update) with PrimerLink V3. The live layout is the default `hold_to_talk`. In the awake, locked book, hold to speak or click once and start a ten-second hold within 350 ms to power off. Wake with a quick press and release first. A ten-second hold started asleep or outside Primer in a known other window still powers off directly. See the [controls guide](R1_CONTROLS.md). The automated checks verified both settings and policy readback. Physical gestures remain untested.
 
-- Firmware `.local/increments/base5-linked/haretic-20261229-1750-primerlink-r1_bvN.tar.xz`. Archive SHA-256 `8a6efce0ff1ab35bfbcd4db47ba2d3a5a1eda276d603ea44b5462ed25f053940`. Boot metadata digest `577a6dcd690b2b063a3df09bdc978b3d3ec2bffa1bd55d6d805dfadb3314db72`. The Android version property still reports the upstream nightly. Verify the metadata and four active roots before servicing.
+- Firmware `.local/increments/base6-hold/haretic-20261230-0200-primerhold-r1_bvN.tar.xz`. Archive SHA-256 `38c7362ec9edfbcccc8aafa80ae7186d042a0b668df22f81b05f3e6b7ee2ab9b`. Boot metadata digest `ffc1123f53c587123a4c7c4cce379ede49f24e24dc472c9d3dbc0f04ea3de0af`. The Android version property still reports the upstream nightly. Verify the metadata and four active roots before servicing.
 - Reader [compatible with V2 and V3](#stage-6-preflight) `.local/flash0200/candidate.apk` SHA-256 `111e771c07ae7833ecf5b9adc5ed7f8d0d6f1a29c32fa21dbf5fc4662ea8a9a8`. The current reader also supports stage 4. Older readers may misread the sheet archive.
 - Supervised development build. The launcher exit has no PIN. The reader prepares one paid set ahead. After the eighth narration it waits for a tap or click. Turn the wheel during narration to pause after that page.
 
@@ -12,8 +12,8 @@ The R1 runs [1750-primerlink and voiceLab](#stage-5-linked-side-button-update). 
 
 Verify the exact device, authenticated USB transport, unlocked state, slot A, boot metadata, four active roots and saved storage identity before servicing. Check the reader signer, owner, lock, archive, pending requests and receipts. Wait for generation to finish. Require stable USB power and Mac AC, sufficient battery, a verified fallback and a fresh one-use marker. Stop on any mismatch, ambiguity or failed read. Never repeat an uncertain write or disconnect during installation. See [installation checks](INSTALL_VALIDATION.md) and [recovery limits](RECOVERY.md).
 
-- **1000 predecessor.** The stage 4 archive in `.local/increments/base4/` has SHA-256 `8850e53513fe620d04d88f842dc74c7e6f297fadba1644ad25a632150d7bca7d` and boot metadata digest `1438c15c17fa23c618d2fdcb69e0d0062a5c0984fe0e630c0dc1e37424403367`. The earlier caption APK `.local/voice-build/caption.apk` has SHA-256 `d700d3c033fd232989664b527282493460a97ccac7219305c32188b7a2fcf29f`. Neither is a direct rollback from the current pair.
-- **1800 forward return.** The stock installer requires a newer version. The [reviewed return](../haretic/increments/voice/RETURN.md) restores stage 4 filesystems with new boot metadata and leaves the compatible current reader in place. The archive in `.local/raw-build/rollback/` has SHA-256 `9b978b3cd8f605cbdef09a1fa19fa45d214990b7fda4e85f254f20a58df12389` and boot metadata digest `45b088ecf4f9fca7933f6e3ac2eb3541877cc538d211367ddee0baefcd51a52b`. The host rehearsal passed. Physical return requires working installer access and remains untested.
+- **1750 predecessor.** The [prior boot](#stage-5-linked-side-button-update) used the archive in `.local/increments/base5-linked/` with SHA-256 `8a6efce0ff1ab35bfbcd4db47ba2d3a5a1eda276d603ea44b5462ed25f053940` and boot metadata digest `577a6dcd690b2b063a3df09bdc978b3d3ec2bffa1bd55d6d805dfadb3314db72`. Both this package and the older 1800 return predate the installed build.
+- **0210 forward return.** The stock installer requires a newer version. The [verified return](../haretic/increments/voice/STAGE6.md#0200-build--2026-12-30-utc) restores stage 5 filesystems with new boot metadata and leaves the compatible reader in place. The archive in `.local/increments/return6/` has SHA-256 `98bbe6444f75aac97c1270d3a2ca2eb03d6a57a7601b6631e169f915cf010800` and boot metadata digest `a5eb16e47f4c6c44aea1b241b9dbb568cf5dfa35e480e5c99ddf089f5fc94799`. The host rehearsal passed. Physical return requires working installer access and remains untested.
 - **Quarantined build.** The integrated 012447 image failed its first system mount because it requested forward error correction absent from the kernel. Do not install it. A clean reinstall erases reader data, credentials and enrollment.
 
 ## Stage 6 preflight
@@ -29,6 +29,44 @@ adb -t 219 shell dpm set-device-owner --user 0 org.primer.book/org.primer.policy
 ```
 
 At 02:17:14 UTC, readback matched the replacement. Both receivers were registered. The same firmware, boot, owner, focused lock, Home, heartbeat, local speech readiness, saved story, twelve visible pages, draft and charge totals passed. On 1750, the Mac tool detected the V3 listener and then rejected the missing Android policy field. No new gesture is inferred from listener registration alone.
+
+## Stage 6 configurable side button update
+
+2026-12-30 UTC · The [package record](../haretic/increments/voice/STAGE6.md#0200-build--2026-12-30-utc) pins the update, the newer 0210 package for returning to the previous filesystem and both boot metadata digests. The original 1800 return predates 0200. Rehearsal on simulated storage passed both updates. The private Mac session unpacked each archive separately and checked all six payloads against independent pins. These commands document the verified session only. Do not reuse a transport or a one-use marker.
+
+```sh
+source .local/flash0200/env
+"$py" -IBu "$d/check.py" return
+"$py" -IBu "$d/check.py" hold
+"$py" -IBu "$d/run.py" check 219
+caffeinate -i bash -c 'source .local/flash0200/env; "$py" -IBu "$d/run.py" check 219; "$py" -IBu "$d/run.py" update 219'
+```
+
+**REAL_R1** · The same unit reported slot A, boot 17, USB power, 94% battery and 23.1 °C. At 02:58:33 UTC the guard confirmed authenticated USB, four partition roots, 1750 services and profile, package and signer, owner, Home, lock, camera park, idle microphone, twelve visible pages, story, draft and receipts. It also checked Mac power, libusb, installer hashes, the original recovery archive and the rehearsal. The private logs are under `.local/flash0200/`.
+
+The first launch stopped in the preflight. Running `caffeinate` after loading the installer environment removed its dynamic library search path, so the USB backend was unavailable. The guard stopped before creating the shutdown marker. A read-only comparison reproduced the missing backend and verified it loaded when the shell sourced the environment inside `caffeinate`. The corrected invocation repeated the entire preflight. No device write or shutdown was retried.
+
+At 02:59:38 UTC the corrected guard passed. At 03:00:03 it reverified both packages and the idle reader. A one-use marker preceded `adb -t 219 shell reboot -p`. One R1 entered installer mode. Storage CID and capacity matched the saved recovery archive. The active 1750 metadata, unlocked Haretic on slot A, both LK copies, DTBO, logo and all 16 planned operations matched before the first write.
+
+The guard invoked stock Haretic 1.0.1 `Session.install(pkg, 'update')`. The plan rewrites both LK copies with unchanged Haretic bytes and omits preloader, userdata, metadata and md_udc. The app was already installed. No clean install or fastboot command.
+
+**REAL_R1 PASS for installation.** At 03:10:22 UTC the installer completed 5,126,975,322 of 5,126,975,322 combined transfer and readback bytes and requested restart. At 03:11:13 the same R1 reappeared on USB 220 with the expected 0200 boot metadata. Android completed boot at 03:11:34 and the book was locked with local speech ready at 03:11:40. On boot 18 the guard matched slot A, all four active roots, services, profile and reader hashes, owner, Home, story, draft and receipts. Confirmed a focused reader, watchdog, V3 receiver, validated Wi-Fi, brightness 255, 60-second timeout, wheel routing and disabled SOS and camera shortcuts. No crash signals appeared in the checked buffer. The battery reported 93% and 26.5 °C.
+
+```sh
+source .local/flash0200/env
+"$py" -IBu "$d/verify_boot.py"
+"$py" -IBu "$d/layout-check.py"
+"$py" -IBu "$d/run.py" post 220
+```
+
+**REAL_R1 PASS for configuration.** The private wrapper used [button_layout.py](../tooling/device/BUTTON_LAYOUT.md) with the saved unit identity and independently pinned 0200 boot digest. It read the default, applied `{"layout":"click_hold_to_talk"}` and reset the setting. The underlying commands used transport 220.
+
+```sh
+adb -t 220 shell settings put global primer_side_button_layout click_hold_to_talk
+adb -t 220 shell settings delete global primer_side_button_layout
+```
+
+Both the stored value and Android's `mPrimerSideButtonLayout` changed as expected in one boot. The final value is absent with `hold_to_talk` effective. At 03:12:44 UTC the final readback again matched firmware, reader, owner lock and ledger, with the camera closed and the microphone idle. No live inference, microphone capture, simulated side key or physical shutdown test. A human still needs to check [physical gestures](R1_CONTROLS.md#remaining-checks). The double-click cancellation cases ran on the host. No system double-click shortcut was enabled.
 
 ## Reader architecture and compatibility update
 
