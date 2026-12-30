@@ -22,4 +22,4 @@ Check the actual loader and competing files before integration.
 
 HOST Mac inventory confirmed the paths and link. The synthetic layout test
 and existing branding test passed with Python 3.14 and JDK 17. Stage 3
-repacked the product filesystem. The [1750 session](../../../docs/HARDWARE_SESSION.md#stage-5-linked-side-button-update) verified boot. Visual continuity and shutdown playback remain unverified.
+repacked the product filesystem. [Stage 6](../voice/STAGE6.md) keeps that exact artwork. The [1750 session](../../../docs/HARDWARE_SESSION.md#stage-5-linked-side-button-update) verified boot. Visual continuity and shutdown playback remain unverified.

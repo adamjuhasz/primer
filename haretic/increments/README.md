@@ -1,6 +1,6 @@
 # Haretic increments for the R1
 
-**Current supervised configuration.** The [hardware session](../../docs/HARDWARE_SESSION.md#stage-5-linked-side-button-update) verified the 1000 → 1750 update and separate voiceLab APK. Physical button delivery and the [1800 forward return](voice/RETURN.md) remain untested. The commands here build or rehearse packages on a host. Do not replay a previous device session.
+**Current supervised configuration.** Check the [hardware session](../../docs/HARDWARE_SESSION.md) for the running firmware, separate voiceLab APK and matching recovery package. The commands here build or rehearse packages on a host. Do not replay a previous device session.
 
 Use only the private non-root, Google-free Haretic 20261222-1654 release on the authorized engineering unit. Keep the original boot, DTBO, both LK payloads and logo. The installer still rewrites LK. Never disconnect during a write. See the [incident report](../../docs/INSTALL_VALIDATION.md). The earlier 012447 image is quarantined.
 
@@ -142,3 +142,22 @@ path before any installation. The simulation cannot establish physical boot,
 button behavior or data retention. The separate hardware record documents the observed boot.
 
 The [1800 stage 4 recovery package](voice/RETURN.md) has a separate offline builder, verifier and file-backed rehearsal. Verify both package hashes independently before rehearsing the two updates.
+
+## Stage 6 configurable speech and shutdown
+
+Apply [stage 6](voice/STAGE6.md) to the verified stage 5 services tree. Use the same original artwork filesystem. Set `HOLD_EROFS` and `HOLD_SHA` to the reviewed system payload and its digest. In the same isolated Linux image as stage 5, build into a new directory.
+
+```sh
+python3 -B /tools-src/base.py /stock /tools /lab/base6-hold \
+  --stage 6 --system "$HOLD_EROFS" --system-sha256 "$HOLD_SHA" --product "$PRODUCT_EROFS"
+```
+
+Use a fresh private host directory with the resulting `super.img`, `vbmeta.img` and `images.json`. After packing, compare the archive digest with the independent [build record](voice/STAGE6.md#0200-build--2026-12-30-utc) for this build.
+
+```sh
+python3 tooling/device/pack_increment.py "$DIRECTORY" --stage 6 --system-sha256 "$HOLD_SHA"
+python3 tooling/device/check_increment.py "$ARCHIVE" --sha256 "$EXPECTED" \
+  --stage 6 --system-sha256 "$HOLD_SHA"
+```
+
+Rehearse 1750 → 0200 → 0210 with the [stage 6 recovery steps](voice/STAGE6.md#rebuild-and-review). The earlier 1800 return cannot update 0200. Check the compatible APK on the old firmware before changing the system. Later changes between the two [button presets](../../tooling/device/BUTTON_LAYOUT.md) require only an authorized settings update.

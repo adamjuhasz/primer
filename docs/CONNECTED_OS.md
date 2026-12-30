@@ -1,10 +1,10 @@
 # Supervised connected reader
 
-The [verified R1 configuration](HARDWARE_SESSION.md#stage-5-linked-side-button-update) uses [1750-primerlink](../haretic/increments/voice/STAGE5.md) with a separately installed, test-only voiceLab APK. The integrated connectedOs image is a different product and signer. [Do not install the failed integrated build](INSTALL_VALIDATION.md) or substitute it for voiceLab.
+Check the [hardware handoff](HARDWARE_SESSION.md) for the installed firmware and separate test-only voiceLab APK. [Stage 5](../haretic/increments/voice/STAGE5.md) uses V2. [Stage 6](../haretic/increments/voice/STAGE6.md) requires a V3-compatible reader. The integrated connectedOs image is a different product and signer. [Do not install the failed integrated build](INSTALL_VALIDATION.md) or substitute it for voiceLab.
 
-The [increment guide](../haretic/increments/README.md) covers the host build and independent checks. The [controls](R1_CONTROLS.md) and [voice guide](PUSH_TO_TALK.md) cover supervised use. Boot, lock, Wi-Fi, speech readiness and receiver registration passed. Physical gestures and the [forward return](../haretic/increments/voice/RETURN.md) remain unverified.
+The [increment guide](../haretic/increments/README.md) covers the host build and independent checks. The [controls](R1_CONTROLS.md) and [voice guide](PUSH_TO_TALK.md) cover supervised use. The [1750 session](HARDWARE_SESSION.md#stage-5-linked-side-button-update) verified boot, lock, Wi-Fi, speech readiness and receiver registration. Physical gestures and the [forward return](../haretic/increments/voice/RETURN.md) remain unverified.
 
-For a reader update, verify the unit, authenticated USB transport, active firmware, same package and signer, test-only flag, permissions, owner and archive state. Keep the matching reader and recovery evidence. Never replay a recorded transport number or remove the owner without a verified re-enrollment path. Check the owner, lock, microphone grant, cached story and V2 receiver again afterward.
+For a reader update, verify the unit, authenticated USB transport, active firmware, same package and signer, test-only flag, permissions, owner and archive state. Keep the matching reader and recovery evidence. Never replay a recorded transport number or remove the owner without a verified re-enrollment path. Check the owner, lock, microphone grant, cached story and matching receiver again afterward. For V3, verify the active preset with the [layout tool](../tooling/device/BUTTON_LAYOUT.md). A compatible APK can register for V3 on V2 firmware.
 
 ## Wi-Fi setup during installation from a Mac
 
@@ -23,7 +23,7 @@ The profile lives at `~/Library/Application Support/PrimerOS/install.json` on th
 
 Use `wpa2` or `wpa3` for a personal network. The serial digest covers the exact ADB serial without a trailing newline. The build digest covers the signed vbmeta data, excluding partition padding, for this unchained image. Keep these pins when changing the network. Review them before switching targets. A different SSID uses a different Keychain entry.
 
-Run these from the checkout root as needed. Use the incremental mode below on 1750.
+Run these from the checkout root as needed. Use the incremental mode for the supervised Haretic builds with the verified digest for the active firmware.
 
 | Command | Purpose |
 | --- | --- |

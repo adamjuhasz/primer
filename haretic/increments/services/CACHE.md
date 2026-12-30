@@ -11,7 +11,7 @@ PIN=a416764c17e1ce9a211fe2984e3898da85a702c05bcb45c550a545715a8c2a1a
 RAW_PIN=fabd5112c9c22e19e1def34bd5a833da05e4d7a6ed0eed056f1506ebce92880c
 ```
 
-The builder compared the archive to the original tree, uploaded it directly to Spaces, then read back all objects against the pinned manifest. Anonymous requests for the manifest and first part returned HTTP 403. The warm verifier passed on the original tree. Restoring and compiling on a fresh host remains untested. The earlier cold archive is still on the Mac only.
+The builder compared the archive to the original tree, uploaded it directly to Spaces, then read back all objects against the pinned manifest. Anonymous requests for the manifest and first part returned HTTP 403. The warm verifier passed on the original tree. On 2026-12-30 UTC, a fresh builder restored all 107 objects, passed warm verification and compiled the [stage 6 services update](../voice/STAGE6.md#0200-build--2026-12-30-utc) in 5 minutes 27 seconds after restore. The earlier cold archive is still on the Mac only.
 
 ## Prepare a disposable builder
 

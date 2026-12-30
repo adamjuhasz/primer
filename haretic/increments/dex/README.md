@@ -133,3 +133,19 @@ certifies safety on hardware.
 The first stage 5 comparison reported a changed focus hook. R8 moved its callback from `ExternalSyntheticLambda13` to `ExternalSyntheticLambda14` in 1700. In 1750 it moved to `ExternalSyntheticLambda15`. The Java compiler also renumbered `lambda$onDefaultDisplayFocusChangedLw$9` to `$10`, changing the name of the R8 bridge.
 
 When the focus hook changes, the comparison follows the generated Runnable, its bridge and the focus lambda to the wheel handler. It requires a unique call and definition at each step and exact disassembly after substituting only the generated class and method names. The original record hashes remain in `changes`, and `focus_rename` lists both class names. A different instruction, ambiguous method, changed descriptor, different wheel target or changed sleep hook still blocks the comparison. Review the rest of the policy separately.
+
+## Stage 6 configurable button comparison
+
+Compare the [stage 6 build](../voice/STAGE6.md) against the pinned 1750 JAR.
+Supply the matching stage 6 framework APK and inspect the report even when
+the command exits 1 with REVIEW.
+
+```sh
+source tooling/env.sh
+python3 -B -m unittest haretic.increments.dex.test_hold haretic.tests.test_hold_to_talk -v
+python3 -B haretic/increments/dex/hold.py "$HOLD_JAR" --framework "$HOLD_FRAMEWORK" > "$HOLD_REPORT"
+```
+
+Check the V2 to V3 action change, layout observer, system claim and preserved
+focus and sleep paths. Review any encoding-only difference against the pinned
+build. A BLOCKED or incomplete report stops the comparison.

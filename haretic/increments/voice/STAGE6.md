@@ -51,5 +51,13 @@ The [auditor](../dex/hold.py) only classifies this as encoding-only for the pinn
 | services.jar | `58074084edbc7e0cd955954fac58c0c1fd28c75e047e7856a207dd90c47f1d5b` |
 | services.jar.prof | `111c9dd46718001f929bb8d73d209e019e4360e2070bcb02eab6ccd718803ab9` |
 | System EROFS payload | `83a8a59e4a527d38cc0f64b24b34e315037559a432252e8f6103c5f2ea9bb870` |
+| 0200 super.img | `c1180fbbcb8b131797718738bdc42a543b6f40ecbd5144064fb2471d2858b443` |
+| 0200 vbmeta.img | `2b3861e40ccede3c41c2729f6a0352fa0187b98cad7114d34c771b69dc05a60a` |
+| 0200 boot metadata digest | `ffc1123f53c587123a4c7c4cce379ede49f24e24dc472c9d3dbc0f04ea3de0af` |
+| 0200 stage 6 archive | `38c7362ec9edfbcccc8aafa80ae7186d042a0b668df22f81b05f3e6b7ee2ab9b` |
 | 0210 stage 5 return archive | `98bbe6444f75aac97c1270d3a2ca2eb03d6a57a7601b6631e169f915cf010800` |
 | 0210 boot metadata digest | `a5eb16e47f4c6c44aea1b241b9dbb568cf5dfa35e480e5c99ddf089f5fc94799` |
+
+The private Mac packer ran `bash .local/hold-build/images 6` and `bash .local/hold-build/verify-both`. The first installed only the reviewed services JAR and profile into the host filesystem image and dropped 59 dependent preoptimizations. The stock boot, logo, DTBO and both LK payloads were retained. The second checked the independent system and archive digests and exercised Haretic 1.0.1 on temporary storage. Both updates passed all 16 operations and protected partition checks with 2,239,066,112 super bytes each. The installer identified 1750, then 0200, then 0210. The original images, reports and logs remain private.
+
+The shared cancellation trace passed `python3 -B -m unittest haretic.tests.test_hold_to_talk -v` and `make test-reader` again. It includes a policy claim just after a second release, a claim on an already linked third down, a later triple and a single. The two claims emitted only cancellation before the new sequence. See [claim timing](../../../docs/BUTTON_GESTURES.md#system-priority-and-cancellation).

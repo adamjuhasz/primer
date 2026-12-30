@@ -1,6 +1,6 @@
 # Following Haretic
 
-This guide reproduces the integrated source experiment. For the supervised unit see the [1750 hardware record](../docs/HARDWARE_SESSION.md#stage-5-linked-side-button-update) and [incremental build](increments/README.md). A source replay does not qualify an integrated image for installation.
+This guide reproduces the integrated source experiment. For the supervised unit see the [hardware handoff](../docs/HARDWARE_SESSION.md) and [incremental build](increments/README.md). A source replay does not qualify an integrated image for installation.
 
 Keep Primer in this repository. Treat the Linux Android checkout as disposable. The connected build changes four Git projects. The R1 kernel stays with its matching Haretic hardware release.
 

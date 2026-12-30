@@ -1,6 +1,6 @@
 # Primer trust boundaries
 
-The [supervised R1](HARDWARE_SESSION.md) runs 1750-primerlink with the `voiceLab` reader. It booted into a locked book with the local speech model ready. The boot check did not exercise the physical controls, microphone or a paid turn. **An adult must operate this test device.** Assume a child can repeat gestures, reach the launcher and encounter unsuitable content.
+See the [hardware handoff](HARDWARE_SESSION.md) for the supervised R1 configuration. The [1750 session](HARDWARE_SESSION.md#stage-5-linked-side-button-update) booted into a locked book with the local speech model ready. The boot check did not exercise the physical controls, microphone or a paid turn. **An adult must operate this test device.** Assume a child can repeat gestures, reach the launcher and encounter unsuitable content.
 
 ## Which build can do what?
 
@@ -32,7 +32,7 @@ The [supervised reader trace](../tooling/reader_host/README.md#replay-a-supervis
 
 ## Lockdown and physical access
 
-The [owner policy](../android/policy/src/main/kotlin/org/primer/policy/Kiosk.kt) restricts installation, USB file transfer and other settings. The [stock reader](../android/app/src/stockLab/java/org/primer/book/HomeActivity.kt) checks dedicated lock task, unlock and wake state. Screen pinning fails the lock check. The [stage 5 relay](BUTTON_GESTURES.md) and reader check physical press linkage, sender identity and session before accepting speech. Physical gesture and shutdown testing remains open.
+The [owner policy](../android/policy/src/main/kotlin/org/primer/policy/Kiosk.kt) restricts installation, USB file transfer and other settings. The [stock reader](../android/app/src/stockLab/java/org/primer/book/HomeActivity.kt) checks dedicated lock task, unlock and wake state. Screen pinning fails the lock check. The [button relay](BUTTON_GESTURES.md) and reader check physical press linkage, sender identity and session before accepting speech. V3 also checks the layout selected by Android. A privileged change to the [layout](../tooling/device/BUTTON_LAYOUT.md) swaps the speech and power gestures for the next sequence. Physical gesture and shutdown testing remains open.
 
 The [exit gesture](R1_CONTROLS.md#leave-the-book-adjust-brightness-and-return) intentionally stops lock task and opens the system launcher. It has no PIN. Anyone who learns it can reach available Android surfaces. Owner restrictions persist. The unlocked bootloader and authorized USB maintenance path are outside the reader's protection. Keep the device and authorized Mac under adult control.
 

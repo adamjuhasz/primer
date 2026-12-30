@@ -1,4 +1,8 @@
-# Double press and hold in the supervised reader
+# Stage 4 double press and hold
+
+This guide describes the original classified relay. For later builds see
+[stage 5 and V2](STAGE5.md) or [stage 6 and configurable V3](STAGE6.md).
+Check the [hardware handoff](../../../docs/HARDWARE_SESSION.md) for the installed pair.
 
 This optional lab patch adds gesture events to the [stage 3 services tree](../services/README.md).
 The existing stage 3 image cannot emit them. The patch adds no recording,

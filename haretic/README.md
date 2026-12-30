@@ -1,8 +1,9 @@
 # PrimerOS on Haretic
 
-The [supervised R1](../docs/HARDWARE_SESSION.md#stage-5-linked-side-button-update) booted 1750-primerlink with a separate voiceLab reader. This development-key build requires adult supervision. Physical gestures and the forward return remain unverified.
+See the [hardware handoff](../docs/HARDWARE_SESSION.md) for the installed firmware and separate voiceLab reader. These development-key builds require adult supervision. Physical gestures and the forward return remain unverified.
 
-- [Incremental build and package checks](increments/README.md) cover the pinned nightly, five stages and independent archive checks.
+- [Incremental build and package checks](increments/README.md) cover the pinned nightly, six stages and independent archive checks.
+- [Stage 6](increments/voice/STAGE6.md) covers the configurable V3 relay, host checks and forward return to stage 5.
 - [Stage 5 policy and evidence](increments/voice/STAGE5.md) covers the linked button protocol, services build and verified digests.
 - [Recovery](../docs/RECOVERY.md) and [1800 forward return](increments/voice/RETURN.md) describe the limits of the tested host path.
 - [Installation checks](../docs/INSTALL_VALIDATION.md) explain the failed integrated build and why the matching kernel and hashtree features matter.
