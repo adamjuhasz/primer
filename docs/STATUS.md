@@ -2,6 +2,12 @@
 
 **2026-12-30 UTC · supervised development only.** The [R1 hardware record](HARDWARE_SESSION.md#stage-6-configurable-side-button-update) confirms 0200-primerhold and the separate voiceLab reader on slot A, boot 18. PrimerLink V3 is set to hold to speak. The reader stops at **Keep going** after each set of eight. [Physical gesture tests](R1_CONTROLS.md#remaining-checks), foreground animation, endurance and the [0210 return](../haretic/increments/voice/STAGE6.md#0200-build--2026-12-30-utc) are still open. No release tag or child handoff.
 
+## Configurable gesture policy
+
+- **HOST PASS · 2026-12-30 UTC** · [Stage 7](../haretic/increments/voice/STAGE7.md) adds 17 configurable side-button fields. The prior defaults remain in place. The policy tests exercise all 144 assignments and a trace shared with the reader. Review caught two edge cases. The validators reject competing click claims, and both timeout paths preserve the physical prefix if a linked press arrives late. The added delayed-input tests and the services suite passed 28 tests in 21.4 seconds. The 51 Mac configuration, packaging and return tests passed. Logs in `.local/gesture-build/` and `.local/increments/gestures-host-final.log`.
+- **HOST PASS** · The independent 0420 return restored all four 0200 filesystem hashes on simulated storage and passed all 16 update operations. Archive `.local/increments/return7/haretic-20261230-0420-primerhold-r1_bvN.tar.xz` verified twice. SHA-256 `9f99993ec20a136cb5a7084e5f6bf8073754d2df61be00201a382f7435d18231`.
+- **REAL_R1 PASS for reader compatibility** · The [test APK update](HARDWARE_SESSION.md#stage-7-reader-update) preserved the 0200 firmware, boot 18, archived pages, story and receipts. The live V4 receiver could not convince the Mac tool to enable V4 settings on older firmware.
+
 ## Configurable button layout
 
 - **HOST · 2026-12-30 UTC** · [Stage 6](../haretic/increments/voice/STAGE6.md) implements configurable holds and explicit cancellation. The V3 reader also accepts the earlier V2 relay. Both preset and file-based changes are covered by the [Mac tool](../tooling/device/BUTTON_LAYOUT.md). The default is hold to speak and click, then hold for ten seconds to shut down in the awake reader.

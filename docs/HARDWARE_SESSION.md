@@ -5,7 +5,7 @@
 The R1 runs [0200-primerhold and voiceLab](#stage-6-configurable-side-button-update) with PrimerLink V3. The live layout is the default `hold_to_talk`. In the awake, locked book, hold to speak or click once and start a ten-second hold within 350 ms to power off. Wake with a quick press and release first. A ten-second hold started asleep or outside Primer in a known other window still powers off directly. See the [controls guide](R1_CONTROLS.md). The automated checks verified both settings and policy readback. Physical gestures remain untested.
 
 - Firmware `.local/increments/base6-hold/haretic-20261230-0200-primerhold-r1_bvN.tar.xz`. Archive SHA-256 `38c7362ec9edfbcccc8aafa80ae7186d042a0b668df22f81b05f3e6b7ee2ab9b`. Boot metadata digest `ffc1123f53c587123a4c7c4cce379ede49f24e24dc472c9d3dbc0f04ea3de0af`. The Android version property still reports the upstream nightly. Verify the metadata and four active roots before servicing.
-- Reader [compatible with V2 and V3](#stage-6-preflight) `.local/flash0200/candidate.apk` SHA-256 `111e771c07ae7833ecf5b9adc5ed7f8d0d6f1a29c32fa21dbf5fc4662ea8a9a8`. The current reader also supports stage 4. Older readers may misread the sheet archive.
+- Reader [compatible with V2, V3 and V4](#stage-7-reader-update) `.local/flash0410/candidate.apk` SHA-256 `192387aee29ba3315e3c27939929d47e13959415877f5bcc2d7d64a6f981cffa`. The current reader also supports stage 4. Older readers may misread the sheet archive.
 - Supervised development build. The launcher exit has no PIN. The reader prepares one paid set ahead. After the eighth narration it waits for a tap or click. Turn the wheel during narration to pause after that page.
 
 ### Safeguards and recovery
@@ -15,6 +15,28 @@ Verify the exact device, authenticated USB transport, unlocked state, slot A, bo
 - **1750 predecessor.** The [prior boot](#stage-5-linked-side-button-update) used the archive in `.local/increments/base5-linked/` with SHA-256 `8a6efce0ff1ab35bfbcd4db47ba2d3a5a1eda276d603ea44b5462ed25f053940` and boot metadata digest `577a6dcd690b2b063a3df09bdc978b3d3ec2bffa1bd55d6d805dfadb3314db72`. Both this package and the older 1800 return predate the installed build.
 - **0210 forward return.** The stock installer requires a newer version. The [verified return](../haretic/increments/voice/STAGE6.md#0200-build--2026-12-30-utc) restores stage 5 filesystems with new boot metadata and leaves the compatible reader in place. The archive in `.local/increments/return6/` has SHA-256 `98bbe6444f75aac97c1270d3a2ca2eb03d6a57a7601b6631e169f915cf010800` and boot metadata digest `a5eb16e47f4c6c44aea1b241b9dbb568cf5dfa35e480e5c99ddf089f5fc94799`. The host rehearsal passed. Physical return requires working installer access and remains untested.
 - **Quarantined build.** The integrated 012447 image failed its first system mount because it requested forward error correction absent from the kernel. Do not install it. A clean reinstall erases reader data, credentials and enrollment.
+
+## Stage 7 reader update
+
+2026-12-30 UTC · **REAL_R1** · At 03:23:54 UTC the existing USB R1 on transport 220 matched the recorded slot A, 0200 boot 18, four active roots, owner, locked Home, services, APK, story, draft and receipts. The guard verified Mac AC, battery, an idle microphone, parked camera, original package, matching signer, test-only flag, unchanged permissions and the retained prior reader. The stage 6 default was active. No V4 policy was stored. Only the authorized R1 was connected.
+
+```sh
+source .local/flash0410/env
+"$py" -IBu .local/flash0200/run.py post 220
+"$py" -IBu "$d/reader.py" pre 220
+"$py" -IBu "$d/reader.py" apply 220
+"$py" -IBu "$d/test-settings.py" legacy
+```
+
+The guard woke the screen as needed, briefly removed and restored the test owner and checked the installed bytes. These commands document the single app change. Do not replay a previous transport or an apply marker.
+
+```sh
+adb -t 220 shell dpm remove-active-admin --user 0 org.primer.book/org.primer.policy.PrimerAdmin
+adb -t 220 install --no-incremental -r -t .local/flash0410/candidate.apk
+adb -t 220 shell dpm set-device-owner --user 0 org.primer.book/org.primer.policy.PrimerAdmin
+```
+
+At 03:27:18 UTC the new voiceLab APK matched SHA-256 `192387aee29ba3315e3c27939929d47e13959415877f5bcc2d7d64a6f981cffa` on the R1. Owner, lock, focus, Home, watchdog, both live receivers, local speech readiness, twelve visible pages, draft and receipts matched. The previous APK in `.local/flash0200/candidate.apk` has SHA-256 `111e771c07ae7833ecf5b9adc5ed7f8d0d6f1a29c32fa21dbf5fc4662ea8a9a8`. It only understands the older firmware. The V4 settings tool rejected the missing firmware observer on 0200 and left the settings unchanged. Logs are in `.local/flash0410/`.
 
 ## Stage 6 preflight
 

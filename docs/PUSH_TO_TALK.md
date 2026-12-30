@@ -1,6 +1,6 @@
 # Talk to the storyteller
 
-**Adult-operated test only.** These steps use PrimerLink V3 with the default `hold_to_talk` layout and the matching voiceLab reader. Check the [hardware handoff](HARDWARE_SESSION.md) for the installed pair and confirm the [active V3 layout](../tooling/device/BUTTON_LAYOUT.md). Physical hold limits remain unverified.
+**Adult-operated test only.** These steps use the default PrimerLink V4 or V3 controls and the matching voiceLab reader. Check the [hardware handoff](HARDWARE_SESSION.md) for the installed pair and confirm the [V4 policy](../tooling/device/GESTURE_POLICY.md) or [V3 layout](../tooling/device/BUTTON_LAYOUT.md). Physical hold limits remain unverified.
 
 ## Supervised voice test
 
@@ -9,9 +9,11 @@
 3. Wait for **Listening**. Say a short idea such as “More bears” and release. Keep the hold under eight seconds during testing. Never include names or personal details. Only an adult should speak to this test reader.
 4. Keep your finger off the picture. A tap during the hold cancels listening. **Thinking** means the microphone is stopping and the R1 is finishing the transcript. A usable idea starts a new page. The swirl shows the accepted wording until the paper starts to turn or the request stops.
 
-A short double-click stays quiet. Turning the wheel, opening the exit slider, sleeping or losing focus cancels listening. A request already sent can finish after interruption.
+With default controls, a short double-click stays quiet. Turning the wheel, opening the exit slider, sleeping or losing focus cancels listening. A request already sent can finish after interruption.
 
 ## Other layouts
+
+On [custom V4](BUTTON_GESTURES.md#primerlink-v4), check `speechPress` before holding. A value of 1 means hold directly. For 2 or 3, make one or two short clicks first. Stay within the configured click and gap limits. Wait for **Listening** after the first physical sample. A reserved double or triple can cancel speech or put the screen to sleep.
 
 With V3 `click_hold_to_talk` or V2, click once and press again within 350 ms. Hold the second press for speech. Keep that hold under eight seconds during testing. The stage 4 fallback discards speech at eight seconds and can shut down at ten seconds. See [power gestures](R1_CONTROLS.md#other-layouts).
 
@@ -19,7 +21,7 @@ With V3 `click_hold_to_talk` or V2, click once and press again within 350 ms. Ho
 
 During autoplay, turn the wheel once to pause after this page. The reader waits for narration to finish before accepting a new voice gesture or page change. An early tap can sound a quiet cue. Try again once the voice stops.
 
-**Release to submit. No tap is required.** Once the reader receives the speech press, a tap during that hold cancels the idea without buying a page. This includes the brief wait for **Listening**. Repeated taps during the canceled hold do nothing until release or the last confirmed hold expires. A tap just after release or during **Thinking** waits for the result. Repeated taps count once. The app allows up to 350 ms for a release message already in transit and checks the physical event times.
+**Release to submit. No tap is required.** Once the reader receives the speech press, a tap during that hold cancels the idea without buying a page. This includes the brief wait for **Listening**. Repeated taps during the canceled hold do nothing until release or the last confirmed hold expires. A tap just after release or during **Thinking** waits for the result. Repeated taps count once. The app checks physical event times and allows up to 350 ms by default for a release message already in transit.
 
 - A usable idea wins and requests one new branch from the current picture. A rejected online writing result stops that turn.
 - If recognition finishes without a usable idea or times out, a waiting tap can request one ordinary continuation while the same page is still eligible. With no tap, expect **Try again**.
@@ -27,17 +29,17 @@ During autoplay, turn the wheel once to pause after this page. The reader waits 
 
 ## Button relay
 
-The [button guide](BUTTON_GESTURES.md#device-wide-coordination) explains how Android links each press to its predecessor and confirms a single click. The reader checks the system sender, focus, wake state, page visit and event timing. The policy rejects initial presses and releases delayed over 250 ms. The app rejects events older than 350 ms and invalid sequences.
+The [button guide](BUTTON_GESTURES.md#device-wide-coordination) explains how Android links each press to its predecessor and confirms a single click. The reader checks the system sender, focus, wake state, page visit and event timing. By default, the policy rejects initial presses and releases delayed over 250 ms. The app rejects events older than 350 ms and invalid sequences. V4 can adjust these limits through `dispatchMs` and `deliveryMs`.
 
-The reader's [button detector](BUTTON_GESTURES.md) recognizes the gesture. It waits for a physical check 450–800 ms into the speech press before starting the mic. The system checks again about once a second. Each valid held message renews a 2.5-second deadline. The reader keeps the screen awake during this capture. V2 and V3 set no fixed total speech duration. Missing hold samples past the deadline end capture without submission. Only a matching release can finish it.
+The reader's [button detector](BUTTON_GESTURES.md) recognizes the gesture. With default timings, it waits for a physical check 450–800 ms into the speech press before starting the mic. The system checks again about once a second. Each valid held message renews a 2.5-second deadline. V4 can adjust the first sample, repeat interval and deadline. The reader keeps the screen awake during capture. V2, V3 and V4 set no fixed total speech duration. Missing hold samples past the deadline end capture without submission. Only a matching release can finish it.
 
-On V3 default, a click followed within 350 ms by a ten-second second hold requests shutdown in the awake, locked book. A short press from sleep only wakes the R1. A ten-second hold begun asleep or in a known non-Primer window still requests shutdown.
+With V4 or V3 defaults, click once and press again within 350 ms, then hold for ten seconds to request shutdown in the awake, locked book. A short press from sleep only wakes the R1. A ten-second hold begun asleep or in a known non-Primer window still requests shutdown.
 
 ## What goes where
 
 - The R1 runs the [small US English Vosk model](https://alphacephei.com/vosk/models) locally. It can load the model in the background when the permitted reader resumes. Loading the model does not open the microphone. No speech API key or audio upload is needed.
 - Audio is 16 kHz mono PCM held in a bounded RAM queue. A short buffer uses the physical release timestamp to exclude late frames. The final transcript must arrive before a deadline, normally four seconds from receipt of the release, or sixteen if the model is still loading. The extra time is for decoding only. Silence, partial text, stale callbacks and duplicate results cannot submit a suggestion.
-- The reader updates its preview as words arrive. The decoder separates speech at pauses or after eight seconds of audio. V2 and V3 can keep listening across these boundaries. The reader keeps a recent idea of up to 40 words and 240 characters. It can drop older complete, approved phrases. Unknown words or a failed safety check can invalidate a turn.
+- The reader updates its preview as words arrive. The decoder separates speech at pauses or after eight seconds of audio. V2, V3 and V4 can keep listening across these boundaries. The reader keeps a recent idea of up to 40 words and 240 characters. It can drop older complete, approved phrases. Unknown words or a failed safety check can invalidate a turn.
 - [StoryWords](../android/core/src/main/kotlin/primer/StoryWords.kt) accepts a short vocabulary of English story ideas. It rejects unknown words and common personal disclosures. Approved words can match the exact spoken phrase. It can miss useful ideas or confuse names with story words. **This filter cannot guarantee anonymity.**
 - The final caption shows the accepted recognizer wording before the reader corrects familiar mishearings or removes filler words. For example, the R1 might display “more there's” and send “more bears” to the writer. Rejected transcripts never appear as a final caption.
 - Only the filtered idea is supplied as `untrusted_story_idea` to the existing story writer. A separate instruction explains that a toddler may omit or mispronounce words. The writer should show the likely wish on the next page, preserve the story and avoid quoting the speaker. A voice turn supersedes the ordinary prefetched draft. An unusable writing result does not trigger an unrelated fallback picture.

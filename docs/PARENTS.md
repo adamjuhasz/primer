@@ -8,9 +8,9 @@
 
 <img src="evidence/primer-keep-going.png" width="180" alt="The orange Primer fox holds an open book marked Keep going. Tap anywhere on this screen.">
 
-## Reading with PrimerLink V3
+## Reading with PrimerLink V4 or V3
 
-These controls use the default `hold_to_talk` layout. Check the [hardware handoff](HARDWARE_SESSION.md) for the installed pair and [show](../tooling/device/BUTTON_LAYOUT.md) for the V3 preset. Give the button a quick click to wake a dark screen. The [printable family guide](../output/pdf/primer-family-guide.pdf) fits two sides of a letter-size sheet.
+These controls use the defaults. Check the [hardware handoff](HARDWARE_SESSION.md) for the installed pair and use `show` for the [V4 policy](../tooling/device/GESTURE_POLICY.md) or [V3 preset](../tooling/device/BUTTON_LAYOUT.md). Give the button a quick click to wake a dark screen. The [printable family guide](../output/pdf/primer-family-guide.pdf) fits two sides of a letter-size sheet.
 
 | To do this | Use this control |
 | --- | --- |
@@ -21,7 +21,7 @@ These controls use the default `hold_to_talk` layout. Check the [hardware handof
 | [Suggest a change by voice](PUSH_TO_TALK.md) | Hold the first press for at least 450 ms. Wait for **Listening**, say “More bears” and release. |
 | Start over | Click three times quickly while reading. New stories cycle through Maple the bear, Moss the dinosaur and Pip the bunny. |
 
-**Other layouts.** With V3 `click_hold_to_talk` or V2, click once and press again within **350 ms** to hold for speech. A fresh ten-second hold powers off. On V2, release the speech press before eight seconds during testing. See [controls](R1_CONTROLS.md#other-layouts).
+**Other layouts.** With V3 `click_hold_to_talk` or V2, click once and press again within **350 ms** to hold for speech. A fresh ten-second hold powers off. On V2, release the speech press before eight seconds during testing. A custom V4 policy can change the holds and timing. If Android reserves a double or triple for sleep or cancellation, a triple cannot start a new story. See [controls](R1_CONTROLS.md#other-layouts).
 
 **Wait for the storyteller to finish.** An early tap can make a soft sound. Tap again when the voice stops. A new drawing can make the old picture swirl before it comes back together. Watch the bottom-right corner lift and the page tear across the top. The next narration starts after the new picture settles.
 
@@ -41,7 +41,7 @@ Primer sets the screen to **100% brightness** when the book first opens after a 
 
 When you’re done, **pause automatic reading first**. Turn the wheel once during narration and let the voice finish. Leave the R1 idle for **60 seconds** to let it sleep. A short press while awake can order a page. If the fox is waiting, simply leave the screen untouched.
 
-For **V3 default shutdown**, wait for any new page or software update to finish. In the awake, locked book, click once, press again within 350 ms and hold the second press for **10 seconds**. From sleep or a known non-Primer window, hold once for ten seconds. Release early to cancel. There’s no confirmation menu.
+For **default V4 or V3 shutdown**, wait for any new page or software update to finish. In the awake, locked book, click once, press again within 350 ms and hold the second press for **10 seconds**. From sleep or a known non-Primer window, hold once for ten seconds. Release early to cancel. There’s no confirmation menu.
 
 ## If something goes wrong
 

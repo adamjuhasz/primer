@@ -8,7 +8,7 @@ Primer is a narrated picture book for the Rabbit R1. It opens at boot on a modif
 
 ## On the R1
 
-These controls assume **PrimerLink V3 with the default `hold_to_talk` layout** and the matching voiceLab reader. Check the [hardware handoff](docs/HARDWARE_SESSION.md) for the installed pair and use the [layout tool](tooling/device/BUTTON_LAYOUT.md) to confirm the V3 preset.
+These controls assume **the default PrimerLink V4 or V3 layout** and the matching voiceLab reader. Check the [hardware handoff](docs/HARDWARE_SESSION.md) for the installed pair and use the [V4 gesture tool](tooling/device/GESTURE_POLICY.md) or [V3 layout tool](tooling/device/BUTTON_LAYOUT.md) to check active settings.
 
 | To | What to do |
 | --- | --- |
@@ -22,7 +22,7 @@ These controls assume **PrimerLink V3 with the default `hold_to_talk` layout** a
 | Leave or return | Swipe almost the full width to the right, then slide the arrow right within eight seconds. Open the Primer fox in the app drawer to return. |
 | Power off | Let updates and turns finish. In the awake, locked book, click once, press again within 350 ms and hold for ten seconds. From sleep or a known non-Primer window, hold once for ten seconds. |
 
-**Other layouts.** V3 with `click_hold_to_talk` and V2 use click then hold for speech and a fresh ten-second hold for power. An APK update alone cannot switch the firmware controls. See [timing and alternatives](docs/R1_CONTROLS.md#other-layouts).
+**Other layouts.** On V4 a [JSON file](tooling/device/GESTURE_POLICY.md) can set the timing, assign speech or shutdown to the first, second or third hold, and reserve a double or triple click for Android. A system double-click cancels the reader’s triple-click reset. Both actions are unassigned by default. The `click_hold_to_talk` preset and V2 use click then hold for speech and a fresh hold for power. An APK update alone cannot switch the firmware controls. See [timing and alternatives](docs/R1_CONTROLS.md#other-layouts).
 
 Read the [control guide](docs/R1_CONTROLS.md) for brightness, startup, pause and retry behavior. A new story uses [one of three characters](docs/SEED_STORIES.md). The reader plans [eight pages at a time](docs/R1_BOOK.md#preparing-eight-pages-at-a-time), draws two sheets of four and prepares one set ahead. During automatic reading the [paper tears up and left](docs/PAGE_TURN.md) between narrations.
 

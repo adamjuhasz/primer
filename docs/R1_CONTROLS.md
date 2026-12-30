@@ -2,14 +2,14 @@
 
 [Read together](KIDS.md) · [Guide for parents](PARENTS.md)
 
-These instructions use **PrimerLink V3 with the default `hold_to_talk` layout** and the matching voiceLab reader. Check the [hardware handoff](HARDWARE_SESSION.md) for the installed pair. On configurable V3, use [show](../tooling/device/BUTTON_LAYOUT.md) to confirm the active layout. **Adult supervision required.** Content is unreviewed, spending is uncapped in the app and the exit gesture has no PIN.
+These instructions use **the default controls on PrimerLink V4 or V3** with the matching voiceLab reader. Check the [hardware handoff](HARDWARE_SESSION.md) for the installed pair. Use `show` to verify the [V4 policy](../tooling/device/GESTURE_POLICY.md) or [V3 layout](../tooling/device/BUTTON_LAYOUT.md). **Adult supervision required.** Content is unreviewed, spending is uncapped in the app and the exit gesture has no PIN.
 
 ## Controls
 
 | What you want | What to do |
 | --- | --- |
 | Wake | Click briefly and release. The wake press never counts as a story click. |
-| Sleep | Pause automatic reading first, then leave the reader idle for 60 seconds. A short press while awake can buy another page. |
+| Sleep | Pause automatic reading first, then leave the reader idle for 60 seconds. A single click while awake can buy another page. |
 | Continue | Tap the picture or click the side button once while reading. Android normally confirms a single click about 400 ms after release. Manual turns share a two-second cooldown. |
 | Browse | Turn the wheel up for the previous picture or down for the next saved one. The wheel stops at the newest visible page. |
 | Branch | Scroll back and tap the picture. Scrolling forward follows the newest branch. Older alternatives stay archived. |
@@ -27,7 +27,9 @@ Keep each short click and gap within **350 ms**. Android gives power priority ov
 | V3 `click_hold_to_talk` | Click, then press again within 350 ms and hold. | Hold a fresh press for ten seconds. |
 | V2 | Click, then press again within 350 ms and hold. Release before eight seconds during testing. | Hold a fresh press for ten seconds. |
 
-For a fresh press, wait more than 350 ms after any click. V3 requires matching firmware and reader. Updating only the APK keeps the earlier firmware gestures.
+For a fresh press, wait longer than the configured gap after any click. Updating only the APK keeps the earlier firmware gestures.
+
+On [custom V4](BUTTON_GESTURES.md#primerlink-v4), the speech and shutdown holds can follow zero, one or two clicks. Check the configured timings before using either hold. An optional double or triple can put the screen to sleep or cancel reader actions. Either choice prevents a linked triple from starting a story.
 
 ## Reading together
 
