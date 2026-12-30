@@ -18,6 +18,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
+    override val diagnostics = if (ALLOW_SHELL_HISTORY) ReaderDiagnostics(SystemClock::elapsedRealtime) else null
     override fun exitToLauncher(activity: BookActivity) = activity.openSystemLauncher()
     @Volatile private var lastTurn: TurnTiming? = null
     private val lookahead = NextPageGate()
@@ -240,7 +241,7 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
         val archive = cache
         return object : GrowingStory {
             override fun createSound() = FireflySound.create(this@ConnectedApplication)
-            override fun createNarration() = StoryNarrator(archive::narration)
+            override fun createNarration() = StoryNarrator(archive::narration, diagnostics)
             override fun hasIllustration(page: Int) = archive.isVisible(page)
             override fun hasPreview(page: Int) = archive.hasPreview(page)
             override fun isSetEnd(page: Int) = archive.isSetEnd(page)

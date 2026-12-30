@@ -82,6 +82,7 @@ private object Storage {
 }
 
 internal interface ReaderLibrary {
+    val diagnostics: ReaderDiagnostics? get() = null
     fun pages(): PageSource?
     fun exitToLauncher(activity: BookActivity): Boolean
     fun cancelVoice(): Boolean = false
@@ -118,6 +119,9 @@ internal interface GrowingStory : PageSource {
 
 class BookActivity : Activity() {
     private val session = ReaderSession()
+    internal fun record(signal: ReaderSignal) {
+        (application as? ReaderLibrary)?.diagnostics?.signal(signal)
+    }
     private var exiting = false
     private val narration = NarrationSession(setFinished = ::finishSet) { page ->
         if (page == visiblePage && page == reader.index && decide(ReaderInput.AUTOPLAY) == ReaderAction.ADVANCE)
@@ -139,6 +143,7 @@ class BookActivity : Activity() {
     private fun cancelTurn() {
         val pending = pendingTurn ?: return
         pendingTurn = null
+        record(ReaderSignal.TURN_CANCEL)
         pending.cancel()
         main.removeCallbacks(pending)
         waiting = false
@@ -156,6 +161,7 @@ class BookActivity : Activity() {
     internal fun stillWaiting() = waiting
 
     internal fun interruptReader() {
+        record(ReaderSignal.INTERRUPT)
         flipForward = null
         (application as? ReaderLibrary)?.interruptPlayback(this)
         cancelTurn()
@@ -238,7 +244,9 @@ class BookActivity : Activity() {
                 null -> Pending.NONE
             }
         )
-        return ReaderInteractionController.decide(input, state)
+        val action = ReaderInteractionController.decide(input, state)
+        (application as? ReaderLibrary)?.diagnostics?.decision(input, state, action)
+        return action
     }
 
     internal fun canResetStory(): Boolean = when (decide(ReaderInput.RESET)) {
@@ -303,6 +311,7 @@ class BookActivity : Activity() {
         (application as? ReaderLibrary)?.cancelButtonGestures()
         val token = session.invalidate()
         val pending = TurnSwirl(automatic) { success ->
+            record(if (success) ReaderSignal.TURN_READY else ReaderSignal.TURN_FAILED)
             val active = session.current(token) && book === source && reader.index == page &&
                 activeReader() && !surface.sliderVisible
             pendingTurn?.let { main.removeCallbacks(it) }
@@ -313,6 +322,7 @@ class BookActivity : Activity() {
             if (!active || !success || reader.index == page) surface.setWaiting(false)
             if (active && !success) surface.showPaused()
         }
+        record(ReaderSignal.TURN_REQUEST)
         if (source.requestNext(page, idea, automatic, pending.cancelled, { session.current(token) }) { success -> main.post { pending.result(success) } }) {
             surface.hideKeepGoing()
             if (!automatic) session.manualTurn(now)
@@ -320,7 +330,10 @@ class BookActivity : Activity() {
             waiting = true
             narration.stop()
             if (flip) pending.run() else surface.setWaiting(true, transcript)
-        } else pending.cancel()
+        } else {
+            record(ReaderSignal.TURN_FAILED)
+            pending.cancel()
+        }
     }
 
     private lateinit var surface: PageView
@@ -434,6 +447,7 @@ class BookActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         session.focus(if (hasFocus && reader.visible) SystemClock.uptimeMillis() else -1L)
+        if (hasFocus) record(ReaderSignal.FOCUS)
         if (hasFocus) window.insetsController?.apply {
             systemBarsBehavior = if (application is ReaderLibrary && Build.VERSION.SDK_INT >= 31)
                 WindowInsetsController.BEHAVIOR_DEFAULT
@@ -652,6 +666,7 @@ class BookActivity : Activity() {
             narration.drawn(reader.index)
             // Placeholder bitmaps never enter the cache. The cover and cloud skip drawn().
             if (!waiting && reader.index != visiblePage && reader.index in cache) {
+                record(ReaderSignal.VISIBLE)
                 visiblePage = reader.index
                 (book as? GrowingStory)?.pageVisible(visiblePage)
             }

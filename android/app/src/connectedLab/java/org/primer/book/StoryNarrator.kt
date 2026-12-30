@@ -8,7 +8,8 @@ import java.io.File
 
 /** Only local files from the story cache. No synthesis or retry on playback. */
 internal class StoryNarrator(
-    private val load: (Int, (File?) -> Unit) -> Unit
+    private val load: (Int, (File?) -> Unit) -> Unit,
+    private val diagnostics: ReaderDiagnostics?
 ) : PageNarration {
     private val main = Handler(Looper.getMainLooper())
     private var visit = 0L
@@ -20,7 +21,7 @@ internal class StoryNarrator(
 
     // A dropped disk callback, an unresponsive decoder or missing completion must
     // never lock the reader. Only one deadline is live, cancelled on focus loss.
-    private val timeout = Runnable { stop() }
+    private val timeout = Runnable { diagnostics?.signal(ReaderSignal.AUDIO_TIMEOUT); stop() }
     private fun arm(millis: Long) {
         main.removeCallbacks(timeout)
         main.postDelayed(timeout, millis)
@@ -29,6 +30,7 @@ internal class StoryNarrator(
     override fun play(page: Int, completed: () -> Unit) {
         if (released) return
         stop()
+        diagnostics?.signal(ReaderSignal.AUDIO_REQUEST)
         busy = true
         // A very short first narration can catch up with speech queued for the next panel.
         arm(18_000L)
@@ -57,7 +59,8 @@ internal class StoryNarrator(
                 .build())
             audio.setOnCompletionListener {
                 if (player === it) {
-                    stop()
+                    diagnostics?.signal(ReaderSignal.AUDIO_COMPLETE)
+                    releasePlayer()
                     completed()
                 }
             }
@@ -71,6 +74,7 @@ internal class StoryNarrator(
                         val duration = it.duration.toLong()
                         arm(if (duration > 0) duration.coerceAtMost(90_000L) + 2000L else 45_000L)
                         it.start()
+                        diagnostics?.signal(ReaderSignal.AUDIO_START)
                     } catch (_: Exception) { stop() }
                 }
             }
@@ -82,6 +86,11 @@ internal class StoryNarrator(
     }
 
     override fun stop() {
+        if (busy) diagnostics?.signal(ReaderSignal.AUDIO_STOP)
+        releasePlayer()
+    }
+
+    private fun releasePlayer() {
         busy = false
         main.removeCallbacks(timeout)
         visit++

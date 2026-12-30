@@ -77,6 +77,12 @@ class SeedProvider : ContentProvider() {
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
                        selectionArgs: Array<out String>?, sortOrder: String?): MatrixCursor {
+        if (ALLOW_SHELL_HISTORY && uri.lastPathSegment == "diagnostics") {
+            checkCaller(uri, "diagnostics")
+            return MatrixCursor(arrayOf("event")).apply {
+                app.diagnostics?.snapshot()?.forEach { addRow(arrayOf(it)) }
+            }
+        }
         if (ALLOW_SHELL_HISTORY && uri.pathSegments.firstOrNull() == "inferences") {
             val id = historyId(uri)
             val path = prefix(id)

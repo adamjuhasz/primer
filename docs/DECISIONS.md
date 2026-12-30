@@ -11,6 +11,7 @@ These decisions apply to the [supervised R1](HARDWARE_SESSION.md) and the offlin
 
 ## Who handles input
 
+- **Keep [reader diagnostics](../tooling/reader_host/README.md#replay-a-supervised-reader-trace) bounded and local.** The supervised shell can query the last 128 inputs and signals. Replay the typed decisions against captured flags. No replay route into the reader, media capture or persistent tracing.
 - **Resolve reader inputs in one place.** [ReaderInteractionController](../android/app/src/main/java/org/primer/book/ReaderInteraction.kt) chooses the action from an immutable snapshot. The activity applies it. ReaderSession uses uptime for focus, elapsed time for pacing and a separate visit ticket for rejecting late work. Keep signed offline books on their existing reducer.
 - **Android owns physical linkage.** The [stage 5 policy](BUTTON_GESTURES.md) handles wake, decides whether a press continues the last one, confirms a single click and reserves a fresh ten-second hold for shutdown. The reader checks sender, session and eligibility. It maps confirmed events to actions. A lost event must never become a paid click.
 - **Keep the launcher available deliberately.** Dedicated lock task and the [watchdog](../haretic/increments/watchdog/README.md) protect the active book. The [swipe and slider](R1_CONTROLS.md#leave-the-book-adjust-brightness-and-return) intentionally exit to Haretic Home without a PIN. This makes the unit suitable for supervised testing only.

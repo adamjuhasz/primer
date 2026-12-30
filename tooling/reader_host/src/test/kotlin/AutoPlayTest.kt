@@ -49,7 +49,11 @@ class AutoPlayTest {
     }
 
     @After fun teardown() {
-        if (::controller.isInitialized) controller.pause().stop().destroy()
+        if (::controller.isInitialized) {
+            val trace = (host.application as ReaderApp).diagnostics
+            controller.pause().stop().destroy()
+            assertTrue(ReaderReplay.verify(trace.snapshot()) > 0)
+        }
         if (::frame.isInitialized) frame.recycle()
     }
 

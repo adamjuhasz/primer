@@ -21,6 +21,7 @@ class FontResources {
     }
 }
 class ReaderApp : Application(), ReaderLibrary {
+    override val diagnostics = ReaderDiagnostics(android.os.SystemClock::elapsedRealtime)
     override fun pages() = Edition.source as PageSource
     override fun exitToLauncher(activity: BookActivity) = false
 }

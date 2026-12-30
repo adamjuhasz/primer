@@ -33,11 +33,15 @@ tasks.register('bootstrap') {
     inputs.files(configurations.testRuntimeClasspath, configurations.sdk)
     outputs.dirs(layout.buildDirectory.dir('aars'), layout.buildDirectory.dir('sdk'))
     doLast {
+        // Some AARs contain a read-only classes.jar. Replace the generated directory
+        // on regeneration so a changed build script or dependency cannot leave stale jars.
+        delete layout.buildDirectory.dir('aars'), layout.buildDirectory.dir('sdk')
         configurations.testRuntimeClasspath.files.each { f ->
             if (f.name.endsWith('.aar')) {
                 copy {
                     from zipTree(f)
                     include 'classes.jar'
+                    filePermissions { unix('0644') }
                     into layout.buildDirectory.dir('aars')
                     rename { f.name + '.jar' }
                 }
@@ -58,4 +62,11 @@ test {
     systemProperty 'java.io.tmpdir', layout.buildDirectory.dir('tmp').get().asFile.absolutePath
     maxHeapSize = '1536m'
     testLogging { events 'passed', 'failed', 'skipped'; exceptionFormat 'full' }
+}
+
+tasks.register('replay', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.primer.book.ReaderReplay'
+    standardInput = System.in
 }
