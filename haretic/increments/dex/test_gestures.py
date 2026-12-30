@@ -75,13 +75,59 @@ class GestureTest(unittest.TestCase):
             invoke-virtual {{p0}}, {claim}
             :cond_17
             return-void"""
-        current = route + method("confirmClick()V", schedule + "\n" + claim + "\n" + cas)
+        # The reviewed stage 7 branch layout, after postAtTime.
+        branches = f"""return-void
+            :cond_4f
+            if-eqz v1, :cond_7c
+            iget-wide v0, p0, {g.PRESS}->continueUntil:J
+            cmp-long v4, v2, v0
+            if-lez v4, :cond_7c
+            sub-long v0, v2, v0
+            iget-object v4, p0, {g.PRESS}->policy:{g.POLICY}
+            iget v4, v4, {g.POLICY}->confirmLimitMs:I
+            int-to-long v4, v4
+            cmp-long v0, v0, v4
+            if-lez v0, :cond_63
+            goto :goto_7c
+            :cond_63
+            iget-object v0, p0, {g.PRESS}->this$0:{g.PWM}
+            invoke-static {{v0}}, {g.PWM}->-$$Nest$fgetmPrimerClick({g.PWM})Ljava/util/concurrent/atomic/AtomicReference;
+            move-result-object v0
+            const/4 v1, 0x0
+            invoke-virtual {{v0, p0, v1}}, Ljava/util/concurrent/atomic/AtomicReference;->compareAndSet(Ljava/lang/Object;Ljava/lang/Object;)Z
+            move-result v0
+            if-nez v0, :cond_71
+            goto :goto_8b
+            :cond_71
+            iget-object v0, p0, {g.PRESS}->this$0:{g.PWM}
+            invoke-static {{v0, v1}}, {g.PWM}->-$$Nest$fputmPrimerDelivered({g.PWM}{g.PRESS})V
+            const-string v0, "confirm"
+            invoke-virtual {{p0, v0, v2, v3}}, {g.PRESS}->send(Ljava/lang/String;J)V
+            return-void
+            :cond_7c
+            :goto_7c
+            iget-object v0, p0, {g.PRESS}->this$0:{g.PWM}
+            invoke-static {{v0}}, {g.PWM}->-$$Nest$fgetmPrimerClick({g.PWM})Ljava/util/concurrent/atomic/AtomicReference;
+            move-result-object v0
+            invoke-virtual {{v0}}, Ljava/util/concurrent/atomic/AtomicReference;->get()Ljava/lang/Object;
+            move-result-object v0
+            if-ne v0, p0, :cond_8b
+            invoke-virtual {{p0}}, {g.PRESS}->claimForSystem()V
+            :cond_8b
+            :goto_8b
+            return-void"""
+        current = route + method("confirmClick()V", schedule + "\n" + branches)
         current += method(g.TIMEOUT, body)
         g.check_timeout(old, current)
         for bad in (old, current.replace("if-ne", "if-eq", 1), current.replace(":cond_17", ":cond_18", 1),
                     current.replace("->get()", "->getAndSet()"), current.replace(claim, "->cancel()V"),
                     current.replace("return-void", cas + "\nreturn-void"), current.replace(g.TIMEOUT_RUNNER, "other"),
-                    current.replace(claim + "\n" + cas, cas + "\n" + claim)):
+                    current.replace("goto :goto_7c", "goto :cond_63"),
+                    current.replace("if-eqz v1, :cond_7c", "if-eqz v1, :cond_63"),
+                    current.replace("if-lez v4, :cond_7c", "if-lez v4, :cond_71"),
+                    current.replace("if-ne v0, p0, :cond_8b", "if-eq v0, p0, :cond_8b"),
+                    current.replace("if-nez v0, :cond_71", "if-eqz v0, :cond_71"),
+                    current.replace(schedule, "goto :cond_63\n" + schedule)):
             with self.assertRaises(ValueError):
                 g.check_timeout(old, bad)
 

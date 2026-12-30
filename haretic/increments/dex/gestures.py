@@ -85,9 +85,31 @@ def check_timeout(previous, current):
                     "timeout must claim the matching press and retain the physical predecessor")
     confirm = hold.method(current, "confirmClick()V")
     claim = PRESS + "->claimForSystem()V"
+    # R8 places the ambiguous case *after* the successful return. Check the
+    # destinations of the three rejection paths and the two guarded exits.
     compare.require(confirm.count(claim) == 1 and confirm.count("->compareAndSet(") == 1 and
-                    confirm.index(claim) < confirm.index("->compareAndSet(") and "->cancel()V" not in confirm,
-                    "ambiguous confirmation must claim before clearing a confirmed click")
+                    "->cancel()V" not in confirm, "unexpected confirmation side effects")
+    lines = [line.strip() for line in confirm.splitlines() if line.strip()]
+    click = [owner, getter + f"Click({PWM}){reference}", "move-result-object v0"]
+    tail = [
+        "return-void", ":cond_4f", "if-eqz v1, :cond_7c",
+        f"iget-wide v0, p0, {PRESS}->continueUntil:J", "cmp-long v4, v2, v0",
+        "if-lez v4, :cond_7c", "sub-long v0, v2, v0",
+        f"iget-object v4, p0, {PRESS}->policy:{POLICY}", f"iget v4, v4, {POLICY}->confirmLimitMs:I",
+        "int-to-long v4, v4", "cmp-long v0, v0, v4", "if-lez v0, :cond_63", "goto :goto_7c",
+        ":cond_63", *click, "const/4 v1, 0x0",
+        f"invoke-virtual {{v0, p0, v1}}, {reference}->compareAndSet(Ljava/lang/Object;Ljava/lang/Object;)Z",
+        "move-result v0", "if-nez v0, :cond_71", "goto :goto_8b", ":cond_71", owner,
+        f"invoke-static {{v0, v1}}, {PWM}->-$$Nest$fputmPrimerDelivered({PWM}{PRESS})V",
+        'const-string v0, "confirm"', f"invoke-virtual {{p0, v0, v2, v3}}, {PRESS}->send(Ljava/lang/String;J)V",
+        "return-void", ":cond_7c", ":goto_7c", *click,
+        f"invoke-virtual {{v0}}, {reference}->get()Ljava/lang/Object;", "move-result-object v0",
+        "if-ne v0, p0, :cond_8b", f"invoke-virtual {{p0}}, {claim}",
+        ":cond_8b", ":goto_8b", "return-void",
+    ]
+    compare.require(lines[-len(tail):] == tail and
+                    not any(re.search(r":(?:goto_7c|cond_(?:63|71|7c))$", s) for s in lines[:-len(tail)]),
+                    "ambiguous confirmation must bypass CAS and claim only the matching click")
 
 
 def check_policy(pwm, observer, policy, press):

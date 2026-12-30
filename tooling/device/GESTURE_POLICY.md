@@ -43,6 +43,30 @@ primer_gesture_policy show
 - `sleepClicks` requests sleep. `consumeClicks` cancels the reader gesture without requesting sleep. Zero disables a mapping. Enable at most one of these two actions because a system claim ends the sequence. An enabled count must be at least the larger hold number, so a system claim cannot cut off a configured hold. To switch from sleep to consuming double-clicks, set both fields in one file using `{"sleepClicks":0,"consumeClicks":2}`.
 - `clickMs` limits the press duration for a click. `gapMs` limits the interval from release to the next press. The default for each is 350 ms. The contract lists all timing limits and defaults. Keep the timing fields at their defaults unless testing a reviewed change.
 
+## Timing reference
+
+All values are integer milliseconds. Changes take effect on the next fresh press. A linked press or a hold already in progress keeps the original settings until the sequence ends.
+
+| Field | Default | What it controls |
+| --- | ---: | --- |
+| `clickMs` | 350 | Longest press that counts as a click |
+| `gapMs` | 350 | Longest pause from release to the next linked press |
+| `firstSampleMs` | 450 | First physical hold check, used to start speech or claim power |
+| `sampleMs` | 1,000 | Interval between subsequent hold checks |
+| `shutdownMs` | 10,000 | Time from the start of the assigned hold to shutdown, adjustable from 3 to 30 seconds |
+| `veryLongMs` | 3,000 | Earliest very-long-press callback on a held sample. This does not power off the R1. |
+| `quietMs` | 1,000 | Reader pause after a completed triple-click |
+| `confirmGuardMs` | 50 | Extra wait after the gap for Android to check for a late press |
+| `confirmLimitMs` | 300 | Latest valid Android confirmation after the gap |
+| `dispatchMs` | 250 | Maximum age of a press or release when Android handles it for the reader |
+| `deliveryMs` | 350 | Maximum event age accepted by the reader and speech gate |
+| `leaseMs` | 2,500 | Reader and speech timeout without a fresh hold sample |
+| `confirmExpiryMs` | 1,000 | Reader timeout for a missing confirmation after the gap |
+
+For slower fingers, try increasing `gapMs` first. To allow longer clicks, keep `clickMs` below `firstSampleMs` and `firstSampleMs` below `veryLongMs`. Between the click and hold thresholds, releasing the button does neither action.
+
+The tool rejects a dispatch window longer than the delivery window. The confirmation limit must exceed the guard, and expiry must exceed the limit plus delivery. The lease must exceed the longer of the first and subsequent sample intervals plus delivery. A continuing stream of valid samples renews the lease.
+
 ## Verify the change
 
 The tool checks the single authenticated USB R1, boot, user, device owner, locked foreground reader and its live V4 receiver. It compares the global setting `primer_side_button_policy` with `mPrimerSideButtonPolicy` in Android's window policy dump. Both must agree before a write. An absent row requires the default policy.

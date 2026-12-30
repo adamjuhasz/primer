@@ -48,5 +48,12 @@ The 0410 package uses the name `primergesture` to fit the existing version descr
 | --- | --- |
 | Stage 7 patch | `9acdaf69f09b9e1a81980c302a896e454fc0d9c7902ab470df0d4e17cb1f1333` |
 | Patched PhoneWindowManager.java | `99f5d945590cb4a88e973e6f68047808b34c363f11699820fe2a37a0b2badabb` |
+| 0410 services.jar | `66582d5795c46a2f1df50a34510d2f91a33e62774b042dc39373612a681a5d4c` |
+| 0410 services.jar.prof | `e642751bd4e3e7f0b9d1e7733ebfdfe5dec102047ffad5f7b277c9f498323db1` |
+| Reviewed DEX comparison | `750215b7fef4d0d9f4729bd837ebed68c39458b32890e37c76677ec5dadef42f` |
+| System EROFS before AVB | `b4df124c6545445db50fb664ad652a86436db2a43d9ed7c670b0bdfeeda90418` |
+| 0410 super.img | `0085be6cb82f66ee2675bcee7c47d3bee0492b75c3079bfb72973dd0c6dcb820` |
+| 0410 vbmeta.img | `4fc966494fd8ea2c4da78f23b13512a81f1e1659e0666f710c90b52389d74ac5` |
+| 0410 boot metadata digest | `1bba8f8a9cb44a05edfa7e0b5865fbd6d61843af2c851c9ad113dfaf380cb218` |
 | 0420 forward return | `9f99993ec20a136cb5a7084e5f6bf8073754d2df61be00201a382f7435d18231` |
 | 0420 boot metadata digest | `83ede3fb1768e316b7ce6df27b9df3f60942e00871adfd8b7b45de85094df484` |
