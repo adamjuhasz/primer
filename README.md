@@ -8,7 +8,7 @@ Primer is a narrated picture book for the Rabbit R1. It opens at boot on a modif
 
 ## On the R1
 
-The [verified installation](docs/HARDWARE_SESSION.md) pairs **1750-primerlink** firmware with the separate **voiceLab** Android app. The R1 booted into the locked book and received the Keep going reader update. The following controls describe the intended behavior. [Hands-on checks](docs/R1_CONTROLS.md#remaining-checks) remain open on this pair.
+The [verified installation](docs/HARDWARE_SESSION.md) pairs **1750-primerlink** firmware with the separate **voiceLab** Android app. The R1 booted into the locked book and passed the [reader update and launcher return checks](docs/HARDWARE_SESSION.md#reader-architecture-and-compatibility-update). The following controls describe the intended behavior. [Hands-on checks](docs/R1_CONTROLS.md#remaining-checks) remain open on this pair.
 
 | To | What to do |
 | --- | --- |

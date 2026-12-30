@@ -13,7 +13,7 @@ The isolated JVM project compiles the main reader sources with fake edition, sto
 
 ## Replay a supervised reader trace
 
-The supervised connected APKs retain up to 128 events in RAM. The buffer resets when the process exits. There is no recording in the offline or connected OS edition. With an authenticated shell on the individually verified R1, substitute its transport number for T. From the repository root run
+The supervised connected APKs retain up to 128 events in RAM. Repeated interrupts from a continuous drag are grouped for up to 500 ms. The buffer resets when the process exits. There is no recording in the offline or connected OS edition. With an authenticated shell on the individually verified R1, substitute its transport number for T. From the repository root run
 
 ```sh
 source tooling/env.sh

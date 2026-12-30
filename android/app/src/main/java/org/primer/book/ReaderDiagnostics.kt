@@ -22,8 +22,15 @@ class ReaderDiagnostics internal constructor(private val now: () -> Long) {
         append(null, Decision(input, state, action))
 
     @Synchronized private fun append(signal: ReaderSignal?, decision: Decision?) {
+        val time = now() - origin
+        // A single slider drag can interrupt playback on every MOVE. Keep the
+        // first interruption without evicting the events that led to the drag.
+        if (signal == ReaderSignal.INTERRUPT) {
+            val last = events.lastOrNull()
+            if (last?.signal == signal && time - last.time < 500L) return
+        }
         if (events.size == CAPACITY) events.removeFirst()
-        events.addLast(Entry(now() - origin, signal, decision))
+        events.addLast(Entry(time, signal, decision))
     }
 
     internal fun snapshot(): List<String> {

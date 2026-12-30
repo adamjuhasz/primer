@@ -17,6 +17,20 @@ class ReplayTest {
         assertEquals(1, ReaderReplay.verify(rows.mapIndexed { i, r -> "Row: $i event=$r" }))
     }
 
+    @Test fun longDragCannotEvictTheInteractionThatPrecededIt() {
+        var t = 0L
+        val log = ReaderDiagnostics { t }
+        log.signal(ReaderSignal.FOCUS)
+        repeat(450) { t = it.toLong(); log.signal(ReaderSignal.INTERRUPT) }
+        t = 500
+        log.signal(ReaderSignal.INTERRUPT)
+        log.decision(ReaderInput.TAP, state, ReaderAction.ADVANCE)
+        log.signal(ReaderSignal.INTERRUPT)
+        assertEquals(listOf("v1:0:FOCUS", "v1:0:INTERRUPT", "v1:500:INTERRUPT",
+            "v1:500:TAP:1000011000:ADVANCE", "v1:500:INTERRUPT"), log.snapshot())
+        assertEquals(1, ReaderReplay.verify(log.snapshot()))
+    }
+
     @Test fun replayCoversEveryInputAndFlagCombination() {
         val log = ReaderDiagnostics { 0L }
         for (i in 0..511) {

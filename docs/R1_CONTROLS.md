@@ -2,7 +2,7 @@
 
 [Read together](KIDS.md) · [Guide for parents](PARENTS.md)
 
-These controls describe the [stage 5 system](../haretic/increments/voice/STAGE5.md) and the supervised voice reader `ec7ca287`. The [R1 booted into the locked reader](HARDWARE_SESSION.md) with the speech model ready. Physical gestures still need testing. **Adult supervision required.** Content is unreviewed, spending is uncapped in the app and the exit gesture has no PIN.
+These controls describe the [stage 5 system](../haretic/increments/voice/STAGE5.md) and the supervised voice reader `5e50a670`. The [R1 booted into the locked reader](HARDWARE_SESSION.md) with the speech model ready. Physical gestures still need testing. **Adult supervision required.** Content is unreviewed, spending is uncapped in the app and the exit gesture has no PIN.
 
 ## Controls
 
@@ -45,4 +45,4 @@ Each story keeps one voice across branches, chosen from Sarah, George and Lily. 
 
 ## Remaining checks
 
-The boot check confirmed the locked reader, watchdog and registered button receiver. Physical wheel detents, wake clicks, linked presses, speech, the end-of-set button and ten-second shutdown still need hands-on confirmation. Injected power events bypass the relay. See the [host replay tests](BUTTON_GESTURES.md#replay-checks) and [hardware record](HARDWARE_SESSION.md).
+The R1 passed locked reader, watchdog, registered button receiver and [two-swipe launcher return checks](HARDWARE_SESSION.md#reader-checks-on-the-r1) with injected inputs. Physical wheel detents, wake clicks, linked presses, speech, the end-of-set button and ten-second shutdown still need hands-on confirmation. Injected power events bypass the relay. See the [host replay tests](BUTTON_GESTURES.md#replay-checks) and [hardware record](HARDWARE_SESSION.md).

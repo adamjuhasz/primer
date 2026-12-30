@@ -14,6 +14,10 @@ This is an analytic approximation of a sheet. It has no mass-spring solver, self
 - [NotePageRenderer](../android/app/src/main/java/org/primer/book/NotePageRenderer.kt) uses the same pose for a 24 × 32 mesh on older releases, software canvases and after shader initialization or binding rejects the program. The fallback projects the two faces forward with reusable buffers. It can skip drawing the incoming page behind the flat, opaque region.
 - [PageTransitions](../android/app/src/main/java/org/primer/book/PageTransitions.kt) retains two existing images during the turn. A completed or canceled turn drops the outgoing reference and clears both shader inputs. The reusable program stays with the view. The effect adds no idle timer, extra surface, wake lock, saved frame sequence or per-frame bitmap copy. Disabled animations skip the turn. Only a settled, still-active turn can start the next narration.
 
+## Reader timing on stage 5
+
+During the [supervised wheel check](HARDWARE_SESSION.md#reader-checks-on-the-r1), the reader recorded 1,002 ms from tear start to idle going back and 996 ms going forward. These two samples include Android animation scheduling. They do not measure how many frames reached the display. The local audio player started 40 ms and 33 ms after idle, respectively.
+
 ## Preparing the first turn
 
 Constructing a shader is only part of the work. HWUI must issue a real draw before the driver can finish preparing the program. In the stage 4 offscreen benchmark, a fresh process took 166.342 ms for its first moving frame. The reader now waits until a still page is visible and narration has started loading or playing. It schedules one identical flat frame 300 ms later, using the current illustration for both shader inputs at zero progress. The frame never holds up first display or narration dispatch. It is skipped on interruption, a hidden view, a disabled animation or an earlier turn. No repeated warmup or separate rendering surface is needed.

@@ -1,6 +1,6 @@
 # Talk to the storyteller
 
-**Adult-operated test only.** The [test R1](HARDWARE_SESSION.md) pairs [1750-primerlink firmware](../haretic/increments/voice/STAGE5.md) with the `voiceLab` reader `ec7ca287`. Physical button routing and hold behavior remain unverified on this pair. **Release the second press before eight seconds** until supervised testing establishes the hardware limits.
+**Adult-operated test only.** The [test R1](HARDWARE_SESSION.md) pairs [1750-primerlink firmware](../haretic/increments/voice/STAGE5.md) with the `voiceLab` reader `5e50a670`. Physical button routing and hold behavior remain unverified on this pair. **Release the second press before eight seconds** until supervised testing establishes the hardware limits.
 
 The stage 4 fallback discards speech at eight seconds and can shut down at ten seconds.
 
