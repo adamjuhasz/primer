@@ -1,14 +1,9 @@
 package org.primer.book
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.graphics.*
-import android.os.Build
 import android.os.SystemClock
 import android.os.Trace
 import android.view.*
-import android.view.animation.LinearInterpolator
 import primer.Mode
 import primer.Pointer
 import kotlin.math.*
@@ -22,16 +17,6 @@ internal interface GenerationSound {
 }
 
 internal class PageView(private val host: BookActivity, coldStart: Boolean) : View(host) {
-    private var opening = if (coldStart) BookOpening(
-        BitmapFactory.decodeResource(resources, R.drawable.primer_cover)
-    ) else null
-
-    fun finishOpening() {
-        if (opening == null || image == null) return
-        opening = null
-        invalidate()
-    }
-
     var sound: GenerationSound? = null
     private val pointer = Pointer()
     private val keepGoing by lazy { KeepGoingView(resources) }
@@ -77,31 +62,17 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     private val endLabel = StoryLabel(resources, "The end", 34f, 320f, gold, italic = true)
     private var x0 = 0f
     private var y0 = 0f
-    internal val dimensions get() = image?.let { it.width to it.height }
-    private var image: Bitmap? = null
-    private var mode = Mode.BOOT
-    private var waiting = false
-    private var cloud: PixelCloud? = null
-    private var cloudStarted = 0L
-    private var cloudDeadline = 0L
-    private var settleAt = 0L
-    private val flip = FlipSession<ValueAnimator>(host::pageSettled)
-    private val paper by lazy { NotePageRenderer() }
-    private var prepareOnce = true
-    private var prepareOnDraw = false
-    private fun narratedStill() = !waiting && !revealing && !sliderVisible && visiblePage() &&
-        ValueAnimator.areAnimatorsEnabled() && host.waitForNarration(cue = false)
-    private val preparePaper = Runnable {
-        if (narratedStill()) {
-            prepareOnDraw = true
-            invalidate()
-        }
-    }
-    private var previous: Bitmap? = null
-    private var forward = true
-    val flipping get() = flip.active != null
-    val revealing get() = settleAt != 0L || flipping
-    private var framePending = false
+    private val transitions = PageTransitions(this, host, pointer, coldStart)
+    internal val dimensions get() = transitions.image?.let { it.width to it.height }
+    val flipping get() = transitions.flipping
+    val revealing get() = transitions.revealing
+    fun finishOpening() = transitions.finishOpening()
+    fun finishReveal() = transitions.finishReveal()
+    fun setWaiting(waiting: Boolean, transcript: String? = null) = transitions.setWaiting(waiting, transcript)
+    fun showFlip(next: Bitmap, forward: Boolean = true) = transitions.showFlip(next, forward)
+    fun show(bitmap: Bitmap?, next: Mode, animateArrival: Boolean = false) =
+        transitions.show(bitmap, next, animateArrival)
+
     private var paused = false
     private val clearPause = Runnable { paused = false; invalidate() }
     private val speech = VoiceCaption { text ->
@@ -118,71 +89,12 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
         invalidate()
         postDelayed(clearPause, 1500L)
     }
-    private var cloudPending = false
-    private val stopCloud = Runnable {
-        val settled = settleAt != 0L
-        setWaiting(false)
-        when {
-            !settled -> host.skipSwirl()
-            previous != null && visiblePage() && ValueAnimator.areAnimatorsEnabled() -> startFlip()
-            else -> {
-                previous = null
-                host.pageSettled()
-            }
-        }
-    }
-    private val nextFrame = Runnable {
-        framePending = false
-        if (waiting) {
-            val now = SystemClock.uptimeMillis()
-            if (!ValueAnimator.areAnimatorsEnabled() || now >= cloudDeadline ||
-                (settleAt != 0L && now >= settleAt)) stopCloud.run()
-            else invalidate()
-        }
-    }
-
-    private fun visiblePage() = mode == Mode.PAGE && image != null && isShown &&
-        windowVisibility == VISIBLE && hasWindowFocus()
-
-    fun setWaiting(waiting: Boolean, transcript: String? = null) {
-        if (waiting) {
-            cancelFlip()
-            finishOpening()
-        }
-        if (waiting == this.waiting) return
-        if (waiting && !visiblePage()) {
-            host.interruptReader()
-            return
-        }
-        this.waiting = waiting
+    internal fun waitingCaption(waiting: Boolean, transcript: String?) {
         speech.setWaiting(waiting, transcript)
-        invalidate()
-        if (waiting) {
-            sound?.start()
-            paused = false
-            cloudDeadline = SystemClock.uptimeMillis() + 24_500L
-            postDelayed(stopCloud, 24_500L)
-            if (ValueAnimator.areAnimatorsEnabled()) {
-                val effect = cloud ?: PixelCloud().also { cloud = it }
-                effect.sample(checkNotNull(image))
-                cloudPending = true
-            } else host.skipSwirl()
-        } else {
-            if (settleAt == 0L) sound?.fadeOut()
-            settleAt = 0L
-            cloudPending = false
-            removeCallbacks(nextFrame)
-            removeCallbacks(stopCloud)
-            framePending = false
-            cloudStarted = 0L
-        }
+        if (waiting) paused = false
     }
 
-    private fun clearEffects() {
-        removeCallbacks(preparePaper)
-        prepareOnDraw = false
-        cancelFlip()
-        setWaiting(false)
+    internal fun hidePause() {
         removeCallbacks(clearPause)
         if (paused) clearPause.run()
     }
@@ -190,9 +102,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
     fun interruptEffects() {
         host.interruptReader()
         dismissSlider()
-        finishOpening()
-        sound?.stop()
-        clearEffects()
+        transitions.interrupt()
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
@@ -207,93 +117,8 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
 
     override fun onDetachedFromWindow() {
         interruptEffects()
-        opening = null
-        cloud = null
+        transitions.detach()
         super.onDetachedFromWindow()
-    }
-
-    /** The incoming page becomes current immediately. Only the turn retains the outgoing bitmap. */
-    fun showFlip(next: Bitmap, forward: Boolean = true): Boolean {
-        cancelFlip()
-        val old = image ?: return false
-        if (old === next || old.isRecycled || next.isRecycled || revealing ||
-            !visiblePage() || width <= 0 || height <= 0 || !ValueAnimator.areAnimatorsEnabled()) return false
-        finishOpening()
-        // A slow, directed turn still has a cloud on screen. Reassemble the
-        // original picture before peeling it away, keeping the new page underneath.
-        val returning = returnCloud(old)
-        if (!returning) clearEffects()
-        pointer.cancel()
-        previous = old
-        image = next
-        mode = Mode.PAGE
-        this.forward = forward
-        if (!returning) startFlip()
-        return true
-    }
-
-    private fun startFlip() {
-        prepareOnce = false
-        removeCallbacks(preparePaper)
-        prepareOnDraw = false
-        val turn = ValueAnimator.ofFloat(0f, 1f)
-        flip.start(turn)
-        turn.duration = 980L
-        // NotePage models elapsed time, including acceleration as the binding lets go.
-        turn.interpolator = LinearInterpolator()
-        turn.addUpdateListener { invalidate() }
-        turn.addListener(object : AnimatorListenerAdapter() {
-            override fun onAnimationEnd(animation: Animator) {
-                if (flip.active !== animation) return
-                paper.release()
-                previous = null
-                invalidate()
-                if (visiblePage()) flip.finish(turn) else flip.cancel()
-            }
-        })
-        turn.start()
-    }
-
-    fun finishReveal() {
-        cancelFlip()
-        if (settleAt != 0L) setWaiting(false)
-    }
-
-    private fun cancelFlip() {
-        previous = null
-        val turn = flip.active ?: return
-        paper.release()
-        flip.cancel()
-        turn.removeAllUpdateListeners()
-        turn.removeAllListeners()
-        turn.cancel()
-        invalidate()
-    }
-
-    private fun returnCloud(page: Bitmap): Boolean {
-        val now = SystemClock.uptimeMillis()
-        if (!waiting || revealing || cloudStarted == 0L || now - cloudStarted < 430L ||
-            now + PixelCloud.RETURN_MS > cloudDeadline || !visiblePage() ||
-            !ValueAnimator.areAnimatorsEnabled()) return false
-        checkNotNull(cloud).arrive(page, now - cloudStarted)
-        settleAt = now + PixelCloud.RETURN_MS
-        pointer.cancel()
-        sound?.fadeOut()
-        removeCallbacks(nextFrame)
-        framePending = false
-        invalidate()
-        return true
-    }
-
-    fun show(bitmap: Bitmap?, next: Mode, animateArrival: Boolean = false) {
-        cancelFlip()
-        if (bitmap !== image || next != mode) {
-            hideKeepGoing()
-            if (!animateArrival || bitmap == null || next != Mode.PAGE || !returnCloud(bitmap)) clearEffects()
-        }
-        image = bitmap
-        mode = next
-        invalidate()
     }
 
     fun cancel() {
@@ -304,7 +129,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val obscured = event.flags and (MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0
-        if (slider != null && visiblePage()) {
+        if (slider != null && transitions.visiblePage()) {
             if (slider.touch(event, obscured, host::exitToLauncher)) {
                 hideKeepGoing()
                 host.interruptReader()
@@ -359,57 +184,22 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
             keepGoing.draw(canvas, width, height, isPressed)
             return
         }
-        if (cloudPending) {
-            cloudPending = false
-            when {
-                !visiblePage() -> interruptEffects()
-                !ValueAnimator.areAnimatorsEnabled() -> post(stopCloud)
-                else -> {
-                    cloudStarted = SystemClock.uptimeMillis()
-                    host.swirlStarted(cloudStarted)
-                }
-            }
-        }
-        val animating = cloudStarted != 0L
+        val animating = transitions.beginFrame()
         if (!animating) Trace.beginSection("Primer.draw")
         try {
             val scale = max(width / 480f, height / 640f)
             canvas.save()
             canvas.translate((width - scale * 480) / 2, (height - scale * 640) / 2)
             canvas.scale(scale, scale)
-            val page = image
-            val cover = opening
-            if (cover != null) {
-                if ((page == null || ValueAnimator.areAnimatorsEnabled()) &&
-                    cover.draw(canvas, page, drawingTime)) {
-                    canvas.restore()
-                    if (page != null) postInvalidateOnAnimation()
-                    return
-                }
-                opening = null
+            val page = transitions.image
+            if (transitions.drawOpening(canvas, page)) {
+                canvas.restore()
+                return
             }
             if (page != null) {
                 bounds.set(0f, 0f, 480f, 640f)
-                if (animating) {
-                    val now = SystemClock.uptimeMillis()
-                    cloud?.draw(canvas, previous ?: page, bounds, now - cloudStarted, cloudDeadline - now)
-                    if (!framePending) {
-                        framePending = true
-                        // Full refresh only for the brief return. Throttle the open-ended wait.
-                        if (revealing) postOnAnimation(nextFrame) else postOnAnimationDelayed(nextFrame, 30L)
-                    }
-                } else if (flipping) {
-                    val old = checkNotNull(previous)
-                    val progress = checkNotNull(flip.active).animatedFraction
-                    if (forward) paper.draw(canvas, old, page, bounds, progress)
-                    else paper.draw(canvas, page, old, bounds, 1f - progress)
-                } else if (prepareOnDraw && narratedStill()) {
-                    paper.drawFlat(canvas, page, bounds)
-                } else {
-                    canvas.drawBitmap(page, null, bounds, brush)
-                }
-                prepareOnDraw = false
-                if (!flipping && !waiting && !paused && host.stillWaiting() && !sliderVisible) {
+                transitions.drawPage(canvas, page, bounds, brush)
+                if (!flipping && !transitions.waiting && !paused && host.stillWaiting() && !sliderVisible) {
                     // The animation and sound have a power budget. The request may still
                     // be live. Keep a static cue so the old page doesn't look tappable.
                     brush.color = 0xf2172941.toInt()
@@ -432,8 +222,8 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
                 }
             } else {
                 canvas.drawColor(0xff182642.toInt())
-                if (mode == Mode.END) night(canvas)
-                if (mode == Mode.FALLBACK) {
+                if (transitions.mode == Mode.END) night(canvas)
+                if (transitions.mode == Mode.FALLBACK) {
                     brush.color = 0xff849cb4.toInt()
                     canvas.drawCircle(240f, 320f, 21f, brush)
                 }
@@ -442,12 +232,7 @@ internal class PageView(private val host: BookActivity, coldStart: Boolean) : Vi
             slider?.draw(canvas)
             if (!animating && !flipping) {
                 host.drawn()
-                // First let the real page and narration start. One identical
-                // frame during narration keeps compilation out of the curl.
-                if (prepareOnce && Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated && narratedStill()) {
-                    prepareOnce = false
-                    postDelayed(preparePaper, 300L)
-                }
+                transitions.afterDraw(canvas)
             }
         } finally { if (!animating) Trace.endSection() }
     }
