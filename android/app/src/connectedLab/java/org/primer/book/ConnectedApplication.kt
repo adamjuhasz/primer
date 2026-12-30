@@ -164,7 +164,7 @@ open class ConnectedApplication : ReaderApplication(), ReaderLibrary {
     }
 
     private fun resetStory(activity: BookActivity, session: Long) {
-        if (activity.activeSince != session || !eligible(activity) || activity.waitForNarration()) return
+        if (activity.activeSince != session || !eligible(activity) || !activity.canResetStory()) return
         if (!resetting.compareAndSet(false, true)) return
         lookahead.clear()
         activity.beginStoryReset()

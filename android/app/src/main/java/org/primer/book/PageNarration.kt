@@ -45,8 +45,10 @@ internal class NarrationSession(
         pending = true
     }
 
+    val canPause get() = autoplay && busy
+
     fun pauseAfterPage(): Boolean {
-        if (!autoplay || !busy) return false
+        if (!canPause) return false
         autoplay = false
         return true
     }

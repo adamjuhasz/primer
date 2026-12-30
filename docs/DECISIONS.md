@@ -11,6 +11,7 @@ These decisions apply to the [supervised R1](HARDWARE_SESSION.md) and the offlin
 
 ## Who handles input
 
+- **Resolve reader inputs in one place.** [ReaderInteractionController](../android/app/src/main/java/org/primer/book/ReaderInteraction.kt) chooses the action from an immutable snapshot. The activity applies it. ReaderSession uses uptime for focus, elapsed time for pacing and a separate visit ticket for rejecting late work. Keep signed offline books on their existing reducer.
 - **Android owns physical linkage.** The [stage 5 policy](BUTTON_GESTURES.md) handles wake, decides whether a press continues the last one, confirms a single click and reserves a fresh ten-second hold for shutdown. The reader checks sender, session and eligibility. It maps confirmed events to actions. A lost event must never become a paid click.
 - **Keep the launcher available deliberately.** Dedicated lock task and the [watchdog](../haretic/increments/watchdog/README.md) protect the active book. The [swipe and slider](R1_CONTROLS.md#leave-the-book-adjust-brightness-and-return) intentionally exit to Haretic Home without a PIN. This makes the unit suitable for supervised testing only.
 - **Meter no camera data in the reader.** The [covered-camera experiment](../bench/power/COVERED_LIGHT.md) measured more power for continuous metering than dimming saved in that run. Start at full brightness once per boot, respect subsequent manual changes and allow normal sleep.

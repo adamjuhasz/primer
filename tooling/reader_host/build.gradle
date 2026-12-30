@@ -1,0 +1,61 @@
+plugins {
+    id 'org.jetbrains.kotlin.jvm' version '2.2.21'
+}
+repositories {
+    mavenCentral()
+    google()
+}
+kotlin {
+    jvmToolchain(17)
+    sourceSets.test.kotlin.srcDirs(
+        '../../android/illustrations/src/main/java',
+        '../../android/core/src/main/kotlin',
+        '../../android/app/src/main/java',
+        '../../android/content/src/main/kotlin'
+    )
+    sourceSets.test.kotlin.include '*.kt', 'org/primer/illustrations/*.kt', 'primer/*.kt', 'primer/content/*.kt', 'org/primer/book/*.kt'
+
+}
+configurations {
+    sdk
+}
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'com.google.code.gson:gson:2.11.0'
+    testImplementation 'org.robolectric:robolectric:4.16.1'
+    testCompileOnly files('../../.local/sdk/platforms/android-36/android.jar')
+    testRuntimeOnly files('../../.local/sdk/platforms/android-36/android.jar')
+    sdk 'org.robolectric:android-all-instrumented:14-robolectric-10818077-i7'
+}
+// The JVM plugin cannot load AAR classes directly. Extract them and supply
+// the pinned Android runtime locally so Robolectric can run offline.
+tasks.register('bootstrap') {
+    inputs.files(configurations.testRuntimeClasspath, configurations.sdk)
+    outputs.dirs(layout.buildDirectory.dir('aars'), layout.buildDirectory.dir('sdk'))
+    doLast {
+        configurations.testRuntimeClasspath.files.each { f ->
+            if (f.name.endsWith('.aar')) {
+                copy {
+                    from zipTree(f)
+                    include 'classes.jar'
+                    into layout.buildDirectory.dir('aars')
+                    rename { f.name + '.jar' }
+                }
+            }
+        }
+        copy {
+            from configurations.sdk
+            into layout.buildDirectory.dir('sdk')
+        }
+    }
+}
+test {
+    dependsOn bootstrap
+    systemProperty 'reader.font', file('../../android/app/src/main/res/font/primer_story.ttf').absolutePath
+    classpath += fileTree(layout.buildDirectory.dir('aars')) { include '*.jar' }
+    systemProperty 'robolectric.offline', 'true'
+    systemProperty 'robolectric.dependency.dir', layout.buildDirectory.dir('sdk').get().asFile.absolutePath
+    systemProperty 'java.io.tmpdir', layout.buildDirectory.dir('tmp').get().asFile.absolutePath
+    maxHeapSize = '1536m'
+    testLogging { events 'passed', 'failed', 'skipped'; exceptionFormat 'full' }
+}

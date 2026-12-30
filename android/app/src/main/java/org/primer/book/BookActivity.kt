@@ -117,21 +117,22 @@ internal interface GrowingStory : PageSource {
 }
 
 class BookActivity : Activity() {
+    private val session = ReaderSession()
     private var exiting = false
     private val narration = NarrationSession(setFinished = ::finishSet) { page ->
-        if (page == visiblePage && page == reader.index && activeReader()) advance(null, automatic = true)
+        if (page == visiblePage && page == reader.index && decide(ReaderInput.AUTOPLAY) == ReaderAction.ADVANCE)
+            advance(null, automatic = true)
     }
 
     private fun finishSet(page: Int) {
-        if (page != visiblePage || page != reader.index || !acceptsSideButton() || waiting || surface.revealing) return
+        if (page != visiblePage || page != reader.index || decide(ReaderInput.END_SET) != ReaderAction.CONTINUE_PROMPT) return
         // Stay on the final published picture. Showing the button must not
         // visit a draft, change the bookmark or authorize another refill.
         (application as? ReaderLibrary)?.cancelButtonGestures()
-        turn++
+        session.invalidate()
         surface.showKeepGoing()
     }
     private var flipForward: Boolean? = null
-    private var resetSession = -1L
     private var pendingTurn: TurnSwirl? = null
     private var visiblePage = -1
 
@@ -158,8 +159,8 @@ class BookActivity : Activity() {
         flipForward = null
         (application as? ReaderLibrary)?.interruptPlayback(this)
         cancelTurn()
-        turn++
-        resetSession = -1L
+        session.invalidate()
+        this.session.abandonReset()
         narration.stop()
     }
 
@@ -180,8 +181,7 @@ class BookActivity : Activity() {
         }
     }
 
-    @Volatile internal var activeSince = -1L
-        private set
+    internal val activeSince get() = session.activeSince
     internal fun activeReader() = !exiting && book is GrowingStory && activeSince >= 0 && hasWindowFocus() && canRead &&
         reader.visible && reader.ready && reader.mode == Mode.PAGE && !isDestroyed && !isFinishing
 
@@ -195,14 +195,13 @@ class BookActivity : Activity() {
         cancelTurn()
         surface.setWaiting(false)
         narration.stop()
-        resetSession = activeSince
-        turn++
+        session.beginReset()
         waiting = true
         surface.setWaiting(true)
     }
 
     internal fun cancelStoryReset(session: Long) {
-        resetSession = -1L
+        this.session.abandonReset()
         if (isDestroyed || isFinishing) return
         waiting = false
         surface.setWaiting(false)
@@ -214,30 +213,45 @@ class BookActivity : Activity() {
         surface.hideKeepGoing()
         (application as? ReaderLibrary)?.cancelButtonGestures()
         cancelTurn()
-        turn++
+        val play = session.changedStory(SystemClock.elapsedRealtime())
         waiting = false
-        nextTapAt = maxOf(nextTapAt, SystemClock.elapsedRealtime() + 500L)
         cancelDecode()
         cache.clear()
         book = null
         narration.stop()
         narration.bind(null)
-        if (activeSince >= 0 && activeSince == resetSession && !surface.sliderVisible) narration.visit(autoplay = true)
-        resetSession = -1L
+        if (play && !surface.sliderVisible) narration.visit(autoplay = true)
         inputAt = 0L
         openWhenUnlocked()
     }
 
     private var waiting = false
-    private var nextTapAt = 0L
-    @Volatile private var turn = 0L
+    private fun decide(input: ReaderInput): ReaderAction {
+        val state = ReaderState(
+            active = activeReader(), slider = surface.sliderVisible, waiting = waiting,
+            revealing = surface.revealing, cooling = session.cooling(SystemClock.elapsedRealtime()),
+            cached = reader.index in cache, visible = reader.index == visiblePage,
+            narrating = narration.busy, canPause = narration.canPause,
+            pending = when (pendingTurn?.automatic) {
+                true -> Pending.AUTOMATIC
+                false -> Pending.MANUAL
+                null -> Pending.NONE
+            }
+        )
+        return ReaderInteractionController.decide(input, state)
+    }
+
+    internal fun canResetStory(): Boolean = when (decide(ReaderInput.RESET)) {
+        ReaderAction.CUE -> { waitForNarration(); false }
+        ReaderAction.RESET -> true
+        else -> false
+    }
 
     internal fun waitForNarration(cue: Boolean = true): Boolean = activeReader() && reader.index in cache &&
         if (cue) narration.hold(SystemClock.uptimeMillis()) { surface.sound?.waitCue() } else narration.busy
 
-    internal fun voiceToken(): Long? = if (activeReader() && !narration.busy && !waiting && !surface.revealing &&
-        !surface.sliderVisible && reader.index == visiblePage && reader.index in cache &&
-        SystemClock.elapsedRealtime() >= nextTapAt) turn else null
+    internal fun voiceToken(): Long? =
+        if (decide(ReaderInput.SPEAK) == ReaderAction.LISTEN) session.ticket else null
 
     internal fun voiceCue(text: String?) {
         if (text != null) {
@@ -249,12 +263,11 @@ class BookActivity : Activity() {
     }
 
     internal fun pendingSideTap(): (() -> Unit)? {
-        if (!activeReader() || waiting || surface.revealing || surface.sliderVisible ||
-            SystemClock.elapsedRealtime() < nextTapAt) return null
-        val token = turn
-        val session = activeSince
+        if (decide(ReaderInput.SIDE_TAP) != ReaderAction.ARM) return null
+        val token = session.ticket
+        val since = activeSince
         return {
-            if (token == turn && session == activeSince && activeReader() && !surface.sliderVisible) {
+            if (session.current(token) && since == activeSince && acceptsSideButton()) {
                 surface.finishOpening()
                 pageTap()
             }
@@ -262,10 +275,15 @@ class BookActivity : Activity() {
     }
 
     internal fun pageTap(at: Long = SystemClock.uptimeMillis()) {
-        if (waitForNarration()) return
+        val action = if (book is GrowingStory) decide(ReaderInput.TAP) else ReaderAction.ADVANCE
+        if (action == ReaderAction.CUE) {
+            waitForNarration()
+            return
+        }
+        // Even during cooldown a tap must be able to cancel a live recording.
         val library = application as? ReaderLibrary
         if (library?.consumeVoiceTap(at) { surface.sound?.waitCue() } == true) return
-        advance(null)
+        if (action == ReaderAction.ADVANCE) advance(null)
     }
 
     internal fun voiceTapFallback(token: Long) {
@@ -280,13 +298,12 @@ class BookActivity : Activity() {
         if (exiting || book == null) return
         val source = book as? GrowingStory ?: return act(Event.Tap)
         val now = SystemClock.elapsedRealtime()
-        if (!activeReader() || waiting || surface.revealing || surface.sliderVisible || (!automatic && now < nextTapAt)) return
         val page = reader.index
         val flip = automatic || (idea == null && source.hasPreview(page))
         (application as? ReaderLibrary)?.cancelButtonGestures()
-        val token = ++turn
+        val token = session.invalidate()
         val pending = TurnSwirl(automatic) { success ->
-            val active = token == turn && book === source && reader.index == page &&
+            val active = session.current(token) && book === source && reader.index == page &&
                 activeReader() && !surface.sliderVisible
             pendingTurn?.let { main.removeCallbacks(it) }
             pendingTurn = null
@@ -296,9 +313,9 @@ class BookActivity : Activity() {
             if (!active || !success || reader.index == page) surface.setWaiting(false)
             if (active && !success) surface.showPaused()
         }
-        if (source.requestNext(page, idea, automatic, pending.cancelled, { token == turn }) { success -> main.post { pending.result(success) } }) {
+        if (source.requestNext(page, idea, automatic, pending.cancelled, { session.current(token) }) { success -> main.post { pending.result(success) } }) {
             surface.hideKeepGoing()
-            if (!automatic) nextTapAt = now + 2000L
+            if (!automatic) session.manualTurn(now)
             pendingTurn = pending
             waiting = true
             narration.stop()
@@ -416,7 +433,7 @@ class BookActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        activeSince = if (hasFocus && reader.visible) SystemClock.uptimeMillis() else -1L
+        session.focus(if (hasFocus && reader.visible) SystemClock.uptimeMillis() else -1L)
         if (hasFocus) window.insetsController?.apply {
             systemBarsBehavior = if (application is ReaderLibrary && Build.VERSION.SDK_INT >= 31)
                 WindowInsetsController.BEHAVIOR_DEFAULT
@@ -432,7 +449,7 @@ class BookActivity : Activity() {
     override fun onResume() {
         super.onResume()
         reader = reader.reduce(Event.Resume)
-        if (hasWindowFocus()) activeSince = SystemClock.uptimeMillis()
+        if (hasWindowFocus()) session.focus(SystemClock.uptimeMillis())
         enterPolicy()
     }
 
@@ -450,9 +467,9 @@ class BookActivity : Activity() {
 
     override fun onPause() {
         section("Primer.pause") {
-            activeSince = -1L
+            session.focus(-1L)
             policyAttempt++
-            turn++
+            session.invalidate()
             surface.interruptEffects()
             surface.cancel()
             if (Edition.requiresLock) {
@@ -505,25 +522,24 @@ class BookActivity : Activity() {
 
     internal fun act(event: Event) = section("Primer.input") {
         if (!canRead || book == null) return@section
-        if (pendingTurn?.automatic == true && (event == Event.WheelNext || event == Event.WheelPrevious)) {
-            // Narration has ended but the next sheet is late. A detent still
-            // means pause, even if a result is already queued on the UI thread.
+        val source = book as? GrowingStory
+        val wheel = source != null && (event == Event.WheelNext || event == Event.WheelPrevious)
+        val action = if (wheel) decide(if (event == Event.WheelNext) ReaderInput.FORWARD else ReaderInput.BACKWARD) else null
+        if (action == ReaderAction.CANCEL_AUTO) {
             cancelTurn()
-            turn++
+            session.invalidate()
             surface.showPaused()
             return@section
         }
-        if (pendingTurn != null && event == Event.WheelNext) return@section
+        if (action == ReaderAction.IGNORE) return@section
         surface.finishOpening()
-        val source = book as? GrowingStory
-        val navigation = if (source != null && (event == Event.WheelNext || event == Event.WheelPrevious)) {
-            // Stop at the end of this narration and leave the page available
-            // for a spoken idea. The wheel never skips the current sentence.
-            if (narration.pauseAfterPage()) {
-                surface.showPaused()
-                return@section
+        val navigation = if (source != null && wheel) {
+            when (action) {
+                ReaderAction.PAUSE -> { narration.pauseAfterPage(); surface.showPaused(); return@section }
+                ReaderAction.CUE -> { waitForNarration(); return@section }
+                ReaderAction.BROWSE -> Unit
+                else -> return@section
             }
-            if (waitForNarration()) return@section
             val target = source.neighbor(reader.index, event == Event.WheelNext) ?: return@section
             Event.Follow(target)
         } else event
@@ -544,7 +560,7 @@ class BookActivity : Activity() {
             if (source != null && !waiting && hasWindowFocus() && !surface.sliderVisible) {
                 narration.visit(autoplay = event is Event.Follow)
             } else narration.stop()
-            turn++
+            session.invalidate()
             inputAt = SystemClock.elapsedRealtimeNanos()
             Edition.trace("accepted ns=$inputAt page=${reader.index}")
             render()
